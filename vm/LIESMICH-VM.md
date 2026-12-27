@@ -22,7 +22,7 @@ Für Macs mit Apple-Chip (M1 oder neuer). Die VM nutzt dieselbe ARM-DAW und dies
 Beim ersten Mal holt das Skript die nötigen Pakete und spielt DAW und Theme ein, Plugins holst du danach mit `musicpi install`. Danach öffnet derselbe Befehl nur noch das Fenster. Nach einem Update: `git pull`, dann `starten.sh --neu`.
 
 ## Bedienen
-- Maus: Pads, Tasten, Regler (Mausrad über dem Regler). F10 zeigt die Tastenkürzel.
+- Maus: Pads, Tasten, Regler (Mausrad über dem Regler). F10 zeigt die Tastenkürzel. Das Fenster lässt sich am Rand ziehen, alles wächst mit. Vollbild: oben rechts auf **F11 Full screen** klicken, zurück genauso (die Taste F11 fängt macOS oft selbst ab). Wird nur ein kleiner Teil des Mac-Bildschirms genutzt: das UTM-Fenster vergrößern oder in den Debian-Einstellungen eine höhere Auflösung wählen.
 - MIDI-Geräte wie der OXI: In UTM muss die VM ohne „Apple Virtualization“ angelegt sein, dann lassen sie sich über das USB-Symbol im VM-Fenster in die VM geben (nicht geprüft). Danach SETTINGS > Clock In oder Clock Out.
 - Klänge: Keyboard (KEYS) > D8 > D3 (Get more), dort einen Synth installieren, dann in der Liste wählen und mit D1 laden. Samples gibt es in der VM keine, eigene kommen nach `~/maschinepi/samples`.
 

@@ -192,6 +192,7 @@ class EmulatorState:
         for s in self.display_surfaces:
             s.fill((0, 0, 0))
         self.display_dirty = True
+        self.display_version = 0
 
         self.led_brightness = {}
         self.led_indexed = {}
@@ -357,20 +358,17 @@ class EmulatorState:
         if screen_index not in (0, 1):
             return
         with self.lock:
-            surface = self.display_surfaces[screen_index]
-            pixels = pygame.PixelArray(surface)
-            offset = 0
-            for y in range(DISPLAY_H):
-                for x in range(DISPLAY_W):
-                    if offset + 1 < len(rgb565_data):
-                        # Match the MK3 bulk display stream's big-endian RGB565 pixels.
-                        val = (rgb565_data[offset] << 8) | rgb565_data[offset + 1]
-                        r = ((val >> 11) & 0x1F) << 3
-                        g = ((val >> 5) & 0x3F) << 2
-                        b = (val & 0x1F) << 3
-                        pixels[x, y] = (r, g, b)
-                    offset += 2
-            del pixels
+            # The MK3 stream is big-endian RGB565; the surface wants it the other way round.
+            data = bytearray(DISPLAY_W * DISPLAY_H * 2)
+            data[0::2] = rgb565_data[1:len(data):2]
+            data[1::2] = rgb565_data[0:len(data):2]
+            raw = pygame.Surface((DISPLAY_W, DISPLAY_H), 0, 16, (0xF800, 0x07E0, 0x001F, 0))
+            for y in range(DISPLAY_H if raw.get_pitch() != DISPLAY_W * 2 else 0):
+                raw.get_buffer().write(bytes(data[y * DISPLAY_W * 2:(y + 1) * DISPLAY_W * 2]), y * raw.get_pitch())
+            if raw.get_pitch() == DISPLAY_W * 2:
+                raw.get_buffer().write(bytes(data))
+            self.display_surfaces[screen_index].blit(raw, (0, 0))
+            self.display_version += 1
             self.display_dirty = True
 
             if self.recording and self.record_dir:
@@ -766,19 +764,78 @@ class MidiInput:
 
 # ── GUI ──────────────────────────────────────────────────────────────
 
+FONT_FILE = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+class Painter:
+    """Draws the layout at any window size. The layout keeps its own units; shapes
+    and letters are drawn at the final size, so they stay sharp."""
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.scale, self.ox, self.oy = 1.0, 0, 0
+        self.fonts, self.texts, self.images = {}, {}, {}
+
+    def begin(self, screen):
+        self.screen = screen
+        sw, sh = screen.get_size()
+        scale = max(0.2, min(sw / self.w, sh / self.h))
+        if scale != self.scale:
+            self.fonts, self.texts, self.images = {}, {}, {}
+        self.scale = scale
+        self.ox, self.oy = (sw - self.w * scale) / 2, (sh - self.h * scale) / 2
+
+    def to_layout(self, pos):
+        return ((pos[0] - self.ox) / self.scale, (pos[1] - self.oy) / self.scale)
+
+    def _rect(self, r):
+        x, y = round(self.ox + r.x * self.scale), round(self.oy + r.y * self.scale)
+        return pygame.Rect(x, y, round(self.ox + r.right * self.scale) - x, round(self.oy + r.bottom * self.scale) - y)
+
+    def rect(self, color, r, width=0, radius=0):
+        pygame.draw.rect(self.screen, color, self._rect(r), width and max(1, round(width * self.scale)), border_radius=round(radius * self.scale))
+
+    def circle(self, color, center, radius, width=0):
+        pygame.draw.circle(self.screen, color, (round(self.ox + center[0] * self.scale), round(self.oy + center[1] * self.scale)),
+                           round(radius * self.scale), width and max(1, round(width * self.scale)))
+
+    def image(self, key, version, surface, r):
+        """The version tells whether the picture has to be scaled again."""
+        to = self._rect(r)
+        if self.images.get(key, (None,))[0] != version:
+            self.images[key] = (version, surface.copy() if to.size == surface.get_size() else pygame.transform.smoothscale(surface.convert(24), to.size))
+        self.screen.blit(self.images[key][1], to)
+
+    def _font(self, px):
+        if px not in self.fonts:
+            self.fonts[px] = pygame.font.Font(FONT_FILE, px) if os.path.exists(FONT_FILE) else pygame.font.SysFont("dejavusans,sans", px, bold=True)
+        return self.fonts[px]
+
+    def text(self, text, size, color, pos, align="center", fit=None):
+        """pos: middle of the text, or of its left or right edge. fit: width it must not exceed. Returns its width."""
+        key = (text, size, tuple(color), fit)
+        if key not in self.texts:
+            if len(self.texts) > 600: self.texts.clear()
+            px = max(6, round(size * self.scale))
+            while fit and px > 6 and self._font(px).size(text)[0] > fit * self.scale: px -= 1
+            self.texts[key] = self._font(px).render(text, True, color)
+        t = self.texts[key]
+        x = self.ox + pos[0] * self.scale - {"left": 0, "center": t.get_width() / 2, "right": t.get_width()}[align]
+        self.screen.blit(t, (round(x), round(self.oy + pos[1] * self.scale - t.get_height() / 2)))
+        return t.get_width() / self.scale
+
+def ink(color):
+    """Letters that can be read on this colour."""
+    light = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]
+    return (16, 18, 22) if light > 105 else (232, 234, 238)
+
 class EmulatorGui:
     def __init__(self, state, tcp_server):
         self.state = state
         self.tcp = tcp_server
 
-        self.font = pygame.font.SysFont("monospace", 10)
-        self.font_btn = pygame.font.SysFont("monospace", 9)
-        self.font_med = pygame.font.SysFont("monospace", 12, bold=True)
-        self.font_pad = pygame.font.SysFont("monospace", 15, bold=True)
-
         M = 8
-        btn_w, btn_h, btn_gap = 56, 24, 3
-        status_h = 18  # reserved top bar for connection/help hints
+        btn_w, btn_h, btn_gap = 84, 30, 3
+        status_h = 20  # reserved top bar for connection/help hints
 
         # ── Upper section: left column + dual screens ──
         lcol_x = M
@@ -803,7 +860,7 @@ class EmulatorGui:
 
         # Left column buttons (alongside screens)
         self.button_rects = {}
-        ly = scr_top + 8
+        ly = scr_top
         for left_name, right_name in LEFT_COL:
             self.button_rects[left_name] = pygame.Rect(lcol_x, ly, btn_w, btn_h)
             self.button_rects[right_name] = pygame.Rect(lcol_x + btn_w + btn_gap, ly, btn_w, btn_h)
@@ -829,7 +886,7 @@ class EmulatorGui:
         pad_grid_w = 4 * pad_sz + 3 * pad_gap
         pad_grid_x = self.win_w - pad_grid_w - M
 
-        rcol_w = 60
+        rcol_w = 84
         rcol_x = pad_grid_x - rcol_w - M
 
         # Mode row above pads
@@ -859,7 +916,7 @@ class EmulatorGui:
             ry += rcol_btn_h + 2
 
         # ── Lower left section ──
-        small_btn_w = 48
+        small_btn_w = btn_w
 
         # 4-D encoder, with its mode-button column and performance buttons to
         # the right, matching the MK3 Edit and Performance zones.
@@ -879,7 +936,7 @@ class EmulatorGui:
         for i, name in enumerate(PERFORMANCE_BUTTONS):
             self.button_rects[name] = pygame.Rect(
                 performance_x, lower_top + i * (performance_h + btn_gap),
-                btn_w + 12, performance_h)
+                btn_w, performance_h)
 
         # Below nav: PITCH MOD PERFORM NOTES
         edit_zone_bottom = lower_top + 3 * btn_h + 2 * btn_gap
@@ -890,7 +947,7 @@ class EmulatorGui:
 
         # Touchstrip (25 individually addressable indexed LEDs)
         touch_y = bn_y + btn_h + M
-        touch_w = 8
+        touch_w = 13
         touch_gap = 1
         self.touchstrip_rects = {}
         for i in range(25):
@@ -904,14 +961,14 @@ class EmulatorGui:
 
         # Groups
         grp_y = touch_y + 12 + M
-        grp_sz, grp_gap = 40, 4
+        grp_w, grp_sz, grp_gap = btn_w, 38, 3
         self.group_rects = {}
         for ri, row in enumerate(GROUPS):
             for ci, name in enumerate(row):
-                gx = M + ci * (grp_sz + grp_gap)
+                gx = M + ci * (grp_w + grp_gap)
                 gy = grp_y + ri * (grp_sz + grp_gap)
-                self.group_rects[name] = pygame.Rect(gx, gy, grp_sz, grp_sz)
-                self.button_rects[name] = pygame.Rect(gx, gy, grp_sz, grp_sz)
+                self.group_rects[name] = pygame.Rect(gx, gy, grp_w, grp_sz)
+                self.button_rects[name] = pygame.Rect(gx, gy, grp_w, grp_sz)
 
         # Transport rows
         tr_y = grp_y + 2 * (grp_sz + grp_gap) + M
@@ -925,25 +982,23 @@ class EmulatorGui:
         # Rear-panel analogue controls and connection sensors are shown in a
         # separate strip below the top-panel controls. Their left-to-right
         # order follows the hardware as viewed facing the rear panel.
-        utility_top = tr_y + 2 * (btn_h + btn_gap) + M
-        utility_size = 34
-        utility_gap = 10
+        utility_size = 38
+        utility_top = pad_top + pad_grid_h - utility_size - 20
+        utility_x, utility_step = M + 4 * (btn_w + btn_gap) + 30, 78
         for i, name in enumerate(REAR_PANEL_KNOB_LAYOUT):
             self.knob_rects[name] = pygame.Rect(
-                M + i * (utility_size + utility_gap), utility_top,
+                utility_x + i * utility_step, utility_top,
                 utility_size, utility_size)
 
-        microphone_x = self.knob_rects["micInGain"].right + M
-        pedal_x = microphone_x + 72
+        sensor_x, sensor_w = utility_x - 18, 80
         self.sensor_rects = {
-            "microphoneConnected": pygame.Rect(microphone_x, utility_top + 9, 56, 15),
-            "pedalConnected": pygame.Rect(pedal_x, utility_top + 1, 64, 15),
-            "pedalSwitch": pygame.Rect(pedal_x, utility_top + 18, 64, 15),
+            name: pygame.Rect(sensor_x + i * (sensor_w + btn_gap), utility_top - 36, sensor_w, 24)
+            for i, name in enumerate(("microphoneConnected", "pedalConnected", "pedalSwitch"))
         }
         # Window height
         self.win_h = max(
             pad_top + pad_grid_h + M,
-            utility_top + utility_size + M
+            tr_y + 2 * (btn_h + btn_gap) + M
         )
 
         self.status_h = status_h
@@ -955,8 +1010,9 @@ class EmulatorGui:
         self.knob_touch_active = {}
         self.knob_touch_timeout = 0.2  # seconds before auto-releasing knobTouch
         self.show_help = False
-        self.font_help_title = pygame.font.SysFont("monospace", 16, bold=True)
-        self.font_help = pygame.font.SysFont("monospace", 12)
+        self.paint = Painter(self.win_w, self.win_h)
+        self.full_rect = pygame.Rect(self.win_w - 128, 2, 120, status_h)
+        self.help_rect = pygame.Rect(self.full_rect.x - 88, 2, 80, status_h)
 
     def _btn_color(self, name):
         if name == "sampling":
@@ -987,110 +1043,102 @@ class EmulatorGui:
         relative_x = point[0] - self.touchstrip_bounds.left
         return 1 + round(relative_x * (TOUCHSTRIP_MAX_POSITION - 1) / usable_width)
 
+    def first_size(self):
+        """As large as the desktop allows, with room for the title bar and a panel."""
+        w, h = pygame.display.get_desktop_sizes()[0]
+        scale = min(w * 0.97 / self.win_w, (h - 90) / self.win_h, 2.0)
+        return max(400, int(self.win_w * scale)), max(250, int(self.win_h * scale))
+
+    def _button(self, name, rect, color, size=13, radius=3):
+        g = self.paint
+        g.rect(color, rect, radius=radius)
+        g.text(LABELS.get(name, name[:7]), size, ink(color), rect.center, fit=rect.width - 6)
+
     def draw(self, screen):
+        g = self.paint
         screen.fill(BG_COLOR)
+        g.begin(screen)
 
         # Dual screens
         with self.state.lock:
-            screen.blit(self.state.display_surfaces[0], self.left_scr)
-            screen.blit(self.state.display_surfaces[1], self.right_scr)
-        pygame.draw.rect(screen, SCREEN_BORDER, self.left_scr, 1)
-        pygame.draw.rect(screen, SCREEN_BORDER, self.right_scr, 1)
+            version = self.state.display_version
+            g.image(0, version, self.state.display_surfaces[0], self.left_scr)
+            g.image(1, version, self.state.display_surfaces[1], self.right_scr)
+        g.rect(SCREEN_BORDER, self.left_scr, 1)
+        g.rect(SCREEN_BORDER, self.right_scr, 1)
 
         # Status bar (top row, above everything)
-        status_y = (self.status_h - self.font.get_height()) // 2
-        c = (0, 200, 80) if self.state.connected else (200, 60, 60)
-        conn_txt = self.font.render("CONNECTED" if self.state.connected else "WAITING...", True, c)
-        hint_txt = self.font.render("F10 = Help", True, TEXT_DIM)
-        screen.blit(conn_txt, (8, status_y))
+        y = self.full_rect.centery
+        c = (0, 200, 80) if self.state.connected else (230, 90, 90)
+        used = g.text("CONNECTED" if self.state.connected else "WAITING...", 12, c, (8, y), "left")
         if self.state.recording:
-            rt = self.font.render("● REC", True, (255, 40, 40))
-            screen.blit(rt, (8 + conn_txt.get_width() + 12, status_y))
-        screen.blit(hint_txt, (self.win_w - hint_txt.get_width() - 8, status_y))
+            g.text("● REC", 12, (255, 40, 40), (20 + used, y), "left")
+        for rect, label in ((self.help_rect, "F10 Help"), (self.full_rect, "F11 Full screen")):
+            g.rect(BTN_OFF, rect, radius=3)
+            g.text(label, 12, ink(BTN_OFF), rect.center, fit=rect.width - 6)
 
         # D-buttons
         for name, rect in self.d_rects.items():
-            pygame.draw.rect(screen, self._btn_color(name), rect, border_radius=2)
+            color = self._btn_color(name)
+            g.rect(color, rect, radius=2)
+            g.text(name.upper(), 12, ink(color), rect.center)
 
         # Buttons (excluding groups, drawn separately)
         for name, rect in self.button_rects.items():
-            if name.startswith("g"):
-                continue
-            pygame.draw.rect(screen, self._btn_color(name), rect, border_radius=3)
-            label = LABELS.get(name, name[:7])
-            txt = self.font_btn.render(label, True, TEXT_COLOR)
-            screen.blit(txt, (rect.x + 3, rect.centery - txt.get_height() // 2))
+            if name not in self.group_rects:
+                self._button(name, rect, self._btn_color(name))
 
         # Knobs
         for name, rect in self.knob_rects.items():
-            pygame.draw.circle(screen, KNOB_BG, rect.center, rect.width // 2)
-            pygame.draw.circle(screen, KNOB_FG, rect.center, rect.width // 2, 2)
-            txt = self.font.render(name.upper(), True, TEXT_DIM)
-            if name in LABELS:
-                txt = self.font.render(LABELS[name], True, TEXT_DIM)
-            screen.blit(txt, (rect.centerx - txt.get_width() // 2, rect.bottom + 2))
+            g.circle(KNOB_BG, rect.center, rect.width / 2)
+            g.circle(KNOB_FG, rect.center, rect.width / 2, 2)
+            g.text(LABELS.get(name, name.upper()), 12, TEXT_COLOR, (rect.centerx, rect.bottom + 10))
 
         # Connection sensors are latched report bits, not momentary buttons.
         for name, rect in self.sensor_rects.items():
-            color = BTN_PRESSED if self.state.get_button_input(name) else BTN_OFF
-            pygame.draw.rect(screen, color, rect, border_radius=2)
-            txt = self.font_btn.render(LABELS[name], True, TEXT_COLOR)
-            screen.blit(txt, (rect.centerx - txt.get_width() // 2,
-                              rect.centery - txt.get_height() // 2))
+            self._button(name, rect, BTN_PRESSED if self.state.get_button_input(name) else BTN_OFF, 12, 2)
 
         # Groups (colored)
         for name, rect in self.group_rects.items():
-            idx = int(name[1]) - 1
-            color = self.state.get_group_color(idx)
+            color = self.state.get_group_color(int(name[1]) - 1)
             if self.state.get_button_input(name):
                 color = tuple(min(255, c + 60) for c in color)
-            pygame.draw.rect(screen, color, rect, border_radius=4)
-            pygame.draw.rect(screen, (70, 75, 82), rect, 1, border_radius=4)
-            txt = self.font_med.render(LABELS.get(name, name), True, TEXT_COLOR)
-            screen.blit(txt, (rect.centerx - txt.get_width() // 2,
-                              rect.centery - txt.get_height() // 2))
+            self._button(name, rect, color, 17, 4)
+            g.rect((70, 75, 82), rect, 1, 4)
 
         # Touchstrip
         for name, rect in self.touchstrip_rects.items():
-            pygame.draw.rect(screen, self.state.get_indexed_color(name), rect, border_radius=1)
+            g.rect(self.state.get_indexed_color(name), rect, radius=1)
 
         # Pads
         for pad_num, rect in self.pad_rects.items():
             color = self.state.get_pad_color(pad_num - 1)
             if self.state.get_pad_pressed(pad_num - 1):
                 color = tuple(min(255, c + 60) for c in color)
-            pygame.draw.rect(screen, color, rect, border_radius=6)
-            pygame.draw.rect(screen, (80, 88, 96), rect, 1, border_radius=6)
-            txt = self.font_pad.render(str(pad_num), True, TEXT_COLOR)
-            screen.blit(txt, (rect.centerx - txt.get_width() // 2,
-                              rect.centery - txt.get_height() // 2))
+            g.rect(color, rect, radius=6)
+            g.rect((80, 88, 96), rect, 1, 6)
+            g.text(str(pad_num), 20, ink(color), rect.center)
 
         # Nav encoder
-        pygame.draw.circle(screen, KNOB_BG, self.nav_center, self.nav_radius)
-        pygame.draw.circle(screen, KNOB_FG, self.nav_center, self.nav_radius, 2)
-        pygame.draw.circle(screen, (55, 60, 68), self.nav_center, 14)
-        txt = self.font.render("NAV", True, TEXT_DIM)
-        screen.blit(txt, (self.nav_center[0] - txt.get_width() // 2,
-                          self.nav_center[1] - txt.get_height() // 2))
+        cx, cy = self.nav_center
+        g.circle(KNOB_BG, self.nav_center, self.nav_radius)
+        g.circle(KNOB_FG, self.nav_center, self.nav_radius, 2)
+        g.circle((55, 60, 68), self.nav_center, 14)
+        g.text("NAV", 11, TEXT_COLOR, self.nav_center)
 
         # Four indexed nav LEDs around the encoder ring
-        nav_leds = {
-            "navUp": (self.nav_center[0], self.nav_center[1] - 23, "▲"),
-            "navRight": (self.nav_center[0] + 23, self.nav_center[1], "▶"),
-            "navDown": (self.nav_center[0], self.nav_center[1] + 23, "▼"),
-            "navLeft": (self.nav_center[0] - 23, self.nav_center[1], "◀"),
-        }
-        for name, (x, y, glyph) in nav_leds.items():
-            nav_text = self.font_med.render(glyph, True, self.state.get_indexed_color(name))
-            screen.blit(nav_text, (x - nav_text.get_width() // 2, y - nav_text.get_height() // 2))
+        for name, x, y, glyph in (("navUp", cx, cy - 23, "▲"), ("navRight", cx + 23, cy, "▶"),
+                                  ("navDown", cx, cy + 23, "▼"), ("navLeft", cx - 23, cy, "◀")):
+            color = self.state.get_indexed_color(name)
+            g.text(glyph, 12, TEXT_DIM if color == PAD_EMPTY else color, (x, y))
 
         # Help overlay
         if self.show_help:
             self._draw_help_overlay(screen)
 
     def _draw_help_overlay(self, screen):
-        overlay = pygame.Surface((self.win_w, self.win_h), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 200))
+        overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 225))
         screen.blit(overlay, (0, 0))
 
         lines = [
@@ -1117,6 +1165,9 @@ class EmulatorGui:
             ("Q W E T      Pads 9-12", False),
             ("Y U I O      Pads 13-16", False),
             ("", False),
+            ("Window", True),
+            ("F11          Full screen on/off", False),
+            ("", False),
             ("Navigation", True),
             ("Up/Down      Stepper +/-", False),
             ("Scroll       Knob (hover over knob)", False),
@@ -1125,20 +1176,44 @@ class EmulatorGui:
             ("Press any key to close", True),
         ]
 
-        x, y = 40, 30
+        x, y = 60, 40
         for text, bold in lines:
             if not text:
-                y += 10
+                y += 12
                 continue
-            font = self.font_help_title if bold else self.font_help
-            color = (255, 255, 255) if bold else (200, 200, 200)
-            txt = font.render(text, True, color)
-            screen.blit(txt, (x, y))
-            y += txt.get_height() + 4
+            if bold and y > self.win_h - 230 and x < 200:   # second column
+                x, y = self.win_w // 2, 40
+            if bold:
+                self.paint.text(text, 18, (255, 255, 255), (x, y), "left")
+            else:
+                self.paint.text(text[:13].strip(), 15, (255, 176, 196), (x, y), "left")
+                self.paint.text(text[13:], 15, (225, 225, 225), (x + 110, y), "left")
+            y += 25
+
+    def open_window(self, size=None):
+        self.full = False
+        return pygame.display.set_mode(size or self.first_size(), pygame.RESIZABLE)
+
+    def toggle_full_screen(self):
+        if self.full:
+            self.open_window(self.windowed)
+        else:
+            self.windowed = pygame.display.get_surface().get_size()
+            pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            self.full = True
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONDOWN and event.button in (1, 3):
-            pos = event.pos
+            pos = self.paint.to_layout(event.pos)
+            if self.show_help:
+                self.show_help = False
+                return
+            if event.button == 1 and self.help_rect.collidepoint(pos):
+                self.show_help = True
+                return
+            if event.button == 1 and self.full_rect.collidepoint(pos):
+                self.toggle_full_screen()
+                return
 
             touchstrip_position = self._touchstrip_position(pos)
             if touchstrip_position is not None:
@@ -1216,7 +1291,7 @@ class EmulatorGui:
                 self.held_pad = -1
 
         elif event.type == pygame.MOUSEWHEEL:
-            pos = pygame.mouse.get_pos()
+            pos = self.paint.to_layout(pygame.mouse.get_pos())
             for name, rect in self.knob_rects.items():
                 if rect.collidepoint(pos):
                     # Only the eight display encoders have capacitive touch.
@@ -1244,7 +1319,7 @@ class EmulatorGui:
                 return
 
         elif event.type == pygame.MOUSEMOTION and self.held_touchstrip_fingers:
-            pos = event.pos
+            pos = self.paint.to_layout(event.pos)
             position = self._touchstrip_position(pos)
             if position is not None:
                 for finger in tuple(self.held_touchstrip_fingers):
@@ -1254,6 +1329,9 @@ class EmulatorGui:
                 return
 
         elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_F11:
+                self.toggle_full_screen()
+                return
             if event.key == pygame.K_F10:
                 self.show_help = not self.show_help
                 return
@@ -1308,10 +1386,9 @@ def main():
     if not args.headless:
         pygame.display.set_caption("MK3 Emulator")
         gui = EmulatorGui(state, tcp)
-        screen = pygame.display.set_mode((gui.win_w, gui.win_h))
+        gui.open_window()
     else:
         gui = None
-        screen = None
         print(f"[headless] TCP :{args.port} | HTTP :{args.api_port} | no GUI")
 
     handler = make_api_handler(state, tcp)
@@ -1339,7 +1416,7 @@ def main():
                     gui.handle_event(event)
             tcp.poll()
             gui.release_expired_knob_touches()
-            gui.draw(screen)
+            gui.draw(pygame.display.get_surface())
             pygame.display.flip()
             clock.tick(60)
 
