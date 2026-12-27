@@ -23,4 +23,4 @@ Was hier in `catalog.json` steht, sieht der Pi sofort. Der Branch `musicpi-daw` 
 `packages/` enthält [Monomodule](https://github.com/shnolk/monomodule) One, Six und FX als VST3 für den Pi, unverändert aus Commit `23e5410` gebaut (AGPL-3.0, Rezept in `build/monomodule.md`). Es braucht das Monomachine-OS 1.32B, kostenlos bei Elektron. Die Datei `Elektron_SFX6-60_OS1.32B.syx` kommt nach `~/Schwung/monomodule/os/`.
 
 ## Lizenz
-Die Liste steht unter MIT ([LICENSE](LICENSE)). Jedes Plugin hat seine eigene Lizenz, sie steht im Eintrag, die von Monomodule in `build/monomodule-LICENSE`.
+Die Liste steht unter GPL-3.0 ([LICENSE](LICENSE)). Jedes Plugin hat seine eigene Lizenz, sie steht im Eintrag, die von Monomodule in `build/monomodule-LICENSE`.
