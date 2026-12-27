@@ -2,14 +2,17 @@
 
 Made by the checker, do not edit. *Test* is what three seconds with notes gave under ARM emulation; *silent* often only means that samples, a ROM or a side chain are missing.
 
-## Effects (64)
+## Effects (71)
 
 | Plugin | What it is | Version | Test | Needs | Licence |
 |---|---|---|---|---|---|
 | [4K EQ](https://github.com/athousanddetails/schwung-4keq) `4k-eq` | British console EQ for the master bus: four calibrated bands, stepped high- and low-pass filters, and the Brown and Black circuit revisions with their own control laws and band interactions. About 6.6% of one core at the 2x default. | 1.0.3 | sound |  | GPL-3 |
 | [5Fold](https://github.com/legsmechanical/schwung-fivefold) `fivefold` | West coast wavefolder modeled on the Buchla 259: five folding cells in parallel, with input drive, symmetry, a clean low band and a tone filter. Light on CPU. | 0.2.0 | sound |  | MIT |
 | [Airwindows](https://github.com/charlesvestal/schwung-airwindows) `clap` | Airwindows audio effects (500+ plugins via airwin2rack) | 0.4.8 | sound |  | MIT |
+| [Airwindows Galactic](https://github.com/trigcondition/sidecar-firmware) `sidecar-galactic` | A huge, drifting reverb | 1.0.0 | sound |  | GPL-3.0 |
+| [Airwindows TapeDelay2](https://github.com/amnmkkr/tapedelay2) `sidecar-tapedelay2` | A tape whose speed bends, with a band-pass in the loop; free or in sync | 1.0.0 | sound |  | GPL-3.0 |
 | [Ambiotica](https://github.com/charlesvestal/schwung-ambiotica) `ambiotica` | Ambient effect chain: rolling looper -> granular shimmer -> freeze layer -> modulated reverb. Tempo-aware, 4 mode presets, 8-knob performance. | 0.2.4 | sound |  | MIT |
+| [BBD Delay](https://github.com/trigcondition/sidecar-firmware) `sidecar-bbd` | Bucket-brigade delay with compander, wow and flutter; free or in sync | 1.0.0 | sound |  | GPL-3.0 |
 | [Beet Repeat](https://github.com/inpoliteco/beetrepeet) `beat_repeat` | Tempo-synced stutter/repeat FX in the style of Live's Beat Repeat | 0.1.0 | sound |  | MIT |
 | [Belt](https://github.com/timncox/schwung-belt) `belt` | Live vocal processor for Signal Chain and Master FX: autotune, four scale-aware harmonies, HARD punch, tuner strip, doubler, and formant shift | 0.2.1 | sound |  | MIT |
 | [Boris Granular](https://github.com/filliformes/boris-move) `granular` | Real-time granular audio effect with live input capture & MIDI sync | 0.3.2 | sound |  | GPL-3 |
@@ -27,6 +30,7 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Elusive Muse](https://github.com/kliegsablaze/elusive-muse) `elusive-muse` | Click the jog wheel and one of 1,000 original prompts, in the spirit of Oblique Strategies, comes out of pixel static with a few glassy notes. Audio passes through untouched | 0.2.0 | sound |  | see project page |
 | [Filter](https://github.com/charlesvestal/schwung-filter) `filter` | Multi-mode filter: SVF (LP/HP/BP/notch/peak/allpass) + Schwoog (warm 4-pole ladder), envelope follower, tempo-synced LFO, drive, dry/wet | 0.3.0 | sound |  | MIT (per module.json) |
 | [Forgetful](https://github.com/kliegsablaze/forgetful) `forgetful` | One live input sent by hand into four tape memories, each one already forgetting itself — drifting out of tune, breaking up, until it's gone | 0.5.4 | sound |  | see project page |
+| [FX Wizard](https://github.com/amnmkkr/fxwizard) `sidecar-fx-wizard` | Nine effects of the Kastle 2 FX Wizard: delay, flanger, freezer, panner, crusher, slicer, pitcher, replay, shifter | 1.0.0 | sound |  | GPL-3.0 |
 | [Gate](https://github.com/charlesvestal/schwung-gate) `gate` | Noise gate and downward expander | 0.1.2 | sound |  | MIT |
 | [Gresil](https://github.com/filliformes/gresil-move) `gresil` | Mutable Instruments Beads granular texture synthesizer: up to 32 grains with per-grain randomization, a clock-synced multitap delay mode, 4 tape/digital media, freeze saved with the set, a wavetable synth source & wet-only output filters with limiter | 0.1.2 | sound |  | MIT |
 | [Hatchet AMP](https://github.com/legsmechanical/schwung-hatchet) `hatchet-amp` | A light guitar amp and cabinet from Guitarix's tube, tone-stack and cabinet models: Clean, Chime, Crunch, Lead, Metal and Heavy, with Width and Room. | 0.3.1 | sound |  | GPL-3 |
@@ -40,11 +44,13 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Munchi Delay](https://github.com/charlesvestal/schwung-munchi-delay) `munchi-delay` | CHOMPI TEMPO's dual delay: one knob from a tempo-synced echo (1 bar to 1/16) into diffusion reverb, with random octave, reverse and pan events on the clock, a buffer freeze, and repeats that duck under new material | 0.1.0 | sound |  | MIT |
 | [MVerb](https://github.com/charlesvestal/schwung-mverb) `mverb` | Algorithmic plate reverb based on Martin Eastwood's MVerb | 0.1.3 | sound |  | GPL-3.0 |
 | [NAM](https://github.com/charlesvestal/schwung-nam) `nam` | Neural Amp Modeler - neural network guitar amp/effect emulation | 0.3.1 | sound | NAM models (.nam) in Schwung/nam/models | MIT |
+| [Nimbus](https://github.com/trigcondition/sidecar-firmware) `sidecar-nimbus` | Reverb with an ensemble inside | 1.0.0 | sound |  | GPL-3.0 |
 | [Octaver](https://github.com/torgeir/schwung-extra) `octaver` | Analog-style octave down for guitar (monophonic, zero latency), with dry and octave levels | 0.3.1 | sound |  | MIT |
 | [Orbit Rooms](https://github.com/OnjLouis/orbit-rooms) `orbit-rooms` | Stereo spatial effect with moving paths, fixed placement, Doppler, and algorithmic room reverb | 1.0.0 | sound |  | see project page |
 | [OTTx](https://github.com/legsmechanical/schwung-ottx) `ottx` | 3-band multiband upward+downward compressor (vitOTTx port) | 0.2.1 | sound |  | see project page |
 | [PALETTE](https://github.com/filliformes/palette-move) `palette` | 4-slot serial multi-effect — 24 reorderable effects, per-slot drift, feedback + tempo sync (Chroma Console reimagined) | 0.1.5 | sound |  | see project page |
 | [Para EQ](https://github.com/torgeir/schwung-extra) `para-eq` | Parametric EQ: high/low-pass and four bands with frequency, gain and Q | 0.2.1 | sound |  | MIT |
+| [Pingpong](https://github.com/trigcondition/sidecar-firmware) `sidecar-pingpong` | Echo from side to side in the song's tempo, with drive, wobble and ducking | 1.0.0 | sound |  | GPL-3.0 |
 | [Plank AMP](https://github.com/legsmechanical/schwung-plank) `plank-amp` | A light bass amp: an Ampeg SVT preamp, a SansAmp Bass Driver DI, a Microtubes-style drive, Clean, Vintage and Sub, with 8x10, 4x10 and 1x15 cabinets, Blend, Comp, Width and Room. | 0.3.1 | sound |  | GPL-3 |
 | [PSX Verb](https://github.com/charlesvestal/schwung-psxverb) `psxverb` | PlayStation 1 SPU reverb emulation | 0.5.3 | sound |  | MIT |
 | [Punch-In FX](https://github.com/filliformes/punchfx-move) `punchfx` | PO-33 style punch-in effects: 16 pressure-sensitive FX on the left 4x4 pad grid | 0.2.1 | sound |  | see project page |
@@ -52,6 +58,7 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [RRVerb-10](https://github.com/legsmechanical/schwung-rrverb10) `rrverb10` | Chip-level emulation of an 80s Micro Rack digital reverb: rooms, halls, plates, multi-tap delay, reverse and gate | 0.3.2 | sound | rrv10.bin in Schwung/rrverb10/roms | LGPL-2.1-or-later |
 | [Ruminant](https://github.com/mestela/schwung-ruminant) `ruminant` | Frequency-shifting feedback delay for metallic echoes, phasing, flanging, and inharmonic dub textures | 0.2.0 | sound |  | see project page |
 | [Shimwash](https://github.com/twinpowers/schwung-shimwash) `shimmerwash` | Shoegaze shimmer reverb with two pitch shifters, an 8-line reverb, bloom swell, freeze, and 13 factory presets | 1.0.1 | sound |  | see project page |
+| [Sidecar Phaser](https://github.com/trigcondition/sidecar-firmware) `sidecar-sc-phaser` | Stereo phaser with 4, 6 or 8 stages; free or in sync | 1.0.0 | sound |  | GPL-3.0 |
 | [Sidechain Send](https://github.com/seren-a/musicpi_mk3/tree/musicpi-daw) `sidechain-send` | Goes on the source and feeds Vocoder, Belt In, Ducker, Aphex, Concat and Super Boom | 1.0.0 | see README |  | GPL-3.0 |
 | [Smack](https://github.com/timncox/schwung-smack) `smack` | Quantized live-loop capture with 26 seeded per-slice glitch effects, slice reordering, A/B punch, step editing, and Pad Play | 0.15.2 | sound |  | see project page |
 | [Spectra](https://github.com/filliformes/spectra-move) `spectra` | Multiband spectral resonator: pitch-tracking SVF resonator bank with scale quantizer, 12 scales x 12 roots & chord drift | 0.2.2 | sound |  | MIT |

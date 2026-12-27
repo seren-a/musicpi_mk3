@@ -57,6 +57,46 @@
    "test": "sound"
   },
   {
+   "id": "sidecar-galactic",
+   "name": "Airwindows Galactic",
+   "kind": "effect",
+   "group": "reverb",
+   "about": "A huge, drifting reverb",
+   "author": "Chris Johnson (Airwindows) / trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-galactic-1.0.0.tar.gz",
+   "sha256": "e0378d0949bf4d590d31010fe6606ef4c69870a6ac5478fa54e511f8f3f746ee",
+   "size": 95899,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-galactic.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
+   "id": "sidecar-tapedelay2",
+   "name": "Airwindows TapeDelay2",
+   "kind": "effect",
+   "group": "delay-echo",
+   "about": "A tape whose speed bends, with a band-pass in the loop; free or in sync",
+   "author": "Chris Johnson (Airwindows) / amnmkkr",
+   "version": "1.0.0",
+   "url": "packages/sidecar-tapedelay2-1.0.0.tar.gz",
+   "sha256": "719dac9848a6a8a0b40a0d84d7a98ab5981f91cc575731f12935464ffc440a36",
+   "size": 97148,
+   "page": "https://github.com/amnmkkr/tapedelay2",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-tapedelay2.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
    "id": "ambiotica",
    "name": "Ambiotica",
    "kind": "effect",
@@ -73,6 +113,26 @@
    "bundle": "schwung-ambiotica.lv2",
    "glibc": "2.27",
    "test": "sound"
+  },
+  {
+   "id": "sidecar-bbd",
+   "name": "BBD Delay",
+   "kind": "effect",
+   "group": "delay-echo",
+   "about": "Bucket-brigade delay with compander, wow and flutter; free or in sync",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-bbd-1.0.0.tar.gz",
+   "sha256": "9c40928cffb3132847149146cb82cffe8bf87c484a9b5ac18a2354705a2cbfd5",
+   "size": 96978,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-bbd.lv2"
+   ],
+   "glibc": "2.35"
   },
   {
    "id": "beatbank",
@@ -472,6 +532,26 @@
    "test": "sound"
   },
   {
+   "id": "sidecar-fx-wizard",
+   "name": "FX Wizard",
+   "kind": "effect",
+   "group": "multi-fx",
+   "about": "Nine effects of the Kastle 2 FX Wizard: delay, flanger, freezer, panner, crusher, slicer, pitcher, replay, shifter",
+   "author": "Bastl Instruments (Kastle 2) / amnmkkr",
+   "version": "1.0.0",
+   "url": "packages/sidecar-fx-wizard-1.0.0.tar.gz",
+   "sha256": "77924de49ad7909ef318b842b4ea76553d9f8b1f7ac1277b93480c8bf4571455",
+   "size": 166951,
+   "page": "https://github.com/amnmkkr/fxwizard",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-fx-wizard.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
    "id": "gate",
    "name": "Gate",
    "kind": "effect",
@@ -824,6 +904,26 @@
    ]
   },
   {
+   "id": "sidecar-nimbus",
+   "name": "Nimbus",
+   "kind": "effect",
+   "group": "reverb",
+   "about": "Reverb with an ensemble inside",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-nimbus-1.0.0.tar.gz",
+   "sha256": "bfe6160c3de5e85fb4ba575484d3e57ba3f02f6d13bc74f61c5b128c533ce4e1",
+   "size": 99271,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-nimbus.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
    "id": "octaver",
    "name": "Octaver",
    "kind": "effect",
@@ -912,6 +1012,26 @@
    "bundle": "schwung-para-eq.lv2",
    "glibc": "2.29",
    "test": "sound"
+  },
+  {
+   "id": "sidecar-pingpong",
+   "name": "Pingpong",
+   "kind": "effect",
+   "group": "delay-echo",
+   "about": "Echo from side to side in the song's tempo, with drive, wobble and ducking",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-pingpong-1.0.0.tar.gz",
+   "sha256": "f9b176ef04f7a4498c0a6a034af96106be65c58370bbf9ae3a47a8a1d1714921",
+   "size": 96165,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-pingpong.lv2"
+   ],
+   "glibc": "2.35"
   },
   {
    "id": "pixel-walkers",
@@ -1096,6 +1216,26 @@
    "bundle": "schwung-shimmerwash.lv2",
    "glibc": "2.27",
    "test": "sound"
+  },
+  {
+   "id": "sidecar-sc-phaser",
+   "name": "Sidecar Phaser",
+   "kind": "effect",
+   "group": "modulation",
+   "about": "Stereo phaser with 4, 6 or 8 stages; free or in sync",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-sc-phaser-1.0.0.tar.gz",
+   "sha256": "ed96d1562fba1e4c7fb4af5540710e54a883b437343e030b2a93fb373df54add",
+   "size": 96054,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-sc-phaser.lv2"
+   ],
+   "glibc": "2.35"
   },
   {
    "id": "sidechain-send",

@@ -19,5 +19,8 @@ Was hier in `catalog.json` steht, sieht der Pi sofort. Der Branch `musicpi-daw` 
 | Plugin herausnehmen | Eintrag in `catalog.json` löschen, bei eigenen auch die Datei in `packages/`. Ein Schwung-Modul kommt beim nächsten Suchlauf wieder. |
 | Liste prüfen | `python3 ../musicpi-daw/tools/check_catalog.py .`, läuft auch bei jedem Push |
 
+## Sidecar
+`packages/sidecar-*` sind Effekte aus der Welt von [Sidecar](https://github.com/trigcondition/sidecar-firmware) als LV2: BBD Delay, Airwindows Galactic, Nimbus, Sidecar Phaser, Pingpong, Airwindows TapeDelay2 und FX Wizard. Delays und Phaser laufen auf Wunsch im Tempo der DAW (Regler **Sync**, bei Pingpong immer). Quellen und Bauanleitung im Branch `musicpi-synths` unter [`build/sidecar`](https://github.com/seren-a/musicpi_mk3/tree/musicpi-synths/build/sidecar).
+
 ## Lizenz
 Die Liste steht unter GPL-3.0 ([LICENSE](LICENSE)). Jedes Plugin hat seine eigene Lizenz, sie steht im Eintrag.
