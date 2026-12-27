@@ -22,6 +22,7 @@ Danach am Gerät zweimal BROWSER drücken, oder im Terminal `musicpi choose`. Me
 | [`musicpi-daw`](https://github.com/seren-a/musicpi_mk3/tree/musicpi-daw) | Hauptgerät: DAW, Programm `musicpi`, Lua-Seiten, E16, iPad, VM, Werkzeuge | du an DAW, Oberfläche oder Laden baust | [ZIP](https://github.com/seren-a/musicpi_mk3/archive/refs/heads/musicpi-daw.zip) |
 | [`musicpi-synths`](https://github.com/seren-a/musicpi_mk3/tree/musicpi-synths) | Liste der Synths, dazu Monomodule für den Pi ([alle ansehen](https://github.com/seren-a/musicpi_mk3/blob/musicpi-synths/PLUGINS.md)) | ein Synth dazukommt oder neu erscheint | [ZIP](https://github.com/seren-a/musicpi_mk3/archive/refs/heads/musicpi-synths.zip) |
 | [`musicpi-effects`](https://github.com/seren-a/musicpi_mk3/tree/musicpi-effects) | Liste der Effekte und MIDI-Effekte, dazu Sidechain Send ([alle ansehen](https://github.com/seren-a/musicpi_mk3/blob/musicpi-effects/PLUGINS.md)) | ein Effekt dazukommt oder neu erscheint | [ZIP](https://github.com/seren-a/musicpi_mk3/archive/refs/heads/musicpi-effects.zip) |
+| [`musicpi-remote-cubase`](https://github.com/seren-a/musicpi_mk3/tree/musicpi-remote-cubase) | Eigener Modus: die MK3 am Pi steuert Cubase oder Nuendo am Mac. Eigener Installer, unabhängig von der DAW | du am Remote baust | [ZIP](https://github.com/seren-a/musicpi_mk3/archive/refs/heads/musicpi-remote-cubase.zip) |
 
 ## Einen Branch pflegen
 
@@ -36,7 +37,8 @@ musicpi/
 ├── main/              # diese Übersicht
 ├── musicpi-daw/
 ├── musicpi-synths/
-└── musicpi-effects/
+├── musicpi-effects/
+└── musicpi-remote-cubase/
 ```
 
 In jedem Ordner arbeitest du ganz normal. `git pull`, `git commit` und `git push` betreffen nur diesen einen Branch. Die genauen Schritte stehen dort jeweils in der README unter „Pflegen“.
@@ -60,7 +62,7 @@ Wenn alles passt: `git switch musicpi-synths && git merge musicpi-synths-test &&
 
 ## Was von selbst läuft
 - `new-versions` sucht montags und donnerstags nach neuen Plugin-Versionen, testet sie in ARM-Emulation und trägt sie in `musicpi-synths` und `musicpi-effects` getrennt ein. Von Hand: Actions > new-versions > Run workflow.
-- `check` prüft bei jedem Push auf einen der drei Branches, ob die Liste zu den Dateien passt.
+- `check` prüft bei jedem Push auf `musicpi-daw`, `musicpi-synths` oder `musicpi-effects`, ob die Liste zu den Dateien passt. In `musicpi-remote-cubase` testet es den Remote gegen eine simulierte Maschine und ein simuliertes Cubase.
 
 ## Lizenz
 GPL-3.0 in allen Branches, siehe [LICENSE](LICENSE), weil die DAW von MusicPI abgeleitet ist. Jedes Plugin hat seine eigene Lizenz.
