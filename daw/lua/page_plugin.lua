@@ -5,6 +5,7 @@ local function pages() return kit.plugin().pages end
 local function here() local p = pages(); S.page = kit.clamp(S.page, 1, #p); return p[S.page] end
 local function first() return ((S.half or 1) - 1) * 8 end
 local function param(i) return here().params[first() + i] end
+local function scene() local s = kit.look().scene; return s and require("scene_" .. s) end
 local function bank() return math.floor((S.page - 1) / 8) end
 
 function M.enter() S.half = 1; S.step = nil end
@@ -69,6 +70,7 @@ function M.turn(p, d)
     mod.lane(p, lane)
   else pi.set(p, kit.clamp(pi.base(p) + d)) end
 end
+function M.busy() local s = scene(); return s and s.busy and s.busy() end
 function M.knob(i, d) local p = param(i); if p then M.turn(p, d) end end
 
 function M.draw(side)
@@ -88,6 +90,19 @@ function M.draw(side)
     end
     g.text(470, 43, 13, right, L.on, "right", true, 300)
     if pi.recording() and not S.steps then g.rect(424, 28, 48, 20, 0xe5304a, 3); g.text(448, 43, 13, "REC", 0xffffff, "center", true) end
+  end
+  if scene() then
+    local knobs = {}
+    for i = 1, 8 do
+      local p = param(i)
+      if p then
+        local locked, by = S.steps and S.step and mod.lock(p, S.step), kit.movers(p)
+        knobs[i] = { kit.name(p) .. (by[1] and "  " .. by[1].tag or ""), locked and pi.text(p, locked) or pi.text(p), v = locked or pi.live(p), colour = by[1] and by[1].colour or L.colours[1] }
+      end
+    end
+    scene().draw(side)
+    kit.strip(side, knobs, L.colours[1])
+    return
   end
   for i = 1, 4 do
     local p = param((side - 1) * 4 + i)

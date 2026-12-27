@@ -61,7 +61,7 @@ function M.tick()
   with("tick")
   -- Moving parts need repainting all the time, the rest only on change. Four times a
   -- second is enough to notice a preset or a hand on the plugin's own window.
-  local busy = state.view == "lfo" or state.view == "auto" or kit.plugin() and kit.moving()
+  local busy = state.view == "lfo" or state.view == "auto" or kit.plugin() and (kit.moving() or with("busy"))
   pi.animate(busy == true)
   if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
 end

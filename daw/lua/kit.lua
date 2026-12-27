@@ -21,12 +21,13 @@ kit.neutral = neutral
 
 -- For plugins identity.lua does not know: put parameters with the same first word together
 local function guess(params)
-  local areas, open, rest = {}, {}, {}
+  local areas, open, rest, last = {}, {}, {}, {}
   local count = {}
   for _, p in ipairs(params) do local w = p.name:match("^%S+") or p.name; count[w] = (count[w] or 0) + 1 end
   for i, p in ipairs(params) do
     local w = p.name:match("^%S+") or p.name
-    if count[w] < 3 then rest[#rest + 1] = i
+    if p.name == "Dry Level" or p.name == "Wet Level" then last[#last + 1] = i  -- every hosted plugin has these two
+    elseif count[w] < 3 then rest[#rest + 1] = i
     else
       local a = open[w]
       if not a or #a.params >= 16 then
@@ -45,6 +46,7 @@ local function guess(params)
       table.remove(areas, i + 1)
     end
   end
+  for _, i in ipairs(last) do rest[#rest + 1] = i end
   for i = 1, #rest, 16 do
     areas[#areas + 1] = { name = #areas == 0 and "Main" or "Other", params = { table.unpack(rest, i, min(i + 15, #rest)) } }
   end

@@ -267,10 +267,10 @@ index 0000000..fe2ba82
 +return surface
 diff --git a/lua/identity.lua b/lua/identity.lua
 new file mode 100644
-index 0000000..519a84f
+index 0000000..c218061
 --- /dev/null
 +++ b/lua/identity.lua
-@@ -0,0 +1,388 @@
+@@ -0,0 +1,487 @@
 +-- Look and layout of the plugins. Generated, but yours to change: put a copy into
 +-- ~/maschinepi/lua/identity.lua. "areas" decides what the Map shows: a name and up
 +-- to 16 parameters, written with the names the plugin's author gave them.
@@ -579,6 +579,10 @@ index 0000000..519a84f
 +    icon = "%45f1,14.4,7.8,14.4,7.8,20.2,1,20.2 %45f8.6,3.8,15.4,3.8,15.4,9.6,8.6,9.6 %45f16.2,9.6,23,9.6,23,15.4,16.2,15.4 p1.2,20.6,1.7,18.6,2.2,17.3,2.7,16.6,3.2,16.3,3.7,16.5,4.2,17,4.6,17.6,5.2,18.3,5.7,18.6,6.2,18.4,6.7,17.7,7.1,16.4,7.6,14.5,8,12,8.4,9.7,8.8,7.8,9.2,6.4,9.7,5.5,10.2,5.1,10.7,5.3,11.2,6,11.6,6.7,12.1,7.2,12.5,7.5,12.9,7.5,13.3,7.4,13.8,7,14.2,6.4,14.7,6,15.1,6.2,15.4,6.9,15.7,8,16,9.3,16.3,10.7,16.6,12,17,12.9,17.5,13.2,17.9,13.1,18.4,12.7,18.8,12.2,19.3,11.8,19.8,11.8,20.3,12,20.7,12.3,21,12.5,21.4,12.7,21.8,12.8,22.3,12.7,22.8,12.4",
 +    main = "key scale retune amount harm_level spread double_amt wet",
 +    areas = { { "All", "key scale retune amount" }, { "Harmony", "harm1 harm2 harm3 harm4 harm_level spread double_amt midi_mode" }, { "Setup", "hard wet formant flex humanize vel_sens lead" } } },
++  ["Dynamics"] = { title = "Dynamics", about = "Gate and compressor", family = "studio", scene = "dynamics",
++    colours = { 0xe07fbd, 0xff4f8f, 0xffcfe0, 0xa96fc4 }, bg = 0x12080e, panel = 0x1e0f18, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "p2,21,9.5,13.5,12.5,11.4,22,8.2 ^l2,3,2,21 ^l2,21,22,21 ^l11,3,11,9",
++    main = "", areas = { { "Comp", "threshold ratio attack release knee makeup mix detector" }, { "Gate", "gate gateRange gateAttack gateRelease gateHold hysteresis keyLowCut" } } },
 +  ["Relay"] = { title = "Relay", about = "Moves the whole channel", family = "studio",
 +    colours = { 0xff4f8f, 0xe07fbd, 0xffcfe0, 0xa96fc4 }, bg = 0x12080e, panel = 0x1e0f18, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
 +    icon = "c4,12,3 l6,12,11,12 l11,12,18,5 l11,12,19,12 l11,12,18,19 c19,4.5,2.2 c20.5,12,2.2 c19,19.5,2.2",
@@ -657,14 +661,109 @@ index 0000000..519a84f
 +  ["Monomodule FX"] = { title = "Monomodule FX", about = "Monomachine effects", family = "elektron",
 +    colours = { 0xf1e4c8, 0xff4f86, 0xfffaf0, 0xae9a80 }, bg = 0x0e0e0e, panel = 0x181818, line = 0x343435, soft = 0xa9a9ad, high = 0x616162, text = 0xf3f3f6, on = 0x1a0a14,
 +    icon = "b7,5,15.4,14 ^l1,12,7,12 ^p9.4,12.6,11,12.6,11,9.6,13,9.6,13,8,15,8,15,12.6,17,12.6,17,15.6,20,15.6", main = "", areas = {} },
++  ["Mist"] = { title = "Mist", about = "Clouds of grains, or a synth", family = "mutable",
++    colours = { 0xb0568a, 0x7f8f9e, 0xa08c98, 0x743a5c }, bg = 0xe6e1da, panel = 0xdfd9d2, line = 0xccc9be, soft = 0x766f5d, high = 0xafa999, text = 0x36332a, on = 0xffffff,
++    icon = "s2,7,20,2,1,0 s2,12,20,2,1,.3 s2,17,20,2,1,.6 c7,20.5,1.1 c13,21,1.1 c18,20,1.1",
++    main = "time size density pitch shape feedback dry_wet engine",
++    areas = { { "Grains", "time size density pitch shape time_random pitch_random spread" }, { "Sound", "feedback dry_wet reverb freeze quality" }, { "Source", "engine bank wave" } } },
++  ["Model E"] = { title = "Model E", about = "Three oscillators, one ladder", family = "moog",
++    colours = { 0xf0785a, 0xdcbf92, 0xffe0d2, 0xa3523f }, bg = 0x120a08, panel = 0x1e120f, line = 0x3f2a25, soft = 0xb39c97, high = 0x6f5049, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "f2,13,5,4,22,4,22,13 r2,14.4,20,6.6 !r5.4,14.4,.9,4 !r8.4,14.4,.9,4 !r11.6,14.4,.9,6.6 !r14.6,14.4,.9,4 !r17.6,14.4,.9,4 !c9,8.5,1.3 !c13.5,8.5,1.3 !c18,8.5,1.3",
++    main = "cutoff emphasis contour decay sustain osc_1_2_mix osc_3_noise_mix voices",
++    areas = { { "Filter", "cutoff emphasis contour decay sustain glide_attack level voices" }, { "Osc", "osc_1 osc_2 osc_3 osc_2_tune osc_3_tune osc_1_2_mix osc_3_noise_mix osc_3_mod mode" } } },
++  ["Vox"] = { title = "Vox", about = "A mouth that sings", family = "stimme",
++    colours = { 0xf04a6c, 0xffb0c4, 0xffe3ea, 0xa63650 }, bg = 0x12080a, panel = 0x1e0f12, line = 0x3f252a, soft = 0xb3979c, high = 0x6f4950, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "f1.5,12,7,6.5,10,7.8,12,7.2,14,7.8,17,6.5,22.5,12,17,18.5,12,20,7,18.5 !f5.5,12,9,10.8,15,10.8,18.5,12,15,15.2,9,15.2",
++    main = "vowel tongue tenseness breath vibrato nasal attack release",
++    areas = { { "Mouth", "vowel tongue constriction_place constriction_width nasal tenseness breath" }, { "Movement", "vibrato vib_rate wobble glide attack release velocity level voices" } } },
++  ["Elemental"] = { title = "Elemental", about = "Bow, blow and strike", family = "mutable",
++    colours = { 0xb8903a, 0x4d8a9e, 0x9e947c, 0x7a5f27 }, bg = 0xe6e1da, panel = 0xdfd9d2, line = 0xccc9be, soft = 0x766f5d, high = 0xafa999, text = 0x36332a, on = 0xffffff,
++    icon = "o9.5,14,7.3 ^o9.5,14,3.8 p14.6,8.9,19.6,3.9 c20.4,3.2,2.3",
++    main = "geometry brightness damping position space strike bow blow",
++    areas = { { "Resonator", "geometry brightness damping position space type tune" }, { "Exciter", "bow blow strike contour mallet strike_timbre flow blow_timbre bow_timbre" } } },
++  ["LEDrum"] = { title = "LEDrum", about = "Drum voice of the LXR-02", family = "drums",
++    colours = { 0xf04a6c, 0xffb05c, 0xffd3d0, 0xa83a5a }, bg = 0x12080a, panel = 0x1e0f12, line = 0x3f252a, soft = 0xb3979c, high = 0x6f4950, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "b2,5,20,14 c6.4,15,1.2 c10.1,15,1.2 c13.8,15,1.2 c17.5,15,1.2 ^p5,10.5,8,10.5,8.8,8,10.2,12.4,11.4,9,12.5,10.5,19,10.5",
++    main = "coarse_tune fm_amount filter_freq resonance amp_decay pitch_decay pitch_amount distortion",
++    areas = { { "Osc", "coarse_tune fine_tune waveform mod_tune fm_amount osc_mix transient distortion" }, { "Shape", "filter_freq resonance filter_type amp_attack amp_decay amp_slope pitch_decay pitch_amount voices" } } },
++  ["Sidecar Acid"] = { title = "Sidecar Acid", about = "Slide, accent, drive", family = "vintage",
++    colours = { 0xe07fbd, 0xff4f8f, 0xffd9ee, 0x9c5884 }, bg = 0x12080e, panel = 0x1e0f19, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "r2,16,6.5,3.4 l8.5,17.7,14,7.7 r14,6,8,3.4 ^p16,2.2,19.5,3.4,16,4.6",
++    main = "cutoff resonance env_mod decay accent slide_time drive saw_to_square",
++    areas = { { "Acid", "cutoff resonance env_mod decay accent slide_time drive amp_decay tune saw_to_square level" } } },
++  ["BP303"] = { title = "BP303", about = "Open303, once more", family = "vintage",
++    colours = { 0xff6f91, 0xffc2a6, 0xffe4dc, 0xb04f66 }, bg = 0x12080a, panel = 0x1e0f13, line = 0x3f252b, soft = 0xb3979d, high = 0x6f4952, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "p2,13,8,13,10.6,11,12.8,3.6,15,12,17.4,19,22,20.4 ^l12.8,16,12.8,21",
++    main = "cutoff resonance env_mod decay accent saw_to_square slide_time volume",
++    areas = { { "Acid", "cutoff resonance env_mod decay accent saw_to_square slide_time volume tune" } } },
++  ["Sidecar Grain"] = { title = "Sidecar Grain", about = "Pad from small grains", family = "koerner",
++    colours = { 0xd7a9ea, 0xff7fb8, 0xf3e2fb, 0x9676a4 }, bg = 0x0f0812, panel = 0x1a0f1e, line = 0x37253f, soft = 0xab97b3, high = 0x64496f, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "p1.5,19,3.5,17.6,5.5,10,7.5,5.4,9.5,10,11.5,17.6,13.5,19 p10.5,19,12.5,17.6,14.5,10,16.5,5.4,18.5,10,20.5,17.6,22.5,19",
++    main = "position spray grain_size density pitch spread attack release",
++    areas = { { "Grains", "position spray grain_size density pitch spread reverse tone" }, { "Amp", "attack release level voices" } } },
++  ["Sidecar Metal"] = { title = "Sidecar Metal", about = "Bell, cowbell, gong", family = "drums",
++    colours = { 0xf4c63f, 0xff7fa8, 0xfff1c4, 0xa88434 }, bg = 0x120f08, panel = 0x1e1a0f, line = 0x3f3825, soft = 0xb3ac97, high = 0x6f6549, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "p9,6,9,2.6,15,2.6,15,6 f7,6,17,6,21,20,3,20",
++    main = "ratio fm_index index_decay pitch_drop decay tone feedback inharmonic",
++    areas = { { "Metal", "ratio tune fm_index index_decay pitch_drop decay tone feedback inharmonic level voices" } } },
++  ["Sidecar Pluck"] = { title = "Sidecar Pluck", about = "A plucked string", family = "koerper",
++    colours = { 0xf04a6c, 0xffc48a, 0xffd9de, 0xa63650 }, bg = 0x12080a, panel = 0x1e0f12, line = 0x3f252a, soft = 0xb3979c, high = 0x6f4950, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "p1.5,18.5,14,13.4,22.5,18.5 f10.8,2,18.2,2,19,4.6,14.5,11.4,10,4.6",
++    main = "decay damping colour pick_position body stretch tune voices",
++    areas = { { "String", "decay damping colour pick_position body stretch tune level voices" } } },
++  ["Sidecar Snare"] = { title = "Sidecar Snare", about = "Two bodies and noise", family = "drums",
++    colours = { 0xcfe25a, 0xff7fa8, 0xf4fbc8, 0x8e9b3e }, bg = 0x111208, panel = 0x1c1e0f, line = 0x3b3f25, soft = 0xafb397, high = 0x6a6f49, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "b3,4.5,18,9.5 ^l3,7.4,21,7.4 ^p3,19,5.2,16.6,7.4,19,9.6,16.6,11.8,19,14,16.6,16.2,19,18.4,16.6,20.6,19",
++    main = "tune body_decay pitch_env noise_tone noise_decay snap body_noise body_ratio",
++    areas = { { "Snare", "tune body_decay pitch_env noise_tone noise_decay snap body_noise level body_ratio noise_resonance voices" } } },
++  ["Sidecar Wavepad"] = { title = "Sidecar Wavepad", about = "A pad that changes shape", family = "digital",
++    colours = { 0xe07fbd, 0xffb0c4, 0xffe3f3, 0x9c5884 }, bg = 0x12080e, panel = 0x1e0f19, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "s2,5.5,20,2.4,2,0 p2,12,7,9.4,12,14.6,17,9.4,22,12 p2,20.4,2,16.6,8.7,20.4,8.7,16.6,15.4,20.4,15.4,16.6,22,20.4",
++    main = "morph detune cutoff resonance attack release lfo_to_morph sub_osc",
++    areas = { { "Pad", "morph detune sub_osc cutoff resonance attack release velocity" }, { "Movement", "lfo_rate lfo_to_morph tune level voices" } } },
++  ["BBD Delay"] = { title = "BBD Delay", about = "Bucket brigade", family = "raum",
++    colours = { 0xf4c63f, 0xff7fa8, 0xfff1c4, 0xa88434 }, bg = 0x120f08, panel = 0x1e1a0f, line = 0x3f3825, soft = 0xb3ac97, high = 0x6f6549, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "p1.5,8,2.8,16,6.2,16,7.5,8 p8.8,8,10.1,16,13.5,16,14.8,8 p16.1,8,17.4,16,20.8,16,22.1,8",
++    main = "time sync feedback wow_flutter tone mix",
++    areas = { { "Delay", "time sync feedback wow_flutter tone mix" } } },
++  ["Airwindows Galactic"] = { title = "Airwindows Galactic", about = "A huge, drifting space", family = "raum",
++    colours = { 0xb58af2, 0xf07fd8, 0xe9dcff, 0x7d62b8 }, bg = 0x0c0812, panel = 0x150f1e, line = 0x30253f, soft = 0xa297b3, high = 0x58496f, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "c12,12,2.4 a12,12,5.4,-20,170 a12,12,5.4,160,350 a12,12,9.6,20,150 a12,12,9.6,200,330",
++    main = "replace brightness detune bigness mix",
++    areas = { { "Space", "replace brightness detune bigness mix" } } },
++  ["Nimbus"] = { title = "Nimbus", about = "Reverb with an ensemble", family = "raum",
++    colours = { 0xe07fbd, 0xffb0c4, 0xffe3f3, 0x9c5884 }, bg = 0x12080e, panel = 0x1e0f19, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "c4,12,2.2 a4,12,7,45,135 a4,12,11.5,45,135 ^a4,12,13.6,45,135 a4,12,17.4,52,128",
++    main = "decay ensemble tone modulation mix",
++    areas = { { "Space", "decay ensemble tone modulation mix" } } },
++  ["Sidecar Phaser"] = { title = "Sidecar Phaser", about = "4, 6 or 8 stages", family = "raum",
++    colours = { 0xff8a70, 0xff4f86, 0xffe2d6, 0xc0645c }, bg = 0x120a08, panel = 0x1e120f, line = 0x3f2a25, soft = 0xb39c97, high = 0x6f5049, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "p1.5,6,4.4,6,6,18.5,7.6,6,10.4,6,12,18.5,13.6,6,16.4,6,18,18.5,19.6,6,22.5,6",
++    main = "rate rate_sync depth feedback stages spread mix",
++    areas = { { "Phaser", "rate rate_sync depth feedback stages spread mix" } } },
++  ["Pingpong"] = { title = "Pingpong", about = "From side to side, in time", family = "raum",
++    colours = { 0xcfe25a, 0xff7fb8, 0xf4fbc8, 0x8e9b3e }, bg = 0x111208, panel = 0x1c1e0f, line = 0x3b3f25, soft = 0xafb397, high = 0x6a6f49, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "r1.5,3,8.5,3.6 r15,8,7,3.6 r1.5,13,5.5,3.6 r18.5,18,4,3.6",
++    main = "time feedback tone width drive ducking wobble mix",
++    areas = { { "Echo", "time feedback tone width feedback_low_cut drive ducking mix" }, { "More", "input_spread wobble wobble_rate right_offset dry_in_echo output_trim" } } },
++  ["Airwindows TapeDelay2"] = { title = "Airwindows TapeDelay2", about = "A tape whose speed bends", family = "band",
++    colours = { 0xe07fbd, 0xff4f8f, 0xffd9ee, 0x9c5884 }, bg = 0x12080e, panel = 0x1e0f19, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "o6.5,9,4.6 o17.5,9,4.6 c6.5,9,1.4 c17.5,9,1.4 p2,19.5,8,19.5,10,17,12,21,14,18,16,19.5,22,19.5",
++    main = "time sync regen freq smear mix",
++    areas = { { "Tape", "time sync regen freq smear mix" } } },
++  ["FX Wizard"] = { title = "FX Wizard", about = "Nine effects, one at a time", family = "studio",
++    colours = { 0xe07fbd, 0xffb0c4, 0xffe3f3, 0x9c5884 }, bg = 0x12080e, panel = 0x1e0f19, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "b2.6,2.6,4,4 b10,2.6,4,4 b17.4,2.6,4,4 b2.6,10,4,4 r9,9,6,6 b17.4,10,4,4 b2.6,17.4,4,4 b10,17.4,4,4 b17.4,17.4,4,4",
++    main = "mode time feedback amount mix",
++    areas = { { "Effect", "mode time feedback amount mix" } } },
 +}
 +return M
 diff --git a/lua/kit.lua b/lua/kit.lua
 new file mode 100644
-index 0000000..22c8515
+index 0000000..c645c3b
 --- /dev/null
 +++ b/lua/kit.lua
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,380 @@
 +-- Shared by all pages: the plugin on show, its areas, and things to draw with.
 +-- A display is 480 x 272. Colours are 0xRRGGBB.
 +local identity = require "identity"
@@ -688,12 +787,13 @@ index 0000000..22c8515
 +
 +-- For plugins identity.lua does not know: put parameters with the same first word together
 +local function guess(params)
-+  local areas, open, rest = {}, {}, {}
++  local areas, open, rest, last = {}, {}, {}, {}
 +  local count = {}
 +  for _, p in ipairs(params) do local w = p.name:match("^%S+") or p.name; count[w] = (count[w] or 0) + 1 end
 +  for i, p in ipairs(params) do
 +    local w = p.name:match("^%S+") or p.name
-+    if count[w] < 3 then rest[#rest + 1] = i
++    if p.name == "Dry Level" or p.name == "Wet Level" then last[#last + 1] = i  -- every hosted plugin has these two
++    elseif count[w] < 3 then rest[#rest + 1] = i
 +    else
 +      local a = open[w]
 +      if not a or #a.params >= 16 then
@@ -712,6 +812,7 @@ index 0000000..22c8515
 +      table.remove(areas, i + 1)
 +    end
 +  end
++  for _, i in ipairs(last) do rest[#rest + 1] = i end
 +  for i = 1, #rest, 16 do
 +    areas[#areas + 1] = { name = #areas == 0 and "Main" or "Other", params = { table.unpack(rest, i, min(i + 15, #rest)) } }
 +  end
@@ -1045,7 +1146,7 @@ index 0000000..22c8515
 +return kit
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..caf1179
+index 0000000..1eac1bd
 --- /dev/null
 +++ b/lua/main.lua
 @@ -0,0 +1,98 @@
@@ -1112,7 +1213,7 @@ index 0000000..caf1179
 +  with("tick")
 +  -- Moving parts need repainting all the time, the rest only on change. Four times a
 +  -- second is enough to notice a preset or a hand on the plugin's own window.
-+  local busy = state.view == "lfo" or state.view == "auto" or kit.plugin() and kit.moving()
++  local busy = state.view == "lfo" or state.view == "auto" or kit.plugin() and (kit.moving() or with("busy"))
 +  pi.animate(busy == true)
 +  if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
 +end
@@ -1770,10 +1871,10 @@ index 0000000..2cfc368
 +return M
 diff --git a/lua/page_plugin.lua b/lua/page_plugin.lua
 new file mode 100644
-index 0000000..f21233f
+index 0000000..5897bc8
 --- /dev/null
 +++ b/lua/page_plugin.lua
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,134 @@
 +-- The plugin itself: eight knobs per page, with a ring for everything that moves them.
 +local kit, S = require "kit", require "state"
 +local M = {}
@@ -1781,6 +1882,7 @@ index 0000000..f21233f
 +local function here() local p = pages(); S.page = kit.clamp(S.page, 1, #p); return p[S.page] end
 +local function first() return ((S.half or 1) - 1) * 8 end
 +local function param(i) return here().params[first() + i] end
++local function scene() local s = kit.look().scene; return s and require("scene_" .. s) end
 +local function bank() return math.floor((S.page - 1) / 8) end
 +
 +function M.enter() S.half = 1; S.step = nil end
@@ -1845,6 +1947,7 @@ index 0000000..f21233f
 +    mod.lane(p, lane)
 +  else pi.set(p, kit.clamp(pi.base(p) + d)) end
 +end
++function M.busy() local s = scene(); return s and s.busy and s.busy() end
 +function M.knob(i, d) local p = param(i); if p then M.turn(p, d) end end
 +
 +function M.draw(side)
@@ -1864,6 +1967,19 @@ index 0000000..f21233f
 +    end
 +    g.text(470, 43, 13, right, L.on, "right", true, 300)
 +    if pi.recording() and not S.steps then g.rect(424, 28, 48, 20, 0xe5304a, 3); g.text(448, 43, 13, "REC", 0xffffff, "center", true) end
++  end
++  if scene() then
++    local knobs = {}
++    for i = 1, 8 do
++      local p = param(i)
++      if p then
++        local locked, by = S.steps and S.step and mod.lock(p, S.step), kit.movers(p)
++        knobs[i] = { kit.name(p) .. (by[1] and "  " .. by[1].tag or ""), locked and pi.text(p, locked) or pi.text(p), v = locked or pi.live(p), colour = by[1] and by[1].colour or L.colours[1] }
++      end
++    end
++    scene().draw(side)
++    kit.strip(side, knobs, L.colours[1])
++    return
 +  end
 +  for i = 1, 4 do
 +    local p = param((side - 1) * 4 + i)
@@ -2159,6 +2275,89 @@ index 0000000..0ecf23c
 +    g.text(x + w / 2, y + h + 17, 13, pi.text(t.param, where[2](out)), c, "center", true)
 +  end
 +  kit.strip(side, strip(t), c)
++end
++return M
+diff --git a/lua/scene_dynamics.lua b/lua/scene_dynamics.lua
+new file mode 100644
+index 0000000..af8b275
+--- /dev/null
++++ b/lua/scene_dynamics.lua
+@@ -0,0 +1,77 @@
++-- Gate and compressor at work: the curve on the left, the last seconds on the right.
++-- A scene takes the place of the round knobs on the plugin page; see page_plugin.lua.
++local kit = require "kit"
++local M = {}
++local LOW = -72
++local function level(db, y, h) return y + h * (1 - (kit.clamp((db - LOW) / -LOW))) end
++local function grid(x, y, w, h, L)
++  for _, db in ipairs { -12, -24, -36, -48, -60 } do g.line(x, level(db, y, h), x + w, level(db, y, h), L.line) end
++end
++
++function M.busy() return pi.playing() end
++function M.draw(side)
++  local L, c = kit.look(), kit.look().colours
++  local d = dynamics.now(1)
++  if not d then return end
++  local last = #d.input
++  if side == 1 then
++    -- The curve: what goes in along the bottom, what comes out upwards
++    local x, y, s = 10, 60, 162
++    g.rect(x, y, s, s, L.panel)
++    for _, db in ipairs { -12, -24, -36, -48, -60 } do
++      local t = s * (db - LOW) / -LOW
++      g.line(x + t, y, x + t, y + s, L.line); g.line(x, y + s - t, x + s, y + s - t, L.line)
++    end
++    g.line(x, y + s, x + s, y, L.high)
++    local pts, curve = {}, dynamics.curve(LOW, 0, 82)
++    for i, out in ipairs(curve) do pts[#pts + 1] = x + s * (i - 1) / 81; pts[#pts + 1] = kit.clamp(level(out, y, s), y, y + s) end
++    g.path(pts, c[2], 3)
++    local at = kit.clamp((d.input[last] - LOW) / -LOW)
++    if at > 0 then
++      local k = kit.clamp(math.floor(at * 81 + 1.5), 1, 82)
++      g.circle(x + s * at, kit.clamp(level(curve[k], y, s), y, y + s), 5, L.text)
++    end
++    -- In, reduction, out
++    local function bar(bx, name, from, to, colour, text)
++      g.text(bx + 17, y + 8, 12, name, L.soft, "center")
++      g.rect(bx, y + 14, 34, s - 32, L.panel)
++      if to > from then g.rect(bx, y + 14 + (s - 32) * (1 - to), 34, (s - 32) * (to - from), colour) end
++      g.text(bx + 17, y + s - 2, 13, text, L.text, "center", true, 44)
++    end
++    local function dbs(v) return v <= LOW and "-inf" or string.format("%.0f", v) end
++    bar(196, "In", 0, kit.clamp((d.input[last] - LOW) / -LOW), c[4], dbs(d.input[last]))
++    local r = d.reduction[last]
++    bar(244, "Comp", 1 - kit.clamp(r / 24), 1, c[2], string.format("%.1f", r))
++    local q = d.gate[last]
++    bar(292, "Gate", 1 - kit.clamp(q / 48), 1, c[1], q < .05 and "open" or string.format("%.0f", q))
++    bar(340, "Out", 0, kit.clamp((d.output[last] - LOW) / -LOW), c[3], dbs(d.output[last]))
++    g.text(394, y + 8, 12, "Reduction", L.soft)
++    local most = 0
++    for _, v in ipairs(dynamics.now(100).reduction) do most = math.max(most, v) end
++    g.text(394, y + 40, 26, string.format("%.1f", most), L.text, "left", true)
++    g.text(394, y + 58, 12, "dB, last second", L.soft)
++  else
++    local x, y, w, h = 10, 60, 460, 162
++    local n = 230                       -- 10 ms each
++    local t = dynamics.now(n)
++    g.rect(x, y, w, h, L.panel)
++    grid(x, y, w, h, L)
++    local a, b, red = { x, y + h }, {}, { x, y }
++    local shut
++    for i = 1, n do
++      local px = x + w * (i - 1) / (n - 1)
++      a[#a + 1] = px; a[#a + 1] = level(t.input[i], y, h)
++      b[#b + 1] = px; b[#b + 1] = level(t.output[i], y, h)
++      red[#red + 1] = px; red[#red + 1] = y + h * kit.clamp(t.reduction[i] / 24) * .6
++      local closed = t.gate[i] > 1
++      if closed and not shut then shut = px elseif not closed and shut then g.rect(shut, y + h - 5, px - shut, 5, c[1]); shut = nil end
++    end
++    if shut then g.rect(shut, y + h - 5, x + w - shut, 5, c[1]) end
++    a[#a + 1] = x + w; a[#a + 1] = y + h; red[#red + 1] = x + w; red[#red + 1] = y
++    g.fill(a, g.alpha(c[4], .45)); g.path(b, c[3], 1.6)
++    g.fill(red, g.alpha(c[2], .55))
++    local th = level(d.threshold, y, h); g.line(x, th, x + w, th, c[2], 1.5)
++    if d.range > .05 then local q = level(d.gate_at, y, h); g.line(x, q, x + w, q, c[1], 1.5) end
++  end
 +end
 +return M
 diff --git a/lua/state.lua b/lua/state.lua
@@ -5819,10 +6018,10 @@ index 0000000..2610bed
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BluetoothMidi)
 +};
 diff --git a/src/engine/AudioEngine.cpp b/src/engine/AudioEngine.cpp
-index 161483f..99bb5b8 100644
+index 161483f..f43d9aa 100644
 --- a/src/engine/AudioEngine.cpp
 +++ b/src/engine/AudioEngine.cpp
-@@ -1,10 +1,14 @@
+@@ -1,10 +1,15 @@
  #include "AudioEngine.h"
  
  #include "Arpeggiator.h"
@@ -5833,11 +6032,12 @@ index 161483f..99bb5b8 100644
  #include "PluginConfig.h"
 +#include "ChannelInsertUtils.h"
 +#include "MasterChainPlugin.h"
++#include "DynamicsPlugin.h"
 +#include "RelayPlugin.h"
  #include "RoundRobinMidiPlugin.h"
  #include "T9Dictionary.h"
  #include "../app/DataPaths.h"
-@@ -41,6 +45,7 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -41,6 +46,7 @@ AudioEngine::AudioEngine(te::Engine& e)
      , keyboardBank_(std::make_unique<KeyboardInstrumentBank>(*this))
      , pluginConfigRegistry_(std::make_unique<PluginConfigRegistry>())
      , keyboardArp_(std::make_unique<Arpeggiator>(*this))
@@ -5845,7 +6045,7 @@ index 161483f..99bb5b8 100644
  {
      samplers_[0] = std::make_unique<SamplerInstrument>(*this, 0);
      groupManager = std::make_unique<GroupManager>(*this);
-@@ -48,6 +53,10 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -48,6 +54,11 @@ AudioEngine::AudioEngine(te::Engine& e)
      // Custom pad MIDI plugins must be registered before any Edit is loaded so
      // Tracktion can rehydrate them from saved track plugin chains.
      engine.getPluginManager().createBuiltInType<RoundRobinMidiPlugin>();
@@ -5853,10 +6053,11 @@ index 161483f..99bb5b8 100644
 +    engine.getPluginManager().createBuiltInType<AnalyserTapPlugin>();
 +    engine.getPluginManager().createBuiltInType<DepthPlugin>();
 +    engine.getPluginManager().createBuiltInType<RelayPlugin>();
++    engine.getPluginManager().createBuiltInType<DynamicsPlugin>();
  
      initialiseStateTree();
  
-@@ -71,6 +80,7 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -71,6 +82,7 @@ AudioEngine::AudioEngine(te::Engine& e)
  
  AudioEngine::~AudioEngine()
  {
@@ -5864,7 +6065,7 @@ index 161483f..99bb5b8 100644
      teardownEdit();
  }
  
-@@ -153,6 +163,13 @@ bool AudioEngine::installEdit(std::unique_ptr<te::Edit> newEdit, bool resetState
+@@ -153,6 +165,13 @@ bool AudioEngine::installEdit(std::unique_ptr<te::Edit> newEdit, bool resetState
              list.insertPlugin(newPlugin, -1, nullptr);
      };
  
@@ -6005,6 +6206,141 @@ index af30b3e..4e7fa30 100644
  /** Finds the first native Tracktion equaliser in a processing list. */
  te::EqualiserPlugin* findEqualiser(const te::PluginList& list);
  }
+diff --git a/src/engine/DynamicsPlugin.cpp b/src/engine/DynamicsPlugin.cpp
+new file mode 100644
+index 0000000..7c4e93b
+--- /dev/null
++++ b/src/engine/DynamicsPlugin.cpp
+@@ -0,0 +1,77 @@
++#include "DynamicsPlugin.h"
++
++namespace
++{
++struct Spec { const char* id; const char* label; const char* unit; float low, high, initial, middle; };   // middle: what the knob shows upright
++
++constexpr std::array<Spec, DynamicsPlugin::kNumParams> kSpecs {{
++    { "threshold", "Threshold", "dB", -60, 0, -18, -30 },
++    { "ratio", "Ratio", ":1", 1, 20, 3, 4 },
++    { "attack", "Attack", "ms", 0.05f, 200, 10, 10 },
++    { "release", "Release", "ms", 10, 2000, 120, 150 },
++    { "knee", "Knee", "dB", 0, 24, 6, 12 },
++    { "makeup", "Makeup", "dB", 0, 24, 0, 12 },
++    { "mix", "Mix", "%", 0, 100, 100, 50 },
++    { "detector", "Detector", "det", 0, 1, 0, 0.5f },
++    { "gate", "Gate", "dB", -80, 0, -50, -40 },
++    { "gateRange", "Gate Range", "dB", 0, 80, 0, 24 },
++    { "gateAttack", "Gate Attack", "ms", 0.05f, 50, 1, 2 },
++    { "gateHold", "Gate Hold", "ms", 0, 500, 50, 80 },
++    { "gateRelease", "Gate Release", "ms", 5, 2000, 150, 150 },
++    { "hysteresis", "Hysteresis", "dB", 0, 12, 4, 6 },
++    { "keyLowCut", "Key Low Cut", "Hz", 20, 500, 20, 100 },
++}};
++
++juce::String format(const Spec& s, float v)
++{
++    const juce::String u(s.unit);
++    if (u == "det") return v >= 0.5f ? "RMS" : "Peak";
++    if (u == ":1") return v >= 19.9f ? juce::String("Limit") : juce::String(v, 1) + " : 1";
++    if (u == "%") return juce::String(juce::roundToInt(v)) + " %";
++    if (u == "ms") return juce::String(v, v < 1 ? 2 : v < 10 ? 1 : 0) + " ms";
++    if (u == "Hz") return v <= 20.5f ? juce::String("Off") : juce::String(juce::roundToInt(v)) + " Hz";
++    if (juce::String(s.id) == "gateRange" && v < 0.05f) return "Off";
++    return juce::String(v, 1) + " dB";
++}
++}
++
++DynamicsPlugin::DynamicsPlugin(te::PluginCreationInfo info) : te::Plugin(info)
++{
++    for (size_t i = 0; i < kSpecs.size(); ++i)
++    {
++        const auto& s = kSpecs[i];
++        juce::NormalisableRange<float> range(s.low, s.high);
++        range.setSkewForCentre(s.middle);
++        params_[i] = { *this, s.id, juce::Identifier(s.id), s.label, s.initial, range, [&s](float v) { return format(s, v); }, [](const juce::String& t) { return t.getFloatValue(); } };
++    }
++}
++
++DynamicsPlugin::~DynamicsPlugin()
++{
++    notifyListenersOfDeletion();
++    for (auto& p : params_) p.reset();
++}
++
++dynamics::Settings DynamicsPlugin::settings() const
++{
++    dynamics::Settings s;
++    s.threshold = value(Threshold); s.ratio = value(Ratio) >= 19.9f ? 1000.0f : value(Ratio); s.attack = value(Attack); s.release = value(Release);
++    s.knee = value(Knee); s.makeup = value(Makeup); s.mix = value(Mix); s.rms = value(Detector) >= 0.5f;
++    s.gate = value(GateThreshold); s.range = value(GateRange); s.gateAttack = value(GateAttack); s.gateHold = value(GateHold); s.gateRelease = value(GateRelease);
++    s.hysteresis = value(Hysteresis); s.keyLowCut = value(KeyLowCut);
++    return s;
++}
++
++void DynamicsPlugin::applyToBuffer(const te::PluginRenderContext& c)
++{
++    if (c.destBuffer == nullptr || c.bufferNumSamples <= 0 || c.destBuffer->getNumChannels() < 1) return;
++    auto* l = c.destBuffer->getWritePointer(0, c.bufferStartSample);
++    if (c.destBuffer->getNumChannels() > 1)
++        processor_.process(l, c.destBuffer->getWritePointer(1, c.bufferStartSample), c.bufferNumSamples, settings(), c.isRendering ? nullptr : &trace);
++}
++
++void DynamicsPlugin::restorePluginStateFromValueTree(const juce::ValueTree& v)
++{
++    for (auto& p : params_) p.setFromValueTree(v);
++    for (auto* p : getAutomatableParameters()) p->updateFromAttachedValue();
++}
+diff --git a/src/engine/DynamicsPlugin.h b/src/engine/DynamicsPlugin.h
+new file mode 100644
+index 0000000..52187ad
+--- /dev/null
++++ b/src/engine/DynamicsPlugin.h
+@@ -0,0 +1,46 @@
++#pragma once
++
++#include <tracktion_engine/tracktion_engine.h>
++
++#include "dsp/Dynamics.h"
++
++namespace te = tracktion::engine;
++
++/** Gate and compressor of a channel, with everything the display needs to show them at work. */
++class DynamicsPlugin final : public te::Plugin
++{
++public:
++    enum Param { Threshold, Ratio, Attack, Release, Knee, Makeup, Mix, Detector, GateThreshold, GateRange, GateAttack, GateHold, GateRelease, Hysteresis, KeyLowCut, kNumParams };
++
++    explicit DynamicsPlugin(te::PluginCreationInfo);
++    ~DynamicsPlugin() override;
++
++    static const char* getPluginName() { return "Dynamics"; }
++    static inline const char* xmlTypeName = "maschinepiDynamics";
++    static DynamicsPlugin* find(const te::PluginList& list) { return list.findFirstPluginOfType<DynamicsPlugin>(); }
++
++    /** As it sounds now, macros and automation included. */
++    dynamics::Settings settings() const;
++    dynamics::Trace trace;
++
++    juce::String getName() const override { return getPluginName(); }
++    juce::String getPluginType() override { return xmlTypeName; }
++    juce::String getShortName(int) override { return "Dyn"; }
++    juce::String getSelectableDescription() override { return getName(); }
++    void initialise(const te::PluginInitialisationInfo& i) override { processor_.prepare(i.sampleRate); }
++    void deinitialise() override {}
++    void reset() override { processor_.reset(); }
++    int getNumOutputChannelsGivenInputs(int n) override { return juce::jmax(2, n); }
++    bool takesAudioInput() override { return true; }
++    bool canBeAddedToClip() override { return false; }
++    bool needsConstantBufferSize() override { return false; }
++    void applyToBuffer(const te::PluginRenderContext&) override;
++    void restorePluginStateFromValueTree(const juce::ValueTree&) override;
++
++private:
++    float value(Param p) const { return params_[static_cast<size_t>(p)].getCurrentValue(); }
++    std::array<te::ParameterWithStateValue, kNumParams> params_;
++    dynamics::Processor processor_;
++
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DynamicsPlugin)
++};
 diff --git a/src/engine/KeyboardInstrumentBank.cpp b/src/engine/KeyboardInstrumentBank.cpp
 index c12fc2e..0a19851 100644
 --- a/src/engine/KeyboardInstrumentBank.cpp
@@ -8872,6 +9208,152 @@ index 0000000..3e5d8d5
 +};
 +
 +}  // namespace ald
+diff --git a/src/engine/dsp/Dynamics.h b/src/engine/dsp/Dynamics.h
+new file mode 100644
+index 0000000..1599617
+--- /dev/null
++++ b/src/engine/dsp/Dynamics.h
+@@ -0,0 +1,140 @@
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cmath>
++#include <cstdint>
++
++#include "MasterDsp.h"
++
++/** Gate and compressor for one channel, both channels linked. No allocation, no
++    locks, no look-ahead, so no latency either. */
++namespace dynamics
++{
++struct Settings
++{
++    float threshold = -18, ratio = 3, attack = 10, release = 120, knee = 6, makeup = 0, mix = 100;
++    bool rms = false;
++    float gate = -50, range = 0, gateAttack = 1, gateHold = 50, gateRelease = 150, hysteresis = 4, keyLowCut = 20;
++};
++
++/** What comes out for a steady level, in dB. */
++inline float transfer(const Settings& s, float level)
++{
++    float out = level;
++    if (s.range > 0.05f && level < s.gate) out -= s.range;
++    const float wet = masterdsp::compressorCurve(out, s.threshold, s.ratio, s.knee) + s.makeup;
++    const float mix = s.mix * 0.01f;
++    return out + masterdsp::gainToDb((1.0f - mix) + mix * masterdsp::dbToGain(wet));
++}
++
++/** The last seconds for the display, one entry every ten milliseconds. */
++class Trace
++{
++public:
++    static constexpr int kSize = 1024;
++    struct Point { float in = -120, out = -120, reduction = 0, gate = 0; };   // dB, the last two as positive numbers
++
++    void push(const Point& p) noexcept
++    {
++        const auto w = write_.load(std::memory_order_relaxed);
++        auto& to = ring_[w % kSize];
++        to[0].store(p.in, std::memory_order_relaxed); to[1].store(p.out, std::memory_order_relaxed);
++        to[2].store(p.reduction, std::memory_order_relaxed); to[3].store(p.gate, std::memory_order_relaxed);
++        write_.store(w + 1, std::memory_order_release);
++    }
++    uint32_t written() const noexcept { return write_.load(std::memory_order_acquire); }
++    /** back = 0: the newest. */
++    Point at(uint32_t written, int back) const noexcept
++    {
++        if (static_cast<uint32_t>(back) >= written || back >= kSize - 8) return {};
++        const auto& from = ring_[(written - 1 - static_cast<uint32_t>(back)) % kSize];
++        return { from[0].load(std::memory_order_relaxed), from[1].load(std::memory_order_relaxed), from[2].load(std::memory_order_relaxed), from[3].load(std::memory_order_relaxed) };
++    }
++
++private:
++    std::array<std::array<std::atomic<float>, 4>, kSize> ring_ {};
++    std::atomic<uint32_t> write_ { 0 };
++};
++
++class Processor
++{
++public:
++    void prepare(double fs) { fs_ = fs; cut_ = -1; reset(); }
++    void reset()
++    {
++        for (auto& f : keyFilter_) f = {};
++        cut_ = -1; power_ = 0; key_ = 0; reduction_ = 0; gateDb_ = 0; open_ = false; held_ = 0; count_ = 0; peakIn_ = peakOut_ = 0; most_ = mostGate_ = 0;
++    }
++
++    void process(float* l, float* r, int n, const Settings& s, Trace* trace) noexcept
++    {
++        if (std::abs(s.keyLowCut - cut_) > 0.01f)
++        {
++            cut_ = s.keyLowCut;
++            const float w = std::tan(3.14159265f * std::min(cut_, static_cast<float>(fs_) * 0.45f) / static_cast<float>(fs_));
++            g_ = w; k_ = 1.41421356f; a1_ = 1.0f / (1.0f + g_ * (g_ + k_));
++        }
++        const bool filter = cut_ > 20.5f, gating = s.range > 0.05f;
++        const auto coeff = [this](float ms) { return 1.0f - std::exp(-1.0f / static_cast<float>(fs_ * 0.001 * std::max(0.02f, ms))); };
++        const float attack = coeff(s.attack), release = coeff(s.release), gateIn = coeff(s.gateAttack), gateOut = coeff(s.gateRelease),
++                    average = coeff(10.0f), fall = coeff(8.0f), mix = s.mix * 0.01f, makeup = masterdsp::dbToGain(s.makeup);
++        const int hold = static_cast<int>(s.gateHold * 0.001 * fs_), hop = std::max(1, static_cast<int>(fs_ * 0.01));
++        const float openAt = masterdsp::dbToGain(s.gate), closeAt = masterdsp::dbToGain(s.gate - s.hysteresis);
++        for (int i = 0; i < n; ++i)
++        {
++            const float inL = l[i], inR = r[i];
++            float kl = inL, kr = inR;
++            if (filter) { kl = highpass(keyFilter_[0], kl); kr = highpass(keyFilter_[1], kr); }
++            const float now = std::max(std::abs(kl), std::abs(kr));
++
++            // Gate: opens at once, closes only below the lower threshold and after the hold time
++            float gate = 1.0f;
++            key_ = now > key_ ? now : key_ + (now - key_) * fall;
++            if (gating)
++            {
++                if (key_ >= openAt) { open_ = true; held_ = hold; }
++                else if (open_ && key_ < closeAt && --held_ <= 0) open_ = false;
++                const float want = open_ ? 0.0f : s.range;
++                gateDb_ += (want - gateDb_) * (want < gateDb_ ? gateIn : gateOut);
++            }
++            else gateDb_ += (0.0f - gateDb_) * gateIn;
++            if (gateDb_ > 0.001f) gate = masterdsp::dbToGain(-gateDb_);
++
++            // Compressor, after the gate
++            power_ += (now * now - power_) * average;
++            const float level = masterdsp::gainToDb((s.rms ? std::sqrt(power_) : key_) * gate);
++            const float want = -masterdsp::compressorCurve(level, s.threshold, s.ratio, s.knee);
++            reduction_ += (want - reduction_) * (want > reduction_ ? attack : release);
++            const float wet = (reduction_ > 0.001f ? masterdsp::dbToGain(-reduction_) : 1.0f) * makeup;
++            const float gain = gate * ((1.0f - mix) + mix * wet);
++            l[i] = inL * gain; r[i] = inR * gain;
++
++            peakIn_ = std::max(peakIn_, std::max(std::abs(inL), std::abs(inR)));
++            peakOut_ = std::max(peakOut_, std::max(std::abs(l[i]), std::abs(r[i])));
++            most_ = std::max(most_, reduction_); mostGate_ = std::max(mostGate_, gateDb_);
++            if (++count_ >= hop)
++            {
++                if (trace != nullptr) trace->push({ masterdsp::gainToDb(peakIn_), masterdsp::gainToDb(peakOut_), most_, mostGate_ });
++                count_ = 0; peakIn_ = peakOut_ = most_ = mostGate_ = 0;
++            }
++        }
++        if (!std::isfinite(reduction_) || !std::isfinite(power_) || !std::isfinite(key_)) reset();
++    }
++
++private:
++    struct Filter { float a = 0, b = 0; };
++    float highpass(Filter& f, float x) const noexcept
++    {
++        const float v3 = x - f.b, v1 = a1_ * f.a + g_ * a1_ * v3, v2 = f.b + g_ * v1;
++        f.a = 2 * v1 - f.a; f.b = 2 * v2 - f.b;
++        return x - k_ * v1 - v2;
++    }
++    double fs_ = 48000;
++    std::array<Filter, 2> keyFilter_ {};
++    float cut_ = -1, g_ = 0, k_ = 0, a1_ = 0, power_ = 0, key_ = 0, reduction_ = 0, gateDb_ = 0, peakIn_ = 0, peakOut_ = 0, most_ = 0, mostGate_ = 0;
++    bool open_ = false;
++    int held_ = 0, count_ = 0;
++};
++}
 diff --git a/src/engine/dsp/LoudnessMeter.h b/src/engine/dsp/LoudnessMeter.h
 new file mode 100644
 index 0000000..24df6c5
@@ -11215,12 +11697,13 @@ index c14df2e..7cf2aa5 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..c201a0d
+index 0000000..8f611f4
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1121 @@
+@@ -0,0 +1,1161 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
++#include "../engine/DynamicsPlugin.h"
 +#include "../engine/RelayPlugin.h"
 +
 +#include "../engine/PluginStore.h"
@@ -11545,6 +12028,7 @@ index 0000000..c201a0d
 +        const float v = p->valueRange.convertFrom0to1(mod::unit(f(L, 2, ModBank::liveValue(*p))));
 +        auto s = p->valueToString(v).trim();
 +        const auto label = p->getLabel().trim();
++        if (s.containsOnly("-+0123456789.e") && s.containsChar('e')) s = juce::String(s.getDoubleValue(), 2).replace("-0.00", "0").replace("0.00", "0"); // 1.2e-07 is a zero
 +        if (s.containsOnly("-0123456789.") && s.containsChar('.')) s = juce::String(s.getDoubleValue(), std::abs(s.getDoubleValue()) >= 100 ? 0 : 2);
 +        if (label.isNotEmpty() && !s.endsWithIgnoreCase(label)) s << ' ' << label;
 +        put(L, s);
@@ -11725,6 +12209,42 @@ index 0000000..c201a0d
 +    static int revision(lua_State* L) { lua_pushinteger(L, hasBank(L) ? bank(L, false).revision() : 0); return 1; }
 +
 +    // ── Around it ──
++    // ── Gate and compressor of the channel ──
++    static int dynamicsNow(lua_State* L) // n : the last n entries of ten milliseconds, oldest first, and the thresholds
++    {
++        auto* p = dynamic_cast<DynamicsPlugin*>(host(L).plugin_);
++        if (p == nullptr) return 0;
++        const int n = std::clamp(static_cast<int>(luaL_checkinteger(L, 1)), 1, 480);
++        const auto written = p->trace.written();
++        const auto s = p->settings();
++        lua_newtable(L);
++        const char* names[] { "input", "output", "reduction", "gate" };
++        for (int k = 0; k < 4; ++k)
++        {
++            lua_createtable(L, n, 0);
++            for (int i = 0; i < n; ++i)
++            {
++                const auto t = p->trace.at(written, n - 1 - i);
++                lua_pushnumber(L, k == 0 ? t.in : k == 1 ? t.out : k == 2 ? t.reduction : t.gate);
++                lua_rawseti(L, -2, i + 1);
++            }
++            lua_setfield(L, -2, names[k]);
++        }
++        set(L, "threshold", s.threshold); set(L, "gate_at", s.gate); set(L, "range", s.range);
++        return 1;
++    }
++    static int dynamicsCurve(lua_State* L) // from to n : what comes out for these levels
++    {
++        auto* p = dynamic_cast<DynamicsPlugin*>(host(L).plugin_);
++        if (p == nullptr) return 0;
++        const float from = f(L, 1), to = f(L, 2);
++        const int n = std::clamp(static_cast<int>(luaL_checkinteger(L, 3)), 2, 480);
++        const auto s = p->settings();
++        lua_createtable(L, n, 0);
++        for (int i = 0; i < n; ++i) { lua_pushnumber(L, ::dynamics::transfer(s, from + (to - from) * static_cast<float>(i) / static_cast<float>(n - 1))); lua_rawseti(L, -2, i + 1); }
++        return 1;
++    }
++
 +    // ── Recording and step locks ──
 +    static int record(lua_State* L) // param by held : true if it goes into the recording
 +    {
@@ -11977,6 +12497,8 @@ index 0000000..c201a0d
 +        luaL_newlib(L, pi); lua_setglobal(L, "pi");
 +        luaL_newlib(L, modulation); lua_setglobal(L, "mod");
 +        luaL_newlib(L, midi); lua_setglobal(L, "midi");
++        const luaL_Reg dynamics[] { { "now", dynamicsNow }, { "curve", dynamicsCurve }, { nullptr, nullptr } };
++        luaL_newlib(L, dynamics); lua_setglobal(L, "dynamics");
 +        const luaL_Reg store[] { { "ready", storeReady }, { "state", storeState }, { "plugins", storePlugins }, { "revision", storeRevision }, { "run", storeRun }, { nullptr, nullptr } };
 +        luaL_newlib(L, store); lua_setglobal(L, "store");
 +        const luaL_Reg bluetooth[] { { "state", btState }, { "run", btRun }, { nullptr, nullptr } };
@@ -41508,7 +42030,7 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..4a4df8b 100644
+index 8e77905..946faec 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
 @@ -1,4 +1,7 @@
@@ -41544,7 +42066,24 @@ index 8e77905..4a4df8b 100644
                    safeThis->audio.getUndoManager().beginNewTransaction();
                    safeThis->audio.getUndoManager().perform(
                        new InsertEffectPluginCommand(safeThis->audio, *targetList, desc, insertAt));
-@@ -228,10 +233,22 @@ UiHost::UiHost()
+@@ -222,16 +227,39 @@ UiHost::UiHost()
+                       DisplaySide::Right);
+               });
+           });
++      details->setOnDynamicsRequested([this](te::PluginList* targetList)
++      {
++          const auto locator = locatePluginList(audio, targetList);
++          if (!locator.has_value()) return;
++          juce::Component::SafePointer<UiHost> safeThis(this);
++          juce::MessageManager::callAsync([safeThis, locator]
++          {
++              if (safeThis == nullptr) return;
++              if (auto* list = resolvePluginList(safeThis->audio, *locator)) safeThis->openDynamics(*list);
++          });
++      });
+       windowManager_.open(std::move(details), DisplaySide::Right);
+       windowManager_.open(
+           std::make_unique<MixerWidget>(initialGroup, initialChannel),
            DisplaySide::Left);
    };
  
@@ -41567,7 +42106,7 @@ index 8e77905..4a4df8b 100644
            std::optional<te::EditItemID> initialGroup;
            std::optional<te::EditItemID> initialChannel;
            if (keyboardModeActive_)
-@@ -551,23 +568,6 @@ UiHost::UiHost()
+@@ -551,23 +579,6 @@ UiHost::UiHost()
            event.consumed = true;
        });
  
@@ -41591,7 +42130,7 @@ index 8e77905..4a4df8b 100644
    // View-priority pad handler: while keyboard mode is active, pad events
    // become note on/off on the selected pad's track (or base-pitch shifts
    // when Shift is held on pads 13..16). Consuming the event here keeps the
-@@ -600,9 +600,9 @@ UiHost::UiHost()
+@@ -600,9 +611,9 @@ UiHost::UiHost()
                    juce::String stepLabel;
                    switch (padIndex)
                    {
@@ -41603,7 +42142,7 @@ index 8e77905..4a4df8b 100644
                        case 15: keyboardModeBasePitch_ += 12; stepLabel = "Octave +";   break;
                    }
                    keyboardModeBasePitch_ = juce::jlimit(midi::kNoteMin, midi::kNoteMax - 15, keyboardModeBasePitch_);
-@@ -616,13 +616,13 @@ UiHost::UiHost()
+@@ -616,13 +627,13 @@ UiHost::UiHost()
                    const int name = ((p % 12) + 12) % 12;
                    const juce::String rangeLabel =
                        juce::String(kNames[name]) + juce::String(oct)
@@ -41619,7 +42158,7 @@ index 8e77905..4a4df8b 100644
                            + stepLabel + "  (" + rangeLabel + ")");
                }
                return;
-@@ -639,7 +639,7 @@ UiHost::UiHost()
+@@ -639,7 +650,7 @@ UiHost::UiHost()
            {
                if (pressed)
                    juce::Logger::writeToLog(
@@ -41628,7 +42167,7 @@ index 8e77905..4a4df8b 100644
                        + (track ? "ok" : "NULL")
                        + " onEmptySlot=" + juce::String((int) bank.isOnEmptySlot())
                        + " numSlots=" + juce::String(bank.getNumSlots()));
-@@ -865,6 +865,7 @@ UiHost::UiHost()
+@@ -865,6 +876,7 @@ UiHost::UiHost()
            {
                auto dialog = std::make_unique<SettingsDialog>();
                dialog->setDismissCallback([this]() { windowManager_.dismissDialog(); });
@@ -41636,7 +42175,7 @@ index 8e77905..4a4df8b 100644
                windowManager_.showDialog(std::move(dialog));
            }
            event.consumed = true;
-@@ -1356,11 +1357,16 @@ UiHost::UiHost()
+@@ -1356,11 +1368,16 @@ UiHost::UiHost()
    control.setButtonActive("tapMetro", true);
    control.endLedBatch();
  
@@ -41653,7 +42192,7 @@ index 8e77905..4a4df8b 100644
    setWantsKeyboardFocus(true);
    grabKeyboardFocus();
  }
-@@ -1368,6 +1374,11 @@ UiHost::UiHost()
+@@ -1368,6 +1385,11 @@ UiHost::UiHost()
  UiHost::~UiHost()
  {
    audio.removeListener(this);
@@ -41665,7 +42204,7 @@ index 8e77905..4a4df8b 100644
  
    // 1. Stop the display/bar refresh timer first. After this point no more
    //    display frames or LED writes originate from the message thread.
-@@ -1376,6 +1387,8 @@ UiHost::~UiHost()
+@@ -1376,6 +1398,8 @@ UiHost::~UiHost()
    // 2. Detach input sources so nothing can post events into a dying host.
    keyboardInput.stop();
    midiInput.stop();
@@ -41674,7 +42213,7 @@ index 8e77905..4a4df8b 100644
  
    // 3. Clear the MK3 displays to black — visible shutdown signal, bounded
    //    by libusb's two bulk-transfer timeouts (~2 s worst case). LEDs stay in
-@@ -1392,6 +1405,9 @@ UiHost::~UiHost()
+@@ -1392,6 +1416,9 @@ UiHost::~UiHost()
  
  void UiHost::editAboutToBeReplaced()
  {
@@ -41684,7 +42223,7 @@ index 8e77905..4a4df8b 100644
    windowManager_.notifyEditAboutToBeReplaced();
    notifyStashedWidgets(true);
  }
-@@ -1399,17 +1415,21 @@ void UiHost::editAboutToBeReplaced()
+@@ -1399,17 +1426,21 @@ void UiHost::editAboutToBeReplaced()
  void UiHost::editReplaced()
  {
    windowManager_.notifyEditReplaced();
@@ -41706,7 +42245,7 @@ index 8e77905..4a4df8b 100644
  }
  
  void UiHost::notifyStashedWidgets(bool beforeReplacement)
-@@ -1425,7 +1445,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
+@@ -1425,7 +1456,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
        audioRecorderStashLeft_.get(),
        audioRecorderStashRight_.get(),
        sliceDetailsStashRight_.get(),
@@ -41717,7 +42256,7 @@ index 8e77905..4a4df8b 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,6 +1496,60 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,6 +1507,60 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
@@ -41778,7 +42317,7 @@ index 8e77905..4a4df8b 100644
  void UiHost::timerCallback()
  {
      const double callbackStarted = performanceLoggingEnabled_
-@@ -1528,6 +1604,9 @@ void UiHost::timerCallback()
+@@ -1528,6 +1615,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -41788,7 +42327,7 @@ index 8e77905..4a4df8b 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -2554,7 +2633,7 @@ void UiHost::emergencyPanic()
+@@ -2554,7 +2644,7 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -41797,7 +42336,7 @@ index 8e77905..4a4df8b 100644
      windowManager_.flushHardwareState();
  }
  
-@@ -2581,6 +2660,29 @@ void UiHost::updateKeyboardWidget()
+@@ -2581,6 +2671,29 @@ void UiHost::updateKeyboardWidget()
  
  void UiHost::updateModeLeds()
  {
@@ -41827,7 +42366,7 @@ index 8e77905..4a4df8b 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2700,8 @@ void UiHost::updateModeLeds()
+@@ -2598,7 +2711,8 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -41837,7 +42376,7 @@ index 8e77905..4a4df8b 100644
                           + (stepModeActive ? "step" : "no-step");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2720,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2731,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -41846,7 +42385,7 @@ index 8e77905..4a4df8b 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2740,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2751,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -41854,7 +42393,7 @@ index 8e77905..4a4df8b 100644
      control.endLedBatch();
  }
  
-@@ -2703,18 +2807,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2818,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -41875,7 +42414,7 @@ index 8e77905..4a4df8b 100644
          return;
      }
  
-@@ -2753,6 +2850,12 @@ public:
+@@ -2753,6 +2861,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -41889,7 +42428,7 @@ index 8e77905..4a4df8b 100644
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..ad44ae6 100644
+index 5b64b5f..c1f6212 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
 @@ -2,13 +2,17 @@
@@ -41931,7 +42470,7 @@ index 5b64b5f..ad44ae6 100644
    KeyboardInputHandler keyboardInput;
    ControllerInputHandler controllerInput;
    ControllerHost    control;
-@@ -103,6 +114,33 @@ private:
+@@ -103,6 +114,36 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -41945,6 +42484,7 @@ index 5b64b5f..ad44ae6 100644
 +  std::unique_ptr<Widget> scriptStashLeft_, scriptStashRight_;
 +  DisplaySide scriptFocus_ { DisplaySide::Right };
 +  te::EditItemID scriptPluginId_;
++  te::EditItemID scriptTrackId_;                       // a channel opened from the mixer
 +  juce::String scriptPlace_;
 +  std::array<bool, 16> scriptPads_ {};
 +  bool scriptsOpen_ { false }, macroUsed_ { false };
@@ -41955,6 +42495,8 @@ index 5b64b5f..ad44ae6 100644
 +  te::Plugin* scriptPlugin();
 +  void openScripts(const juce::String& view);
 +  void openRelay();
++  void openDynamics(te::PluginList&);
++  void showInScripts(te::Plugin&);
 +  void storeUpdate(bool changed);
 +  void closeScripts();
 +  void restoreAfterScripts();
@@ -41967,10 +42509,10 @@ index 5b64b5f..ad44ae6 100644
    juce::String describeCurrentPadSource() const;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..8a1bede
+index 0000000..fc01e36
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,348 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -41980,6 +42522,7 @@ index 0000000..8a1bede
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/ChannelInsertUtils.h"
 +#include "../engine/KeyboardInstrumentBank.h"
++#include "../engine/DynamicsPlugin.h"
 +#include "../engine/RelayPlugin.h"
 +#include "../engine/commands/InsertBuiltInPluginCommand.h"
 +
@@ -42017,6 +42560,8 @@ index 0000000..8a1bede
 +    };
 +    auto* edit = audio.getEdit();
 +    if (edit == nullptr) return r;
++    if (scriptTrackId_.isValid())
++        if (auto* track = te::findTrackForID(*edit, scriptTrackId_)) add(&track->pluginList);
 +    auto& bank = audio.getKeyboardBank();
 +    auto* instrument = bank.isOnEmptySlot() ? nullptr : bank.getTrack();
 +    const int selected = audio.getSampler().getSelectedPad();
@@ -42025,13 +42570,13 @@ index 0000000..8a1bede
 +    {
 +        if (pad == nullptr) return;
 +        for (auto* p : pad->pluginList.getPlugins())
-+            if (p != nullptr && hasControls(*p) && dynamic_cast<te::SamplerPlugin*>(p) == nullptr && (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr)) r.addIfNotAlreadyThere(p);
++            if (p != nullptr && hasControls(*p) && dynamic_cast<te::SamplerPlugin*>(p) == nullptr && (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr)) r.addIfNotAlreadyThere(p);
 +    };
 +    if (!keyboardModeActive_) pads();
 +    if (instrument != nullptr) add(&instrument->pluginList);
 +    if (keyboardModeActive_) pads();
 +    for (auto* p : edit->getMasterPluginList().getPlugins())
-+        if (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr) r.addIfNotAlreadyThere(p);
++        if (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr) r.addIfNotAlreadyThere(p);
 +    return r;
 +}
 +
@@ -42043,7 +42588,7 @@ index 0000000..8a1bede
 +    auto& bank = audio.getKeyboardBank();
 +    const juce::String place = juce::String(keyboardModeActive_ ? "k" : "p") + juce::String(bank.getActiveSlot()) + ":" + juce::String(audio.getSampler().getSelectedPad());
 +    const auto all = scriptPlugins();
-+    if (place != scriptPlace_) { scriptPlace_ = place; scriptPluginId_ = {}; }
++    if (place != scriptPlace_) { scriptPlace_ = place; scriptPluginId_ = {}; scriptTrackId_ = {}; }
 +    for (auto* p : all) if (p->itemID == scriptPluginId_) return p;
 +    auto* first = all.getFirst();
 +    scriptPluginId_ = first != nullptr ? first->itemID : te::EditItemID();
@@ -42238,6 +42783,27 @@ index 0000000..8a1bede
 +    }
 +    if (auto* relay = RelayPlugin::find(*list)) scriptPluginId_ = relay->itemID;
 +    openScripts("macro");
++}
++
++void UiHost::openDynamics(te::PluginList& list)
++{
++    if (DynamicsPlugin::find(list) == nullptr)
++    {
++        auto& undo = audio.getUndoManager();
++        undo.beginNewTransaction("Add Dynamics");
++        undo.perform(new InsertBuiltInPluginCommand(audio, list, DynamicsPlugin::xmlTypeName, ChannelInsertUtils::insertionIndex(list)));
++    }
++    if (auto* p = DynamicsPlugin::find(list)) showInScripts(*p);
++}
++
++/** A plugin of any channel, not only of the one the pads are playing. */
++void UiHost::showInScripts(te::Plugin& p)
++{
++    scriptPlugin();                                    // so that the place is known and does not start over
++    const auto* track = p.getOwnerTrack();
++    scriptTrackId_ = track != nullptr ? track->itemID : te::EditItemID();
++    scriptPluginId_ = p.itemID;
++    openScripts("plugin");
 +}
 +
 +void UiHost::closeScripts()
@@ -44468,10 +45034,16 @@ index 7889960..a56670e 100644
                                                juce::Font::bold)));
          g.drawText(label, area.reduced(5, 0), juce::Justification::centredLeft);
 diff --git a/src/ui/widget/ChannelDetailsWidget.cpp b/src/ui/widget/ChannelDetailsWidget.cpp
-index 8bc615f..fa075e3 100644
+index 8bc615f..b2597e2 100644
 --- a/src/ui/widget/ChannelDetailsWidget.cpp
 +++ b/src/ui/widget/ChannelDetailsWidget.cpp
-@@ -98,7 +98,7 @@ void ChannelDetailsWidget::onEditAboutToBeReplaced()
+@@ -1,4 +1,5 @@
+ #include "ChannelDetailsWidget.h"
++#include "../../engine/DynamicsPlugin.h"
+ 
+ #include "../../engine/AudioEngine.h"
+ #include "../../engine/ChannelInsertUtils.h"
+@@ -98,7 +99,7 @@ void ChannelDetailsWidget::onEditAboutToBeReplaced()
      sendSlots_ = {};
      pluginCount_ = 0;
      sampleFileName_.clear();
@@ -44480,7 +45052,31 @@ index 8bc615f..fa075e3 100644
  
      watchedMixerState_ = juce::ValueTree();
  }
-@@ -204,7 +204,7 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
+@@ -139,6 +140,7 @@ std::vector<std::string> ChannelDetailsWidget::requiredResources(int page)
+     const int base = (panelOffset_ == 0) ? 1 : 5;
+     res.push_back("d" + std::to_string(base));
+     res.push_back("d" + std::to_string(base + 1));
++    res.push_back("d" + std::to_string(base + 2));
+     return res;
+ }
+ 
+@@ -164,7 +166,14 @@ std::vector<Option> ChannelDetailsWidget::getOptions(int page)
+                         : OptionState::Disabled;
+     equaliser.onInvoke = [this]() { triggerEq(); };
+ 
+-    return { addInsert, equaliser };
++    Option dynamics;
++    dynamics.id = "channel.dynamics";
++    auto* list = resolveTargetPluginList();
++    dynamics.label = list != nullptr && DynamicsPlugin::find(*list) != nullptr ? "Open Dynamics" : "Add Dynamics";
++    dynamics.state = onDynamicsRequested_ != nullptr && list != nullptr ? OptionState::Enabled : OptionState::Disabled;
++    dynamics.onInvoke = [this]() { if (auto* target = resolveTargetPluginList(); target != nullptr && onDynamicsRequested_ != nullptr) onDynamicsRequested_(target); };
++
++    return { addInsert, equaliser, dynamics };
+ }
+ 
+ std::vector<Knob> ChannelDetailsWidget::getKnobs(int page)
+@@ -204,7 +213,7 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
  
      // Header.
      auto headerArea = inner.removeFromTop(14);
@@ -44489,7 +45085,7 @@ index 8bc615f..fa075e3 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kKnobBarTitle, juce::Font::bold)));
      g.drawFittedText("INSERTS", headerArea, juce::Justification::centredLeft, 1);
  
-@@ -229,12 +229,12 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
+@@ -229,12 +238,12 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
  
          if (i % 2 == 1)
          {
@@ -44505,7 +45101,7 @@ index 8bc615f..fa075e3 100644
          g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBodySmall,
                                                 filled ? juce::Font::plain : juce::Font::italic)));
          g.drawFittedText(label, row.reduced(6, 0),
-@@ -251,7 +251,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
+@@ -251,7 +260,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
  
      // Header.
      auto headerArea = inner.removeFromTop(14);
@@ -44514,7 +45110,7 @@ index 8bc615f..fa075e3 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kKnobBarTitle, juce::Font::bold)));
      g.drawFittedText("Sends", headerArea, juce::Justification::centredLeft, 1);
  
-@@ -266,9 +266,9 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
+@@ -266,9 +275,9 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
          return;
  
      const juce::Colour activeColour   = UiTheme::kAccentGreen;
@@ -44527,7 +45123,7 @@ index 8bc615f..fa075e3 100644
  
      for (int r = 0; r < kSendRows; ++r)
      {
-@@ -318,7 +318,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
+@@ -318,7 +327,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
              g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBodySmall,
                                                     active ? juce::Font::bold : juce::Font::plain)));
              const juce::String text = active && slot.label.isNotEmpty() ? slot.label
@@ -44536,7 +45132,7 @@ index 8bc615f..fa075e3 100644
              g.drawFittedText(text, labelRect.toNearestInt(),
                               juce::Justification::centredLeft, 1);
          }
-@@ -338,7 +338,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -338,7 +347,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
  
      if (currentEq_ == nullptr)
      {
@@ -44545,7 +45141,7 @@ index 8bc615f..fa075e3 100644
          g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBodySmall)));
          g.drawFittedText("(EQ unavailable)", curveArea.toNearestInt(),
                           juce::Justification::centred, 1);
-@@ -347,7 +347,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -347,7 +356,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
  
      // 0 dB baseline.
      const float baselineY = curveArea.getCentreY();
@@ -44554,7 +45150,7 @@ index 8bc615f..fa075e3 100644
      g.drawLine(curveArea.getX(), baselineY, curveArea.getRight(), baselineY, 0.8f);
  
      const float minF = te::EqualiserPlugin::minFreq;
-@@ -382,7 +382,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -382,7 +391,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
              if (i == 0) curve.startNewSubPath(x, y);
              else        curve.lineTo(x, y);
          }
@@ -44563,7 +45159,7 @@ index 8bc615f..fa075e3 100644
          g.strokePath(curve, juce::PathStrokeType(1.5f));
      }
  
-@@ -402,7 +402,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -402,7 +411,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
          const float r = isSelected ? 4.5f : 3.5f;
  
          g.setColour(isSelected ? UiTheme::kMeterYellow
@@ -44572,7 +45168,7 @@ index 8bc615f..fa075e3 100644
          g.fillEllipse(x - r, y - r, r * 2.0f, r * 2.0f);
  
          if (isSelected)
-@@ -532,7 +532,7 @@ void ChannelDetailsWidget::resolveActiveChannel()
+@@ -532,7 +541,7 @@ void ChannelDetailsWidget::resolveActiveChannel()
      sampleFileName_ = resolveSampleFilename();
      cachedTitle_ = "Channel > " + (currentDescriptor_.name.isNotEmpty()
                                         ? currentDescriptor_.name
@@ -44582,10 +45178,20 @@ index 8bc615f..fa075e3 100644
      refreshPluginLists();
  }
 diff --git a/src/ui/widget/ChannelDetailsWidget.h b/src/ui/widget/ChannelDetailsWidget.h
-index df7f58f..e117f0d 100644
+index df7f58f..72debf0 100644
 --- a/src/ui/widget/ChannelDetailsWidget.h
 +++ b/src/ui/widget/ChannelDetailsWidget.h
-@@ -123,7 +123,7 @@ private:
+@@ -71,6 +71,9 @@ public:
+         onEqRequested_ = std::move(cb);
+     }
+ 
++    /** The channel's gate and compressor: insert it if need be, then show it. */
++    void setOnDynamicsRequested(std::function<void(te::PluginList*)> cb) { onDynamicsRequested_ = std::move(cb); }
++
+     /** Test hook. Drives the same dispatch path as the "Add Insert" option
+         button so headless tests don't need a hardware controller. */
+     void invokeAddInsertForTesting() { triggerAddInsert(); }
+@@ -123,7 +126,7 @@ private:
      juce::String sampleFileName_;
      // Cached title: composed in resolveActiveChannel(), read per-frame by
      // WindowManager's titlebar refresh — avoids a String concat every tick.
@@ -44594,6 +45200,14 @@ index df7f58f..e117f0d 100644
  
      std::vector<Knob> currentKnobs_;
  
+@@ -132,6 +135,7 @@ private:
+ 
+     std::function<void(te::PluginList*)> onAddInsertRequested_;
+     std::function<void(te::PluginList*, te::EqualiserPlugin*)> onEqRequested_;
++    std::function<void(te::PluginList*)> onDynamicsRequested_;
+ 
+     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChannelDetailsWidget)
+ };
 diff --git a/src/ui/widget/ConfirmDialog.cpp b/src/ui/widget/ConfirmDialog.cpp
 index 68561a9..9927958 100644
 --- a/src/ui/widget/ConfirmDialog.cpp
@@ -47763,6 +48377,133 @@ index 0000000..5891ecf
 +    EXPECT_TRUE(b.state().message.isNotEmpty());
 +    unsetenv("DBUS_SYSTEM_BUS_ADDRESS");
 +}
+diff --git a/tests/ChannelDetailsPluginInsertTests.cpp b/tests/ChannelDetailsPluginInsertTests.cpp
+index ccf359b..68926c1 100644
+--- a/tests/ChannelDetailsPluginInsertTests.cpp
++++ b/tests/ChannelDetailsPluginInsertTests.cpp
+@@ -127,8 +127,9 @@ TEST(ChannelDetailsPluginInsertTests, ExistingMasterEqIsOfferedForOpening)
+         [&](te::PluginList*, te::EqualiserPlugin* equaliser) { seen = equaliser; });
+ 
+     const auto options = widget.getOptions(0);
+-    ASSERT_EQ(options.size(), 2u);
++    ASSERT_EQ(options.size(), 3u);
+     EXPECT_EQ(options[1].label, "Open EQ");
++    EXPECT_EQ(options[2].label, "Add Dynamics");
+     widget.invokeEqForTesting();
+     EXPECT_EQ(seen, expected);
+ }
+diff --git a/tests/DynamicsTests.cpp b/tests/DynamicsTests.cpp
+new file mode 100644
+index 0000000..d7f0e9d
+--- /dev/null
++++ b/tests/DynamicsTests.cpp
+@@ -0,0 +1,106 @@
++#include <gtest/gtest.h>
++
++#include "engine/dsp/Dynamics.h"
++
++namespace
++{
++struct Bench
++{
++    dynamics::Processor p;
++    dynamics::Trace trace;
++    dynamics::Settings s;
++    double phase = 0;
++    Bench() { p.prepare(48000); }
++    /** Sine at this peak level; gives the peak level of the last tenth of a second, in dB. */
++    float sine(float db, double seconds, double hz = 440)
++    {
++        const float a = masterdsp::dbToGain(db);
++        float peak = 0;
++        const int n = static_cast<int>(seconds * 48000);
++        std::vector<float> l(static_cast<size_t>(n)), r;
++        for (auto& x : l) { phase += hz / 48000; x = a * static_cast<float>(std::sin(2 * 3.141592653589793 * phase)); }
++        r = l;
++        for (int i = 0; i < n; i += 100) p.process(l.data() + i, r.data() + i, std::min(100, n - i), s, &trace);
++        for (int i = std::max(0, n - 4800); i < n; ++i) peak = std::max(peak, std::max(std::abs(l[static_cast<size_t>(i)]), std::abs(r[static_cast<size_t>(i)])));
++        return masterdsp::gainToDb(peak);
++    }
++};
++}
++
++TEST(Dynamics, CompressesAsTheCurveSays)
++{
++    for (const float ratio : { 2.0f, 4.0f, 1000.0f })
++        for (const float knee : { 0.0f, 12.0f })
++            for (const float level : { -40.0f, -20.0f, -12.0f, -3.0f })
++            {
++                Bench r;
++                r.s.ratio = ratio; r.s.knee = knee; r.s.threshold = -18;
++                EXPECT_NEAR(r.sine(level, 1.5), dynamics::transfer(r.s, level), 0.6f) << ratio << " " << knee << " " << level;
++            }
++}
++
++TEST(Dynamics, MakeupMixAndRms)
++{
++    Bench r;
++    r.s.ratio = 4; r.s.knee = 0; r.s.threshold = -24; r.s.makeup = 6;
++    EXPECT_NEAR(r.sine(-12, 1.5), -21 + 6, 0.6f);
++    r.s.mix = 0;
++    EXPECT_NEAR(r.sine(-12, 0.5), -12, 0.05f);            // untouched, makeup included
++    r.s.mix = 100; r.s.makeup = 0; r.s.rms = true;
++    const float rms = r.sine(-12, 1.5);
++    EXPECT_GT(rms, -21 + 1.0f);                           // a sine measures 3 dB lower that way
++    EXPECT_NEAR(rms, -21 + 3 * 0.75f, 0.7f);
++}
++
++TEST(Dynamics, AttackAndReleaseTakeTheirTime)
++{
++    Bench r;
++    r.s.ratio = 1000; r.s.knee = 0; r.s.threshold = -20; r.s.attack = 50; r.s.release = 300;
++    r.sine(-60, 0.2);
++    r.sine(0, 0.05);
++    const float after = r.trace.at(r.trace.written(), 0).reduction;
++    EXPECT_NEAR(after, 20 * 0.63f, 2.0f);                 // one time constant
++    r.sine(0, 1);
++    r.sine(-60, 0.3);
++    EXPECT_NEAR(r.trace.at(r.trace.written(), 0).reduction, 20 * 0.37f, 2.0f);
++}
++
++TEST(Dynamics, TheGateHasTwoThresholdsAndHolds)
++{
++    Bench r;
++    r.s.ratio = 1; r.s.gate = -40; r.s.range = 60; r.s.hysteresis = 6; r.s.gateHold = 100; r.s.gateRelease = 20; r.s.gateAttack = 0.1f;
++    EXPECT_NEAR(r.sine(-50, 0.5), -110, 1.5f);            // shut
++    EXPECT_NEAR(r.sine(-30, 0.5), -30, 0.1f);             // open
++    EXPECT_NEAR(r.sine(-43, 0.5), -43, 0.1f);             // stays open between the two
++    r.sine(-55, 0.08);
++    EXPECT_LT(r.trace.at(r.trace.written(), 0).gate, 0.5f); // holds
++    EXPECT_NEAR(r.sine(-55, 0.6), -115, 1.5f);
++    EXPECT_NEAR(r.sine(-43, 0.5), -103, 1.5f);            // and does not open again there
++}
++
++TEST(Dynamics, TheKeyCanLeaveOutTheBass)
++{
++    Bench r;
++    r.s.ratio = 1000; r.s.knee = 0; r.s.threshold = -30; r.s.keyLowCut = 300;
++    EXPECT_NEAR(r.sine(-10, 1, 40), -10, 1.0f);
++    EXPECT_NEAR(r.sine(-10, 1, 3000), -30, 1.0f);
++}
++
++TEST(Dynamics, SurvivesAnything)
++{
++    Bench r;
++    uint32_t seed = 5;
++    const auto dice = [&] { seed = seed * 1664525u + 1013904223u; return static_cast<float>(seed >> 8) / 16777216.0f; };
++    std::array<float, 256> a {}, b {};
++    for (int k = 0; k < 4000; ++k)
++    {
++        r.s = { -60 * dice(), 1 + 19 * dice(), 0.05f + 200 * dice(), 10 + 2000 * dice(), 24 * dice(), 24 * dice(), 100 * dice(), dice() > 0.5f,
++                -80 * dice(), 80 * dice(), 0.05f + 50 * dice(), 500 * dice(), 5 + 2000 * dice(), 12 * dice(), 20 + 480 * dice() };
++        for (size_t i = 0; i < a.size(); ++i) { a[i] = 4 * (dice() - 0.5f); b[i] = k % 3 == 0 ? 0.0f : 1.0e-30f; }
++        if (k == 2000) a[7] = std::numeric_limits<float>::quiet_NaN();
++        r.p.process(a.data(), b.data(), 256, r.s, nullptr);
++        if (k == 2000) continue;
++        for (const float x : a) ASSERT_TRUE(std::isfinite(x)) << k;
++        for (const float x : b) ASSERT_TRUE(std::isfinite(x)) << k;
++    }
++}
 diff --git a/tests/ExternalMidiRouterTests.cpp b/tests/ExternalMidiRouterTests.cpp
 new file mode 100644
 index 0000000..b19f689
@@ -49562,15 +50303,16 @@ index 0000000..e84d152
 +}
 diff --git a/tests/ScriptHostTests.cpp b/tests/ScriptHostTests.cpp
 new file mode 100644
-index 0000000..8444760
+index 0000000..3c88cae
 --- /dev/null
 +++ b/tests/ScriptHostTests.cpp
-@@ -0,0 +1,489 @@
+@@ -0,0 +1,534 @@
 +#include <gtest/gtest.h>
 +
 +#include <random>
 +
 +#include "harness/EngineHarness.h"
++#include "engine/DynamicsPlugin.h"
 +#include "engine/PluginStore.h"
 +#include "engine/RelayPlugin.h"
 +#include "script/ScriptHost.h"
@@ -49750,6 +50492,50 @@ index 0000000..8444760
 +            ASSERT_EQ(d.host->error(), "") << view;
 +        }
 +    }
++}
++
++TEST(ScriptHost, DynamicsShowsItselfAtWork)
++{
++    Desk d(false);
++    auto& edit = *d.harness.audio().getEdit();
++    d.plugin = edit.getPluginCache().createNewPlugin(DynamicsPlugin::xmlTypeName, {});
++    te::getAudioTracks(edit)[0]->pluginList.insertPlugin(d.plugin, 0, nullptr);
++    auto* p = dynamic_cast<DynamicsPlugin*>(d.plugin.get());
++    ASSERT_NE(p, nullptr);
++    d.host->open("plugin");
++    d.shot("dynamics-idle");
++    p->getAutomatableParameterByID("gateRange")->setParameter(48, juce::sendNotification);
++    p->getAutomatableParameterByID("gate")->setParameter(-42, juce::sendNotification);
++    p->initialise({ tracktion::TimePosition(), 48000.0, 480 });
++    // Drum hits with hiss in between
++    juce::AudioBuffer<float> audio(2, 480);
++    te::MidiMessageArray midi;
++    juce::Random random(3);
++    double phase = 0;
++    for (int k = 0; k < 260; ++k)
++    {
++        for (int i = 0; i < 480; ++i)
++        {
++            const double since = std::fmod((k * 480 + i) / 48000.0, 0.5);
++            const float accent = static_cast<int>((k * 480 + i) / 24000) % 2 == 0 ? 0.9f : 0.35f;
++            phase += (60 + 200 * std::exp(-since * 40)) / 48000.0;
++            const float x = accent * static_cast<float>(std::sin(phase * juce::MathConstants<double>::twoPi) * std::exp(-since * 14)) + 0.002f * (random.nextFloat() - 0.5f);
++            audio.setSample(0, i, x); audio.setSample(1, i, x);
++        }
++        te::PluginRenderContext pc(&audio, juce::AudioChannelSet::stereo(), 0, 480, &midi, 0.0, { tracktion::TimePosition::fromSeconds(k * 0.01), tracktion::TimeDuration::fromSeconds(0.01) }, true, false, false, true);
++        p->applyToBuffer(pc);
++    }
++    d.shot("dynamics-comp");
++    d.host->press(1);
++    d.shot("dynamics-gate");
++    d.host->press(0);
++    const float before = p->settings().threshold;
++    d.host->knob(0, -0.3f, false);
++    EXPECT_LT(p->settings().threshold, before);
++    d.host->button("step", false);
++    d.host->pad(12, true); d.host->knob(1, 0.4f, false); d.host->pad(12, false);
++    d.shot("dynamics-lock");
++    EXPECT_EQ(d.bank().numLanes(), 1);
 +}
 +
 +TEST(ScriptHost, MapAssignsToMacrosAndTheMacroMovesThePlugin)
@@ -49939,7 +50725,7 @@ index 0000000..8444760
 +        d.shot("look-" + name.retainCharacters("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"));
 +        ++count;
 +    }
-+    EXPECT_EQ(count, 74);
++    EXPECT_EQ(count, 94);
 +    for (auto* view : { "plugin", "lfo", "auto" })
 +    {
 +        d.host->open(view);

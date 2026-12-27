@@ -14,6 +14,7 @@ Knopf-Seite, Makros, Karte, Ziele, LFO, Optionen, Automation und die Bedienung d
 | `kit.lua` | Zeichenhilfen und die Knopfformen (`knobs.name = function(x, y, r, n, c, L)`) |
 | `e16.lua` | Belegung des OXI E16, oben in der Tabelle `setup` |
 | `page_*.lua` | je eine Seite |
+| `scene_*.lua` | gezeichnete Ansicht statt der runden Knöpfe. In `identity.lua` beim Plugin `scene = "name"` eintragen, dann malt `scene_name.lua` mit `draw(side)` den Bereich über den Werten (bis y = 228). |
 | `main.lua`, `state.lua` | Verteiler und was gerade gewählt ist |
 
 ## Elektron-Regler umschalten
@@ -42,6 +43,8 @@ Modulation:
 `mod.targets("macro",1)` `mod.assign("lfo",1,p,{amount=.3})` `mod.release("lfo",1,p)` `mod.macro(1,wert)` `mod.lfo(1,tabelle)` `mod.lfo_now(1)` `mod.wave(l,1,von,bis,anzahl)` `mod.waves()` `mod.rates()` `mod.lanes()` `mod.lane(p,spur)` `mod.lane_all(p,true)` (für alle Patterns) `mod.lane_gap(spur,a,b,schläge,raster,nachziehen)` `mod.lane_length(spur,schläge)` `mod.lane_add(spur,abstand,wert)` `mod.lane_curve(spur,ersatz,anzahl)` `mod.beat(p)` `mod.lock(p,step,schritt)` `mod.locks(step)` `mod.unlock(step)`
 
 MIDI: `midi.claim("Teil des Gerätenamens")` `midi.connected()` `midi.send(bytes)`. Andere Controller gehen also auch, eine Fläche ist eine Tabelle mit `midi(bytes)`, `tick()`, `plugged()`, `unplugged()`, `goodbye()`. Es kann immer eine Fläche zur Zeit laufen.
+
+Dynamics: `dynamics.now(n)` (die letzten n Einträge zu 10 ms: `input`, `output`, `reduction`, `gate`), `dynamics.curve(von,bis,n)`.
 
 Bluetooth-MIDI: `bluetooth.state()` `bluetooth.run("scan")`, auch `"stop"`, `"connect"`, `"disconnect"` und `"forget"` mit dem Pfad des Gerätes.
 

@@ -72,6 +72,9 @@ Dafür schaltet der Installer die Bluetooth-MIDI-Funktion von PipeWire ab, sonst
 
 Automationen und Locks gehören zu dem Pattern, in dem sie entstanden sind, auch im Song. Auf der Automation-Seite macht D6 **All patterns** daraus eine für alle. Beim Kopieren eines Patterns kommen sie mit. „Clear pattern“ löscht nur die Noten.
 
+## Dynamics: Gate und Kompressor je Kanal
+Im Mixer Kanal wählen, dann D7 **Add Dynamics**. Links die Kennlinie, Pegel und Reduktion, rechts die letzten gut zwei Sekunden: Eingang als Fläche, Ausgang als Linie, Reduktion von oben, geschlossenes Gate unten markiert. D1 und D2 wechseln zwischen Kompressor und Gate. Das Gate ist ab Werk aus (**Gate Range** aufdrehen). **Key Low Cut** nimmt Bass aus der Steuerung. Kein Look-ahead, also keine Latenz. Makros, LFOs, Automation und Locks gehen wie bei jedem Plugin.
+
 ## Relay: Makros für den ganzen Kanal
 MACRO zeigt die acht Makros des Plugins, **SHIFT + MACRO** die des Kanals. Beim ersten Mal kommt dafür das Plugin **Relay** in den Kanal. Es klingt selbst nicht. In der Karte stehen dann alle Plugins des Kanals, ein Makro, ein LFO oder eine Automation kann Synth, Delay und Hall gleichzeitig bewegen. Die Makros der einzelnen Plugins laufen weiter, Relay kommt danach. Nochmal SHIFT + MACRO führt zurück.
 
@@ -94,6 +97,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.2 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.10.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.11.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.
