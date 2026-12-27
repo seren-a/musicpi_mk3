@@ -187,6 +187,26 @@
    "test": "sound"
   },
   {
+   "id": "sidecar-bp303",
+   "name": "BP303",
+   "kind": "synth",
+   "group": "mono-bass",
+   "about": "The bass line again, after Open303 and Blackpyramids",
+   "author": "Open303, Blackpyramids / trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-bp303-1.0.0.tar.gz",
+   "sha256": "b40402b895fb2cf436e7333326068348d26cf853c39ddace8c8e20719c8b0676",
+   "size": 104075,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-bp303.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
    "id": "braids",
    "name": "Braids",
    "kind": "synth",
@@ -390,6 +410,26 @@
    "bundle": "schwung-dubstarmoonicon.lv2",
    "glibc": "2.34",
    "test": "sound"
+  },
+  {
+   "id": "sidecar-elemental",
+   "name": "Elemental",
+   "kind": "synth",
+   "group": "physical-modeling",
+   "about": "Elements as a synth voice: bow, blow and strike into a resonator",
+   "author": "Emilie Gillet (Elements) / amnmkkr",
+   "version": "1.0.0",
+   "url": "packages/sidecar-elemental-1.0.0.tar.gz",
+   "sha256": "4f680faec3a4769dd1eac1c73c9da93eb3c47b6c5eb93ada76333e141767dcfa",
+   "size": 438088,
+   "page": "https://github.com/amnmkkr/elemental",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-elemental.lv2"
+   ],
+   "glibc": "2.35"
   },
   {
    "id": "essaim",
@@ -648,6 +688,26 @@
    "test": "sound"
   },
   {
+   "id": "sidecar-ledrum",
+   "name": "LEDrum",
+   "kind": "synth",
+   "group": "drum-machine",
+   "about": "Drum voice from the LXR-02: wavetable oscillator, FM, filter, slope envelope and transients",
+   "author": "Sonic Potions (LXR-02) / amnmkkr",
+   "version": "1.0.0",
+   "url": "packages/sidecar-ledrum-1.0.0.tar.gz",
+   "sha256": "a0def4ce3124e45f52ed78f6fc1748341e1f566961e76a53b02ae2f9fdfcb9cb",
+   "size": 196861,
+   "page": "https://github.com/amnmkkr/ledrum",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-ledrum.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
    "id": "po32-drum",
    "name": "Libpo32",
    "kind": "synth",
@@ -728,6 +788,46 @@
    "folders": [
     "roms"
    ]
+  },
+  {
+   "id": "sidecar-mist",
+   "name": "Mist",
+   "kind": "synth",
+   "group": "granular",
+   "about": "Granular texture after Beads that plays its own wavetables and FM: clouds of grains, or a synth",
+   "author": "Emilie Gillet (Beads) / trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-mist-1.0.0.tar.gz",
+   "sha256": "a0899fbf5a6ed5739aae7c32db031f9fecdcb4156cff34be65cb431103909819",
+   "size": 221623,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-mist.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
+   "id": "sidecar-model-e",
+   "name": "Model E",
+   "kind": "synth",
+   "group": "polysynth",
+   "about": "Three oscillators and a ladder filter after a well-known monophonic synth, one to six voices",
+   "author": "ModelDigi / trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-model-e-1.0.0.tar.gz",
+   "sha256": "67cea6aa8da3ab5cfd851653eaf7dbf445c32eeebfd33d7cf3af4dcb9bde25de",
+   "size": 115720,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-model-e.lv2"
+   ],
+   "glibc": "2.35"
   },
   {
    "id": "model-72",
@@ -1273,6 +1373,126 @@
    ]
   },
   {
+   "id": "sidecar-sc-acid",
+   "name": "Sidecar Acid",
+   "kind": "synth",
+   "group": "mono-bass",
+   "about": "303-style bass line with slide, accent and drive",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-sc-acid-1.0.0.tar.gz",
+   "sha256": "22af126ae83d04eb3adce0707fecfa84e539f8c757c7f6b01a416a245ab8441f",
+   "size": 97727,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-sc-acid.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
+   "id": "sidecar-sc-grain",
+   "name": "Sidecar Grain",
+   "kind": "synth",
+   "group": "granular",
+   "about": "Granular pad with its own built-in texture",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-sc-grain-1.0.0.tar.gz",
+   "sha256": "2073e43308caef71a47960fcd9d029c6d3f48aea0683e0174a4f9bd3b0f2a952",
+   "size": 105596,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-sc-grain.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
+   "id": "sidecar-sc-metal",
+   "name": "Sidecar Metal",
+   "kind": "synth",
+   "group": "drum-machine",
+   "about": "FM metal: bell, cowbell, clank, gong, chime, plate, glass, tine",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-sc-metal-1.0.0.tar.gz",
+   "sha256": "0b5b6f192aa3f052aeb7fdf62ea29d41f434c4d8a9a9d3d072c2938b0b969a2c",
+   "size": 97325,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-sc-metal.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
+   "id": "sidecar-sc-pluck",
+   "name": "Sidecar Pluck",
+   "kind": "synth",
+   "group": "physical-modeling",
+   "about": "Plucked string with damping, colour, pick position and body",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-sc-pluck-1.0.0.tar.gz",
+   "sha256": "fae15354c25d3ab65eec360bf4c4a0a4543e1c795d8890b9386d8d85b4f18005",
+   "size": 97567,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-sc-pluck.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
+   "id": "sidecar-sc-snare",
+   "name": "Sidecar Snare",
+   "kind": "synth",
+   "group": "drum-machine",
+   "about": "Snare from two tuned bodies and shaped noise",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-sc-snare-1.0.0.tar.gz",
+   "sha256": "98a4a1156299f7fa7b6fff37b4190081119d58d569221d33f064e33043012a53",
+   "size": 97623,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-sc-snare.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
+   "id": "sidecar-sc-wavepad",
+   "name": "Sidecar Wavepad",
+   "kind": "synth",
+   "group": "wavetable",
+   "about": "Soft wavetable pad with morphing, detune, sub and its own LFO",
+   "author": "trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-sc-wavepad-1.0.0.tar.gz",
+   "sha256": "4349f50a68e629913ca9883d3422aa7a40ae83071ce3ef31d925cecd10f91fb9",
+   "size": 98308,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-sc-wavepad.lv2"
+   ],
+   "glibc": "2.35"
+  },
+  {
    "id": "signal",
    "name": "Signal",
    "kind": "synth",
@@ -1524,6 +1744,26 @@
    "bundle": "schwung-vial.lv2",
    "glibc": "2.34",
    "test": "sound"
+  },
+  {
+   "id": "sidecar-vox",
+   "name": "Vox",
+   "kind": "synth",
+   "group": "physical-modeling",
+   "about": "A singing mouth: the Pink Trombone model of the vocal tract, with vowels, tongue and breath",
+   "author": "Neil Thapen (Pink Trombone) / trigcondition",
+   "version": "1.0.0",
+   "url": "packages/sidecar-vox-1.0.0.tar.gz",
+   "sha256": "93d29850ddaefa9cc4c079724b23489b4e33fd32967f41d5f3e8de38a51da1ad",
+   "size": 102974,
+   "page": "https://github.com/trigcondition/sidecar-firmware",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "sound",
+   "bundles": [
+    "sidecar-vox.lv2"
+   ],
+   "glibc": "2.35"
   },
   {
    "id": "weird-dreams",

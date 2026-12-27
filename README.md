@@ -22,5 +22,8 @@ Was hier in `catalog.json` steht, sieht der Pi sofort. Der Branch `musicpi-daw` 
 ## Monomodule
 `packages/` enthält [Monomodule](https://github.com/shnolk/monomodule) One, Six und FX als VST3 für den Pi, unverändert aus Commit `23e5410` gebaut (AGPL-3.0, Rezept in `build/monomodule.md`). Es braucht das Monomachine-OS 1.32B, kostenlos bei Elektron. Die Datei `Elektron_SFX6-60_OS1.32B.syx` kommt nach `~/Schwung/monomodule/os/`.
 
+## Sidecar
+`packages/sidecar-*` sind Maschinen aus der Welt von [Sidecar](https://github.com/trigcondition/sidecar-firmware) (Pi-Expander für den Analog Rytm) als LV2: Mist, Model E, Vox, Elemental, LEDrum, BP303 und sechs kleine von Sidecar selbst. Die Effekte dazu stehen im Branch `musicpi-effects`. Quellen, Hülle und Bauanleitung: [`build/sidecar`](build/sidecar/README.md). Alle auf einmal: `musicpi install $(musicpi search sidecar | grep -o 'sidecar-[a-z0-9-]*')`
+
 ## Lizenz
 Die Liste steht unter GPL-3.0 ([LICENSE](LICENSE)). Jedes Plugin hat seine eigene Lizenz, sie steht im Eintrag, die von Monomodule in `build/monomodule-LICENSE`.

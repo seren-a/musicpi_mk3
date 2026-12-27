@@ -2,7 +2,7 @@
 
 Made by the checker, do not edit. *Test* is what three seconds with notes gave under ARM emulation; *silent* often only means that samples, a ROM or a side chain are missing.
 
-## Synths (86)
+## Synths (98)
 
 | Plugin | What it is | Version | Test | Needs | Licence |
 |---|---|---|---|---|---|
@@ -16,6 +16,7 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Belt In](https://github.com/timncox/schwung-belt) `belt-in` | Standalone mic/line/USB-C Belt: tuned lead vocal, four scale-aware harmonies, HARD punch, tuner strip, doubler, and formant shift in one slot | 0.2.1 | silent | Sound arrives through Sidechain Send | MIT |
 | [Bizar](https://github.com/klaine/bizar) `bizar` | Two-engine hybrid synth: 17 oscillator engines plus processor modes on the second engine, a modulation grid, a cycling envelope, a sequencer and arpeggiator, and three effect slots. 128 presets | 0.9.1 | sound |  | see project page |
 | [Bouba-Kiki](https://github.com/charlesvestal/schwung-bouba-kiki) `bouba-kiki` | Contour synth: six geometric controls deform a shape, and the shape is the wave. Six voices, amp ADSR, six presets | 0.5.0 | sound |  | see project page |
+| [BP303](https://github.com/trigcondition/sidecar-firmware) `sidecar-bp303` | The bass line again, after Open303 and Blackpyramids | 1.0.0 | sound |  | GPL-3.0 |
 | [Braids](https://github.com/charlesvestal/schwung-braids) `braids` | Macro oscillator with 47 synthesis algorithms (Mutable Instruments) | 0.2.8 | sound |  | MIT |
 | [Breakbeat](https://github.com/mestela/schwung-breakbeat) `breakbeat` | Breakbeat generator with algorithmic slicing, retriggering, fills, and per-sample chance blending | 0.4.47 | sound |  | MIT |
 | [Chiptune](https://github.com/charlesvestal/schwung-chiptune) `chiptune` | NES 2A03 & Game Boy DMG chiptune synthesizer with 32 presets | 0.1.5 | sound |  | MIT |
@@ -27,6 +28,7 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Dexed](https://github.com/charlesvestal/schwung-dx7) `dexed` | 6-operator FM synthesizer (Dexed/MSFA) with .syx patch support | 0.6.0 | sound | Optional: more .syx banks in Schwung/dexed/banks | GPL-3.0 |
 | [DrumRack32](https://github.com/legsmechanical/schwung-dr32) `dr32` | Move's Drum Rack with 32 pads instead of 16 - loads Move's own .ablpreset kits and plays them through a reconstruction of the same Drum Sampler voice, with per-pad sends into the host's return buses | 0.5.2 | silent |  | GPL-3 |
 | [DubStarMooniCon](https://github.com/elliotmross-max/dubstarmoonicon) `dubstarmoonicon` | Two-oscillator subharmonic voice: 3-limit dividers, five band-limited waveforms, resonant SVF filter, ADSR with aftertouch release. | 1.1.6 | sound |  | MIT |
+| [Elemental](https://github.com/amnmkkr/elemental) `sidecar-elemental` | Elements as a synth voice: bow, blow and strike into a resonator | 1.0.0 | sound |  | GPL-3.0 |
 | [Essaim](https://github.com/filliformes/essaim-move) `essaim` | 32-voice rhythmic oscillator swarm: polyphonic self-triggering voices with envelope→FM, SVF filtering, LFO modulation routing, scale quantization, delay & saturation | 0.2.10 | sound |  | see project page |
 | [Fizzik](https://github.com/filliformes/fizzik-move) `fizzik` | Polyphonic simplex physical-modeling synth: two coupled resonators (string/beam/plate/membrane), tension modulation, 12-voicing analog filter, poly aftertouch, dual LFOs, full FX chain | 0.2.0 | sound |  | MIT |
 | [FlukeDrums](https://github.com/aTanguay/Schwung_FlukeDrums) `flukedrums` | A drum machine built on happy accidents: random kits from your sample library. Roll, lock the keepers, reroll the rest, save the kit | 1.0.0 | silent |  | MIT |
@@ -41,10 +43,13 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [HUSH ONE](https://github.com/charlesvestal/schwung-hush1) `hush1` | Monophonic subtractive synthesizer emulating the Roland SH-101 | 0.2.8 | sound |  | see project page |
 | [JE-8086](https://github.com/charlesvestal/schwung-je8086) `jp8000` | Roland JP-8000 SuperSaw emulator (Gearmulator JE-8086) with patch and performance banks | 0.5.6 | silent | JP-8000 v1.5 firmware ROMs in Schwung/jp8000/roms | see project page |
 | [KrautDrums](https://github.com/filliformes/krautdrums-move) `krautdrums` | 16-voice tonal drum machine modeled on the 1969 Elka Drummer One, with V72/A80/Synthi pre-FX, EP-3/Echorec/RE-201 delay, EMT 140/BX20/chamber reverb & EMT 156-style bus comp | 0.1.1 | sound |  | see project page |
+| [LEDrum](https://github.com/amnmkkr/ledrum) `sidecar-ledrum` | Drum voice from the LXR-02: wavetable oscillator, FM, filter, slope envelope and transients | 1.0.0 | sound |  | GPL-3.0 |
 | [Libpo32](https://github.com/mestela/schwung-libpo32) `po32-drum` | 16-voice drum synthesizer based on the libpo32/Tonic engine, with GM drum layout, three bundled kits, per-voice noise filter and envelope controls, and role-aware randomizer | 1.1.0 | silent |  | see project page |
 | [Machinemodule](https://github.com/sd88me/schwung-machinemodule) `machinemodule` | Elektron Machinedrum SPS-1 UW sound engine, emulated: 16 tracks on the 16 pads, with track effects, mixer and master effects. The editor follows the pad you hit | 0.1.4 | silent | Machinedrum UW OS 1.63 (.syx) in Schwung/machinemodule/os | AGPL-3 |
 | [Maze Voice](https://github.com/sd88me/schwung-maze) `maze-voice` | Monophonic Moog Labyrinth-style thru-zero oscillator / wavefolder / state-variable filter voice. Chainable sound generator. | 1.4.0 | sound |  | MIT |
 | [Mini-JV](https://github.com/charlesvestal/schwung-jv880) `minijv` | ROM-based PCM rompler emulator | 0.6.2 | silent | JV-880 ROM files v1.0.0 in Schwung/minijv/roms | Nuked-SC55/MAME, non-commercial use only |
+| [Mist](https://github.com/trigcondition/sidecar-firmware) `sidecar-mist` | Granular texture after Beads that plays its own wavetables and FM: clouds of grains, or a synth | 1.0.0 | sound |  | GPL-3.0 |
+| [Model E](https://github.com/trigcondition/sidecar-firmware) `sidecar-model-e` | Three oscillators and a ladder filter after a well-known monophonic synth, one to six voices | 1.0.0 | sound |  | GPL-3.0 |
 | [Model-72](https://github.com/sd88me/schwung-model72) `model-72` | Circuit-modelled 1970s monosynth from CA-72's model of the Minimoog Model D: three oscillators, the ladder filter and both contours, mono/poly/unison up to 10 voices, stereo, 19 factory presets. | 1.0.0 | sound |  | see project page |
 | [MonkSynth](https://github.com/charlesvestal/schwung-monksynth) `monksynth` | Monophonic formant (FOF) vocal synthesizer with twelve singing characters - an homage to Delay Lama. Pad pressure sweeps the vowel. | 0.1.1 | sound |  | MIT |
 | [Mono Voice](https://github.com/timncox/schwung-mono) `mono-voice` | Elektron-style digital machine synth voice with SuperWave, SID, DigiPRO, FM, deep modulation, and arp latch | 0.4.3 | sound |  | MIT |
@@ -74,6 +79,12 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Scratch](https://github.com/mestela/schwung-scratch) `scratch` | Scratch digital samples with Serato control vinyl, Move's jog wheel or an encoder. Includes waveform and DVS-monitor views, pad-controlled crossfader cuts, MIDI fader support, looping and a low-cut filter. | 1.0.3 | silent |  | GPL-3.0-or-later |
 | [setBfree Tonewheel Organ](https://github.com/pdubucq/schwung-setbfree) `setbfree-organ` | Emulation of the classic Hammond B3 organ, providing rich organ sounds and customizable drawbar settings. | 0.1.2 | silent |  | see project page |
 | [SF2 Synth](https://github.com/charlesvestal/schwung-sf2) `sf2` | SoundFont (.sf2) synthesizer using FluidLite | 0.3.18 | silent | A SoundFont (.sf2) in Schwung/sf2/soundfonts | LGPL-2.1 |
+| [Sidecar Acid](https://github.com/trigcondition/sidecar-firmware) `sidecar-sc-acid` | 303-style bass line with slide, accent and drive | 1.0.0 | sound |  | GPL-3.0 |
+| [Sidecar Grain](https://github.com/trigcondition/sidecar-firmware) `sidecar-sc-grain` | Granular pad with its own built-in texture | 1.0.0 | sound |  | GPL-3.0 |
+| [Sidecar Metal](https://github.com/trigcondition/sidecar-firmware) `sidecar-sc-metal` | FM metal: bell, cowbell, clank, gong, chime, plate, glass, tine | 1.0.0 | sound |  | GPL-3.0 |
+| [Sidecar Pluck](https://github.com/trigcondition/sidecar-firmware) `sidecar-sc-pluck` | Plucked string with damping, colour, pick position and body | 1.0.0 | sound |  | GPL-3.0 |
+| [Sidecar Snare](https://github.com/trigcondition/sidecar-firmware) `sidecar-sc-snare` | Snare from two tuned bodies and shaped noise | 1.0.0 | sound |  | GPL-3.0 |
+| [Sidecar Wavepad](https://github.com/trigcondition/sidecar-firmware) `sidecar-sc-wavepad` | Soft wavetable pad with morphing, detune, sub and its own LFO | 1.0.0 | sound |  | GPL-3.0 |
 | [Signal](https://github.com/filliformes/signal-move) `signal` | Polymetric microsound rhythm generator with breakbeat engine & Scene A/B morph | 0.2.2 | sound |  | see project page |
 | [SIMIAN](https://github.com/legsmechanical/schwung-simian) `simian` | Ten-voice drum synthesiser with no samples in it - every drum is an oscillator that morphs from triangle to struck cymbal, a resonant-filtered noise source and a click, swept by one envelope that drags pitch and filter down as it falls. 35 factory kits, per-drum bus routing and sends. A port of Punk Labs' OneTrick SIMIAN 2 | 0.1.0 | sound |  | GPL-3.0-or-later |
 | [Smack In](https://github.com/timncox/schwung-smack) `smack-in` | Standalone mic/line/USB-C build of Smack with the same 26-effect seeded slice engine, Pad Play, and browser step editor | 0.15.2 | silent |  | see project page |
@@ -88,6 +99,7 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [TinyScratch](https://github.com/fleshinachair/TinyScratch) `tinyscratch` | Generative auto-scratcher: press a pad and it writes a new, human-sounding scratch for your sample, plays it in time with the song, and lets you keep the ones you like. Thirteen styles, a Groove dial that keeps Improv to a drum groove, pages of clips, Auto and cue pads | 1.5.3 | silent |  | see project page |
 | [TinySID](https://github.com/fleshinachair/TinySID) `tinysid` | Plays C64 .sid tunes on a live 6502 + SID emulation locked to Move's clock: borrow one tune's sounds for another, send the three voices as MIDI to other tracks, loop, retune, and play the song's own instruments from the pads | 0.9.1 | sound |  | see project page |
 | [Vial](https://github.com/andree182/schwung-vial) `vial` | Polyphonic spectral-morphing wavetable synthesizer based on Vital/Vial: three wavetable oscillators with 81 wavetables (Preset, 6 Vial shapes, and 74 Amino wavetables), sampler/noise, dual multimode filters, three envelopes, LFOs with selectable shapes, an 8-slot modulation matrix, seven built-in effects, and a Remote Web UI. Loads native .vital/.vial presets plus on-the-fly Helm (.helm) and Surge XT (.fxp) presets. | 1.1 | sound |  | GPL-3 |
+| [Vox](https://github.com/trigcondition/sidecar-firmware) `sidecar-vox` | A singing mouth: the Pink Trombone model of the vocal tract, with vowels, tongue and breath | 1.0.0 | sound |  | GPL-3.0 |
 | [Weird Dreams](https://github.com/filliformes/weird-dreams-move) `weird-dreams` | 8-voice analog drum machine: 64 kits, 41 voice presets, dynamic pad-selected voice editing & master bus FX | 0.2.8 | sound |  | MIT |
 | [Work In](https://github.com/timncox/schwung-work-in) `work-in` | The same twenty-six machines on the live input — mic, line or USB-C — with feedback protection | 0.12.0 | silent |  | see project page |
 | [Wurl](https://github.com/filliformes/wurl-move) `wurl` | Physically-modeled Wurlitzer 200A electric piano (OpenWurli port) | 0.1.1 | sound |  | see project page |
