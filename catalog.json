@@ -1,0 +1,40 @@
+{
+ "format": 1,
+ "name": "MusicPI",
+ "plugins": [
+  {
+   "id": "store",
+   "name": "musicpi",
+   "kind": "app",
+   "group": "",
+   "about": "The program behind the store and the bridge for Schwung modules",
+   "author": "seren.a",
+   "version": "1.0.0",
+   "url": "dist/store-1.0.0.tar.gz",
+   "sha256": "969b0c92c3fbb815972fdf8f427036df72254e1f182c1c610bf58b5893b553d0",
+   "size": 58749,
+   "page": "https://github.com/seren-a/musicpi_mk3/tree/musicpi-daw",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "see README",
+   "glibc": "2.34"
+  },
+  {
+   "id": "daw",
+   "name": "MusicPI DAW",
+   "kind": "app",
+   "group": "",
+   "about": "The DAW with store, plugin pages, macros, LFOs, automation and master page",
+   "author": "seren.a",
+   "version": "0.8.0",
+   "url": "dist/daw-0.8.0.tar.gz",
+   "sha256": "e144f81b72a533b93afbbd0e41b3af838e79b0a00e54609f9a19df68e8b87b15",
+   "size": 14437822,
+   "page": "https://github.com/seren-a/musicpi_mk3/tree/musicpi-daw",
+   "license": "GPL-3.0",
+   "format": "package",
+   "test": "see README",
+   "glibc": "2.35"
+  }
+ ]
+}

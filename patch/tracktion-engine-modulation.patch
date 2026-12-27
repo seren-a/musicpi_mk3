@@ -1,0 +1,122 @@
+diff --git a/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp b/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp
+index 174aee6..777ef21 100644
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp
+@@ -1201,6 +1201,10 @@ void AutomatableParameter::updateFromAutomationSources (TimePosition time)
+                                m.processValue (newBaseValue, newModifierValue);
+                        });
+ 
++    if (plugin != nullptr)
++        if (auto m = plugin->getParameterModulator())
++            m->process (*this, newBaseValue, newModifierValue);
++
+     if (newModifierValue != 0.0f)
+     {
+         auto normalisedBase = valueRange.convertTo0to1 (newBaseValue);
+@@ -1545,6 +1549,10 @@ void AutomatableParameter::updateToFollowCurve (TimePosition time)
+                            jassert (! std::isnan (newModifierValue));
+                        });
+ 
++    if (plugin != nullptr)
++        if (auto m = plugin->getParameterModulator())
++            m->process (*this, newBaseValue, newModifierValue);
++
+     if (newModifierValue != 0.0f)
+     {
+         auto normalisedBase = valueRange.convertTo0to1 (newBaseValue);
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+index 9a644f3..b0b6959 100644
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -114,7 +114,8 @@ private:
+         // Annoyingly, because we can't tell the cause of the plugin change, we'll have to simply not
+         // refresh parameter values if any modifiers have been assigned or they'll blow away the original
+         // modifier values
+-        if (! wasLatencyChange && ! hasAnyModifiers (plugin))
++        if (! wasLatencyChange && ! hasAnyModifiers (plugin)
++            && (plugin.getParameterModulator() == nullptr || ! plugin.getParameterModulator()->isActive()))
+             plugin.refreshParameterValues();
+ 
+         plugin.changed();
+diff --git a/modules/tracktion_engine/plugins/tracktion_Plugin.cpp b/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
+index d255235..22af96f 100644
+--- a/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
++++ b/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
+@@ -133,6 +133,10 @@ void Plugin::selectableAboutToBeDeleted()
+     // Remove ths listener in case the tree gets modified during descruction
+     state.removeListener (this);
+ 
++    // The modulator holds on to parameters, so it has to let go of them first
++    modulator.store (nullptr, std::memory_order_release);
++    ownedModulator.reset();
++
+     quickControlParameter = nullptr;
+     deleteAutomatableParameters();
+ }
+@@ -670,6 +674,9 @@ void Plugin::applyToBufferWithAutomation (const PluginRenderContext& pc)
+ 
+     updateLastPlaybackTime();
+ 
++    if (auto m = getParameterModulator())
++        m->beginBlock (pc, sampleRate);
++
+     if (isAutomationNeeded()
+         && (arm.isReadingAutomation() || isClipEffect.load()))
+     {
+diff --git a/modules/tracktion_engine/plugins/tracktion_Plugin.h b/modules/tracktion_engine/plugins/tracktion_Plugin.h
+index 2c97d09..28f4779 100644
+--- a/modules/tracktion_engine/plugins/tracktion_Plugin.h
++++ b/modules/tracktion_engine/plugins/tracktion_Plugin.h
+@@ -104,6 +104,26 @@ struct PluginRenderContext
+ 
+ 
+ //==============================================================================
++//==============================================================================
++/** MusicPI addition: lets the host application modulate a plugin's parameters from
++    the audio thread, on top of (or instead of) their base value. Only parameters
++    that hold an AutomatableParameter::ScopedActiveParameter are asked.
++*/
++struct ParameterModulator
++{
++    virtual ~ParameterModulator() = default;
++
++    /** Audio thread, once before the plugin processes a block. */
++    virtual void beginBlock (const PluginRenderContext&, double sampleRate) = 0;
++
++    /** May replace the base value (in the parameter's own range) and add to the
++        normalised modifier value. Called from the audio and the message thread. */
++    virtual void process (AutomatableParameter&, float& baseValue, float& modValue) = 0;
++
++    /** True while anything is assigned. */
++    virtual bool isActive() const = 0;
++};
++
+ //==============================================================================
+ class Plugin  : public Selectable,
+                 public juce::ReferenceCountedObject,
+@@ -215,6 +235,16 @@ public:
+     // wrapper on applyTobuffer, called by the node
+     void applyToBufferWithAutomation (const PluginRenderContext&);
+ 
++    /** MusicPI addition. Set once from the message thread; the plugin then owns it. */
++    void setParameterModulator (std::shared_ptr<ParameterModulator> newModulator)
++    {
++        jassert (ownedModulator == nullptr);
++        ownedModulator = std::move (newModulator);
++        modulator.store (ownedModulator.get(), std::memory_order_release);
++    }
++
++    ParameterModulator* getParameterModulator() const noexcept   { return modulator.load (std::memory_order_acquire); }
++
+     //==============================================================================
+     /** Plugins can return false if they want to avoid the overhead of measuring the CPU usage.
+         It's a small overhead but with many tracks, the level meters and vol/pan plugins can make a difference.
+@@ -420,6 +450,8 @@ protected:
+     juce::CachedValue<EditItemID> masterPluginID, sidechainSourceID;
+ 
+     double sampleRate = 44100.0;
++    std::shared_ptr<ParameterModulator> ownedModulator;
++    std::atomic<ParameterModulator*> modulator { nullptr };
+     int blockSizeSamples = 512;
+ 
+     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;

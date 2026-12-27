@@ -1,0 +1,272 @@
+{
+ "303": {
+  "license": "GPL-3"
+ },
+ "4k-eq": {
+  "license": "GPL-3"
+ },
+ "6w6": {
+  "license": "GPL-3"
+ },
+ "8w8": {
+  "license": "GPL-3"
+ },
+ "9w9": {
+  "license": "GPL-3"
+ },
+ "airplay": {
+  "apt": "shairport-sync",
+  "license": "MIT"
+ },
+ "ambiotica": {
+  "license": "MIT"
+ },
+ "aphex": {
+  "license": "MIT",
+  "sidechain": true
+ },
+ "belt": {
+  "license": "MIT"
+ },
+ "belt-in": {
+  "license": "MIT",
+  "needs": "Sound arrives through Sidechain Send",
+  "sidechain": true
+ },
+ "braids": {
+  "license": "MIT"
+ },
+ "busdriver": {
+  "license": "MIT"
+ },
+ "chiptune": {
+  "license": "MIT"
+ },
+ "clementine-xt": {
+  "license": "GPL-3"
+ },
+ "concat": {
+  "license": "MIT",
+  "needs": "Samples in Schwung/UserLibrary/Samples",
+  "sidechain": true
+ },
+ "crest-fx": {
+  "license": "MIT"
+ },
+ "dexed": {
+  "folders": [
+   "banks"
+  ],
+  "needs": "Optional: more .syx banks in Schwung/dexed/banks"
+ },
+ "dissolver": {
+  "license": "GPL-3"
+ },
+ "dr32": {
+  "license": "GPL-3"
+ },
+ "dragonfly-hall": {
+  "license": "GPL-3"
+ },
+ "dubstarmoonicon": {
+  "license": "MIT"
+ },
+ "ducker": {
+  "license": "MIT",
+  "sidechain": true
+ },
+ "euclidrum": {
+  "license": "MIT (per README)"
+ },
+ "filter": {
+  "license": "MIT (per module.json)"
+ },
+ "fivefold": {
+  "license": "MIT"
+ },
+ "fizzik": {
+  "license": "MIT"
+ },
+ "frodhes": {
+  "license": "GPL-3"
+ },
+ "granular": {
+  "license": "GPL-3"
+ },
+ "gresil": {
+  "license": "MIT"
+ },
+ "hatchet": {
+  "license": "GPL-3"
+ },
+ "hatchet-amp": {
+  "license": "GPL-3"
+ },
+ "hatchet-player": {
+  "license": "GPL-3"
+ },
+ "helm": {
+  "license": "GPL-3"
+ },
+ "hera": {
+  "license": "GPL-3"
+ },
+ "jp8000": {
+  "folders": [
+   "roms"
+  ],
+  "needs": "JP-8000 v1.5 firmware ROMs in Schwung/jp8000/roms"
+ },
+ "machinemodule": {
+  "folders": [
+   "os",
+   "flash",
+   "kits"
+  ],
+  "license": "AGPL-3",
+  "needs": "Machinedrum UW OS 1.63 (.syx) in Schwung/machinemodule/os"
+ },
+ "magneto": {
+  "license": "MIT"
+ },
+ "maze-voice": {
+  "license": "MIT"
+ },
+ "maze_seq_lite": {
+  "license": "MIT"
+ },
+ "midiverb": {
+  "folders": [
+   "roms"
+  ],
+  "license": "GPL-3",
+  "needs": "ROM dumps in Schwung/midiverb/roms"
+ },
+ "minijv": {
+  "folders": [
+   "roms"
+  ],
+  "license": "Nuked-SC55/MAME, non-commercial use only",
+  "needs": "JV-880 ROM files v1.0.0 in Schwung/minijv/roms"
+ },
+ "monksynth": {
+  "license": "MIT"
+ },
+ "mono-voice": {
+  "license": "MIT"
+ },
+ "moonivibe": {
+  "license": "MIT (per module.json)"
+ },
+ "nam": {
+  "folders": [
+   "models",
+   "cabs"
+  ],
+  "license": "MIT",
+  "needs": "NAM models (.nam) in Schwung/nam/models"
+ },
+ "obxd": {
+  "license": "GPL-3"
+ },
+ "omega": {
+  "license": "MIT (per README)"
+ },
+ "osirus": {
+  "folders": [
+   "roms"
+  ],
+  "license": "GPL-3",
+  "needs": "A Virus A ROM (.mid or .bin) in Schwung/osirus/roms"
+ },
+ "pianoteq": {
+  "license": "MIT",
+  "needs": "Pianoteq for Linux in Schwung/pianoteq/pianoteq.lv2"
+ },
+ "plaits": {
+  "license": "MIT"
+ },
+ "plank-amp": {
+  "license": "GPL-3"
+ },
+ "plank-player": {
+  "license": "GPL-3"
+ },
+ "quark": {
+  "license": "MIT"
+ },
+ "rrverb10": {
+  "folders": [
+   "roms"
+  ],
+  "needs": "rrv10.bin in Schwung/rrverb10/roms"
+ },
+ "sf2": {
+  "folders": [
+   "soundfonts"
+  ],
+  "license": "LGPL-2.1",
+  "needs": "A SoundFont (.sf2) in Schwung/sf2/soundfonts"
+ },
+ "sfz": {
+  "folders": [
+   "instruments"
+  ],
+  "license": "LGPL-3",
+  "needs": "SFZ or DecentSampler folders in Schwung/sfz/instruments"
+ },
+ "sophie": {
+  "license": "MIT"
+ },
+ "spectra": {
+  "license": "MIT"
+ },
+ "stereoid": {
+  "license": "MIT"
+ },
+ "streamrtsp": {
+  "apt": "ffmpeg",
+  "license": "MIT"
+ },
+ "superarp": {
+  "license": "MIT"
+ },
+ "superboom": {
+  "license": "GPL-3.0 (per README)",
+  "sidechain": true
+ },
+ "tape-echo2": {
+  "license": "GPL-3"
+ },
+ "tapedelay": {
+  "license": "MIT"
+ },
+ "tinyhouse": {
+  "license": "GPL-3"
+ },
+ "tinyvoice": {
+  "license": "GPL-3"
+ },
+ "usefulity": {
+  "license": "MIT"
+ },
+ "verglas": {
+  "license": "MIT"
+ },
+ "vial": {
+  "license": "GPL-3"
+ },
+ "vocoder": {
+  "license": "MIT",
+  "sidechain": true
+ },
+ "war_bells": {
+  "license": "AGPL-3"
+ },
+ "work": {
+  "license": "MIT"
+ },
+ "zikzik": {
+  "license": "MIT"
+ }
+}

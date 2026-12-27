@@ -1,0 +1,36 @@
+# MusicPI in einer VM am Mac
+
+Für Macs mit Apple-Chip (M1 oder neuer). Die VM nutzt dieselbe ARM-DAW und dieselben Plugins wie der Pi, statt der Maschine öffnet sich eine virtuelle MK3 zum Klicken.
+
+## Einmal einrichten
+1. **UTM** installieren (Mac App Store oder mac.getutm.app).
+2. **Debian holen**, einer der zwei Wege:
+   - **Schnell, fertiges Image:** `debian-12` aus der UTM-Galerie (naveenrajm7.github.io/utm-gallery, arm64, mit GNOME, etwa 1,8 GB). Nicht `bookworm`, das hat keinen Desktop. Benutzer und Passwort: `vagrant`. Als Erstes im Terminal `passwd` eingeben und ein eigenes Passwort setzen, das alte kennt jeder.
+   - **Selbst installieren:** Debian 13 „netinst“ für **arm64** von cdimage.debian.org/debian-cd/current/arm64/iso-cd (der große Download-Knopf auf debian.org ist für Intel). Weiter mit 3 und 4.
+3. Nur beim Selbstinstallieren, in UTM: Neue VM > **Virtualisieren** > Linux > die Debian-ISO wählen. 4 GB RAM, 4 Kerne, 25 GB Platte.
+4. Debian installieren:
+   - Root-Passwort **leer lassen**, sonst fehlt `sudo`.
+   - Bei der Softwareauswahl einen Desktop (Xfce ist am leichtesten) und zusätzlich **SSH server** ankreuzen.
+   - Danach die ISO in UTM auswerfen und neu starten.
+5. In der VM im Terminal `hostname -I` eingeben, das ist die IP der VM (für TouchOSC).
+6. In der VM, im Terminal auf dem Desktop:
+
+       sudo apt install git
+       git clone --single-branch --depth 1 -b musicpi-daw https://github.com/seren-a/musicpi_mk3 musicpi-daw
+       bash musicpi-daw/vm/starten.sh
+
+Beim ersten Mal holt das Skript die nötigen Pakete und spielt DAW und Theme ein, Plugins holst du danach mit `musicpi install`. Danach öffnet derselbe Befehl nur noch das Fenster. Nach einem Update: `git pull`, dann `starten.sh --neu`.
+
+## Bedienen
+- Maus: Pads, Tasten, Regler (Mausrad über dem Regler). F10 zeigt die Tastenkürzel.
+- Klänge: Keyboard (KEYS) > D8 > D3 (Get more), dort einen Synth installieren, dann in der Liste wählen und mit D1 laden. Samples gibt es in der VM keine, eigene kommen nach `~/maschinepi/samples`.
+
+## TouchOSC
+- **Am Mac selbst** (einfachster Weg): TouchOSC für macOS, `ipad/MusicPI_Remote.tosc` öffnen, OSC-Verbindung 1: UDP, Host = IP der VM, Send 9000, Receive 9001. Geht mit UTMs Standardnetz („Gemeinsames Netzwerk“).
+- **Vom iPad**: Die VM muss ins WLAN. In UTM: VM bearbeiten > Netzwerk > „Bridged“, VM neu starten, neue IP nehmen. Über WLAN klappt das nicht bei jedem Router, per Netzwerkkabel am Mac eher.
+
+## Was die VM nicht zeigt
+CPU-Last und Aussetzer am Pi 4 (der Mac ist viel schneller), Latenz, die echte Maschine mit Displays und LEDs, dein Audio-Interface. Knackser in der VM sagen nichts über den Pi.
+
+## Geprüft
+Startskript, Fenster und Beenden mit der ARM-DAW in Emulation unter Linux. Die DAW braucht glibc 2.35, Debian 12 hat 2.36. Nicht geprüft: UTM, das Galerie-Image, ein frisches Debian 12 oder 13, die Paketinstallation dort.

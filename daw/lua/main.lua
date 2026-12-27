@@ -1,0 +1,94 @@
+-- What the two displays show and what the controls do. Every page is a script of
+-- its own (page_*.lua) with some of these functions:
+--   keys()            eight labels above the displays, "*" in front = lit
+--   draw(side)        1 = left, 2 = right
+--   press(i)          a key above the displays
+--   knob(i, turns)    1.0 is about two and a half turns of the knob
+--   touch(i, down)    a finger on a knob
+--   pad(i, down)      1 is top left; pads() returns 16 {colour, bright}, or nil to keep playing notes
+--   arrow(d)  wheel(d)  tick()
+local kit = require "kit"
+local state = require "state"
+local pages = {}
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store" } do pages[n] = require("page_" .. n) end
+
+local M = {}
+local function here() return pages[state.view] end
+local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
+
+function state.go(view)
+  if view == "lfo" or view == "options" then if state.kind ~= "lfo" then state.kind, state.slot = "lfo", 1 end
+  elseif view == "macro" then if state.kind ~= "macro" then state.kind, state.slot = "macro", 1 end
+  elseif view == "target" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
+  state.view = view
+  kit.dress = view == "store" and kit.neutral or nil
+  kit.forget()
+  with("enter")
+  pi.redraw()
+end
+
+-- The store is the one page that needs no plugin
+local function ready() return state.view == "store" or kit.plugin() end
+function M.view() return state.view end
+function M.open(view)
+  if view == "map" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
+  if pages[view] then state.go(view) end
+end
+function M.keys() return ready() and with("keys") or {} end
+function M.draw(side)
+  local L = kit.look()
+  g.rect(0, 0, kit.W, kit.H, L.bg)
+  if not ready() then
+    if side == 1 then g.text(240, 130, 17, "No plugin here", L.text, "center", true); g.text(240, 154, 14, "Load an instrument, or pick a channel with an effect.", L.soft, "center") end
+    return
+  end
+  kit.keys(side, M.keys())
+  with("draw", side)
+end
+function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if state.view ~= "store" then pi.step("Modulation") end; with("press", i); kit.forget() end end
+function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
+function M.touch(i, down) if down and state.view ~= "store" then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
+function M.pads() return ready() and with("pads") or nil end
+function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
+function M.tick()
+  if state.held and not state.held.done and pi.time() - state.held.since > 0.45 then
+    state.held.done = true
+    if kit.plugin() then with("hold", state.held.pad) end
+  end
+  with("tick")
+  -- Moving parts need repainting all the time, the rest only on change. Four times a
+  -- second is enough to notice a preset or a hand on the plugin's own window.
+  local busy = state.view == "lfo" or state.view == "auto" or kit.plugin() and kit.moving()
+  pi.animate(busy == true)
+  if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
+end
+function M.pad(i, down)
+  if not kit.plugin() then return end
+  if down then
+    state.down[i] = true
+    state.held = { pad = i, since = pi.time() }
+    pi.step("Pad")
+    with("pad_down", i)
+  else
+    state.down[i] = nil
+    local h = state.held
+    if h and h.pad == i then state.held = nil; if not h.done then with("pad", i) end end
+    with("pad_up", i)
+  end
+  kit.forget()
+end
+function M.button(name, shift)
+  if state.view == "store" and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
+  elseif name == "macro" then
+    if state.view == "macro" then state.kind = "macro"; state.go("map") else state.go("macro") end
+  elseif name == "mod" then
+    if state.view == "lfo" then state.kind = "lfo"; state.go("map") else state.go("lfo") end
+  elseif name == "auto" then state.go("auto")
+  elseif name == "plugin" then
+    if shift then pi.command("editor") elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
+  elseif name == "arrowLeft" or name == "arrowRight" then
+    local d = name == "arrowRight" and 1 or -1
+    if shift then pi.next_plugin(d); state.reset(); pi.redraw() else with("arrow", d) end
+  end
+end
+return M

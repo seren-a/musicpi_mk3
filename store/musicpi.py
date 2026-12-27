@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""musicpi: get, update and remove the synths, effects and the DAW of a MusicPI.
+
+  musicpi list [synths|effects|midi|installed|updates]
+  musicpi search WORD
+  musicpi info ID
+  musicpi install ID ...          several at once, or: all, synths, effects, midi
+  musicpi update [ID ...]         without an ID: every installed plugin that has a newer version
+  musicpi update daw              the DAW itself (asks for your password)
+  musicpi remove ID ...
+  musicpi refresh                 fetch the lists again
+  musicpi source [add URL | remove NAME]   the URL of a repo or of one of its branches; add --first: this one wins
+
+Plugins come straight from their authors. The lists say which version was tried
+and the checksum of exactly that file; anything else is refused. Plugins go to
+~/.lv2 and ~/.vst3, your own samples, ROMs and presets stay in ~/Schwung.
+"""
+import contextlib, fcntl, hashlib, html, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zlib
+
+HOME = os.path.expanduser("~")
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.environ.get("MUSICPI_ROOT") or os.path.join(HOME, ".local/share/musicpi")
+LV2, VST3, DATA = os.path.join(HOME, ".lv2"), os.path.join(HOME, ".vst3"), os.path.join(HOME, "Schwung")
+KINDS = dict(synths="synth", synth="synth", effects="effect", effect="effect", midi="midi")
+JSON = False
+
+
+class Stop(Exception):
+    """Something the person can understand and act on."""
+
+
+def say(**k):
+    if JSON: print(json.dumps(k), flush=True)
+    elif k.get("text"): print(k["text"], flush=True)
+
+
+def step(id, what, part=None):
+    """Progress: one JSON line each for the DAW, one line that changes for a terminal."""
+    if JSON: print(json.dumps(dict(id=id, step=what, part=part)), flush=True)
+    elif sys.stdout.isatty(): print(f"\r  {what}{'' if part is None else f' {round(part * 100)} %':6}   ", end="", flush=True)
+
+
+def load(path, other):
+    try:
+        with open(path, encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError): return other
+
+
+def save(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f: json.dump(data, f, indent=1, ensure_ascii=False)
+    os.replace(path + ".new", path)
+
+
+def at(name): return os.path.join(ROOT, name)
+def sources(): return load(at("sources.json"), [])
+def installed(): return load(at("installed.json"), {})
+
+
+@contextlib.contextmanager
+def alone():
+    """Two installs at the same time would get in each other's way."""
+    os.makedirs(ROOT, exist_ok=True)
+    with open(at("lock"), "w") as f:
+        try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError: raise Stop("Another install is still running.")
+        yield
+
+
+def fetch(url, file=None, tell=None, limit=600 << 20):
+    if not url.startswith("https://") and not os.environ.get("MUSICPI_TEST"): raise Stop(f"Not a safe address: {url}")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "musicpi", "Cache-Control": "no-cache"}), timeout=30) as r:
+            total, got, sha = int(r.headers.get("Content-Length") or 0), 0, hashlib.sha256()
+            out = open(file, "wb") if file else None; parts = []
+            try:
+                while block := r.read(1 << 17):
+                    got += len(block); sha.update(block)
+                    if got > limit: raise Stop("The file is much larger than expected.")
+                    out.write(block) if out else parts.append(block)
+                    if tell and total: tell(got / total)
+            finally:
+                if out: out.close()
+            return sha.hexdigest() if file else b"".join(parts)
+    except urllib.error.HTTPError as e: raise Stop(f"{url}: {'not there' if e.code == 404 else f'answer {e.code}'}")
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e: raise Stop(f"No connection ({getattr(e, 'reason', e)}).")
+
+
+# ── Lists ───────────────────────────────────────────────────────────────
+
+def refresh():
+    problems = []
+    for s in sources():
+        try:
+            c = json.loads(fetch(s["url"], limit=20 << 20))
+            if c.get("format") != 1 or not isinstance(c.get("plugins"), list): raise ValueError
+            save(at(f"cache/{s['name']}.json"), dict(base=s["url"].rsplit("/", 1)[0], when=time.time(), plugins=c["plugins"]))
+        except Stop as e: problems.append(f"{s['name']}: {e}")
+        except ValueError: problems.append(f"{s['name']}: the list is damaged")
+    if problems and len(problems) == len(sources()): raise Stop(problems[0].split(": ", 1)[1])
+    return problems
+
+
+def clean(p):
+    """Names from a list end up in paths, so they are checked first."""
+    ok = all(isinstance(p.get(k), str) for k in ("id", "name", "kind", "version", "url", "sha256", "format"))
+    ok = ok and re.fullmatch(r"[\w.-]+", p["id"]) and re.fullmatch(r"[0-9a-f]{64}", p["sha256"])
+    ok = ok and all(re.fullmatch(r"[\w][\w .-]*", x) for x in [*p.get("bundles", []), *p.get("folders", []), *([p["bundle"]] if "bundle" in p else [])])
+    return bool(ok)
+
+
+def packages():
+    """id -> package. The first source that has a plugin wins."""
+    r = {}
+    for s in sources():
+        c = load(at(f"cache/{s['name']}.json"), None)
+        for p in (c or {}).get("plugins", []):
+            if isinstance(p, dict) and clean(p) and p["id"] not in r:
+                url = p["url"] if "://" in p["url"] else c["base"] + "/" + p["url"]
+                r[p["id"]] = {**p, "url": url, "source": s["name"]}
+    return r
+
+
+def bundles(p): return p.get("bundles") or [p["bundle"]] if p.get("bundles") or p.get("bundle") else []
+def place(name): return os.path.join(VST3 if name.endswith(".vst3") else LV2, name)
+
+
+def version_here(p, have):
+    if p["id"] in have: return have[p["id"]]["version"]
+    if p["kind"] == "app": return ""
+    b = bundles(p)                      # from an older package, before there was a list
+    if b and all(os.path.isdir(place(x)) for x in b):
+        return load(os.path.join(place(b[0]), "module/module.json"), {}).get("version") or "?"
+    return ""
+
+
+def overview():
+    have = installed()
+    r = []
+    for p in packages().values():
+        v = version_here(p, have)
+        r.append({**p, "installed": v, "update": bool(v) and v != p["version"]})
+    return sorted(r, key=lambda p: p["name"].lower())
+
+
+# ── Installing ──────────────────────────────────────────────────────────
+
+def unpack(file, to):
+    """Only plain files, folders and links that stay inside."""
+    root = os.path.realpath(to)
+    with tarfile.open(file) as t:
+        good, total = [], 0
+        for m in t.getmembers():
+            path = os.path.realpath(os.path.join(root, m.name)); total += m.size
+            if not (path + os.sep).startswith(root + os.sep) or not (m.isfile() or m.isdir() or m.issym() or m.islnk()): raise Stop("The archive holds something it should not.")
+            if m.issym() and not (os.path.realpath(os.path.join(os.path.dirname(path), m.linkname)) + os.sep).startswith(root + os.sep): raise Stop("The archive holds a link that leads outside.")
+            if m.islnk() and not (os.path.realpath(os.path.join(root, m.linkname)) + os.sep).startswith(root + os.sep): raise Stop("The archive holds a link that leads outside.")
+            m.mode = (m.mode & 0o755) | 0o600 | (0o100 if m.isdir() else 0); m.uid = m.gid = os.getuid() and m.uid; good.append(m)
+        if total > 2 << 30: raise Stop("The archive is too large.")
+        for m in good: t.extract(m, root, set_attrs=not m.issym())
+
+
+def files_in(folder):
+    r = []
+    for d, dirs, names in os.walk(folder):
+        r += [os.path.relpath(os.path.join(d, n), folder) for n in [*names, *(x for x in dirs if os.path.islink(os.path.join(d, x)))]]
+    return sorted(r)
+
+
+def convert(p, folder, out):
+    """Schwung module -> LV2 plugin, with the module's own list of parameters."""
+    d = next((r for r, _, f in os.walk(folder) if "module.json" in f), None)
+    if d is None: raise Stop("There is no module in the archive.")
+    cmd = [sys.executable, os.path.join(HERE, "schwung2lv2.py"), "--out", out, *(["--sidechain"] if p.get("sidechain") else []), d]
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "SCHWUNG_LV2_BUILD": os.path.join(HERE, "bin")})
+    if r.returncode: raise Stop("The module does not start here: " + (r.stderr.strip().split("\n")[-1] or "no reason given")[:200])
+
+
+def own_folders(p, bundle):
+    """ROMs, SoundFonts and so on live in ~/Schwung/<id>/ and are linked into the plugin."""
+    for f in p.get("folders", []):
+        inside, mine = os.path.join(bundle, "module", f), os.path.join(DATA, p["id"], f); os.makedirs(mine, exist_ok=True)
+        if os.path.isdir(inside) and not os.path.islink(inside):
+            for rel in files_in(inside):
+                to = os.path.join(mine, rel)
+                if not os.path.lexists(to): os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copy2(os.path.join(inside, rel), to)
+            shutil.rmtree(inside)
+        if not os.path.lexists(inside): os.makedirs(os.path.dirname(inside), exist_ok=True); os.symlink(mine, inside)
+
+
+def swap(new, target, known):
+    """Puts the new bundle in place in one go. Files somebody added to the old one come along."""
+    os.makedirs(os.path.dirname(target), exist_ok=True); old = None
+    if os.path.lexists(target):
+        if known is not None:
+            for rel in files_in(target):
+                here, there = os.path.join(target, rel), os.path.join(new, rel)
+                if rel not in known and not os.path.lexists(there) and not os.path.islink(here):
+                    with contextlib.suppress(OSError): os.makedirs(os.path.dirname(there), exist_ok=True); shutil.copy2(here, there)
+        old = tempfile.mkdtemp(dir=at("tmp")); os.rename(target, os.path.join(old, "x"))
+    try: os.rename(new, target)
+    except OSError:
+        if old: os.rename(os.path.join(old, "x"), target)
+        raise
+    if old: shutil.rmtree(old, ignore_errors=True)
+
+
+def newest_glibc():
+    try: return tuple(map(int, os.confstr("CS_GNU_LIBC_VERSION").split()[1].split(".")))
+    except (ValueError, AttributeError, OSError): return (0, 0)
+
+
+def install(p):
+    id = p["id"]
+    if os.uname().machine != "aarch64" and not os.environ.get("MUSICPI_TEST"): raise Stop("Plugins are for 64-bit ARM, this is something else.")
+    if p.get("glibc") and tuple(map(int, p["glibc"].split("."))) > newest_glibc(): raise Stop(f"Needs a newer system (glibc {p['glibc']}).")
+    os.makedirs(at("tmp"), exist_ok=True)
+    if shutil.disk_usage(ROOT).free < 4 * p.get("size", 0) + (50 << 20): raise Stop("Not enough free space on the card.")
+    with tempfile.TemporaryDirectory(dir=at("tmp")) as t:
+        file = os.path.join(t, "file"); last = [0.0]
+        def tell(x):
+            if x - last[0] >= .04 or x == 1: last[0] = x; step(id, "Downloading", x)
+        step(id, "Downloading", 0)
+        if fetch(p["url"], file, tell) != p["sha256"]:
+            raise Stop("The file is not the one that was tested, so it was not installed. A newer version may be out; try again after the list has caught up.")
+        step(id, "Installing"); os.makedirs(t + "/x"); unpack(file, t + "/x")
+        if p["kind"] == "app": return app(p, t + "/x")
+        out = t + "/x"
+        if p["format"] == "schwung": out = t + "/lv2"; convert(p, t + "/x", out)
+        if any(not os.path.isdir(os.path.join(out, b)) for b in bundles(p)) or not bundles(p): raise Stop("The archive does not hold what the list says.")
+        have = installed(); before = have.get(id, {}).get("files", {}); files = {}
+        for b in bundles(p):
+            new = os.path.join(out, b); files[b] = files_in(new)
+            for d, _, names in os.walk(new):
+                for n in names:                    # helper programs
+                    f = os.path.join(d, n)
+                    if not os.path.islink(f):
+                        with open(f, "rb") as h:
+                            if h.read(4) == b"\x7fELF": os.chmod(f, 0o755)
+            if p["format"] == "schwung":
+                with open(os.path.join(new, "module", "SOURCE.txt"), "w") as f: f.write(f"{p['name']} {p['version']} by {p.get('author', '?')}\n{p.get('page', '')}\n{p['url']}\nLicence: {p.get('license', '?')}\n")
+                files[b].append("module/SOURCE.txt"); own_folders(p, new)
+            swap(new, place(b), before.get(b))
+    if id.startswith("monomodule"): monomachine()
+    have = installed(); have[id] = dict(version=p["version"], bundles=bundles(p), files=files, source=p["source"], when=int(time.time())); save(at("installed.json"), have)
+
+
+def monomachine():
+    """Monomodule asks for Elektron's OS file in a file dialog, which a MusicPI cannot show. So it looks in one fixed place."""
+    want = os.path.join(DATA, "monomodule/os/Elektron_SFX6-60_OS1.32B.syx"); os.makedirs(os.path.dirname(want), exist_ok=True)
+    f = os.path.join(HOME, ".config/Shnolk/Monomachine/settings.xml")
+    if not os.path.exists(f):
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w", encoding="utf-8") as h: h.write(f'<?xml version="1.0" encoding="UTF-8"?>\n\n<MonomachineSettings osPath="{html.escape(want)}"/>\n')
+
+
+def app(p, folder):
+    """The DAW brings its own script; the store replaces itself."""
+    if p["id"] == "store":
+        src = os.path.join(folder, "store")
+        if not os.path.exists(os.path.join(src, "musicpi.py")): raise Stop("The archive does not hold what the list says.")
+        for rel in files_in(src):
+            to = os.path.join(HERE, rel); os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copy2(os.path.join(src, rel), to + ".new"); os.replace(to + ".new", to)
+        fresh_bridge()
+    else:
+        if JSON or not sys.stdin.isatty() and not os.environ.get("MUSICPI_TEST"): raise Stop("The DAW cannot replace itself while it runs. In a terminal: musicpi update daw")
+        if subprocess.run(["bash", os.path.join(folder, "installieren.sh"), "--nur-daw"]).returncode: raise Stop("The DAW was not changed.")
+    have = installed(); have[p["id"]] = dict(version=p["version"], bundles=[], source=p["source"], when=int(time.time())); save(at("installed.json"), have)
+
+
+def fresh_bridge():
+    """A repaired bridge has to reach the plugins that are already there."""
+    new = os.path.join(HERE, "bin/bridge.so")
+    if not os.path.isdir(LV2) or not os.path.exists(new): return
+    for b in os.listdir(LV2):
+        f = os.path.join(LV2, b, "bridge.so")
+        if b.startswith("schwung-") and os.path.exists(f):
+            with open(f, "rb") as x, open(new, "rb") as y: same = x.read() == y.read()
+            if not same: shutil.copy2(new, f + ".new"); os.replace(f + ".new", f)
+
+
+def remove(p):
+    have = installed(); names = have.get(p["id"], {}).get("bundles") or bundles(p)
+    if p["kind"] == "app": raise Stop("To go back to the original DAW: bash zurueck-zum-original.sh")
+    if not any(os.path.lexists(place(b)) for b in names): raise Stop(f"{p['name']} is not installed.")
+    os.makedirs(at("tmp"), exist_ok=True); gone = tempfile.mkdtemp(dir=at("tmp"))
+    for i, b in enumerate(names):
+        if os.path.lexists(place(b)): os.rename(place(b), os.path.join(gone, str(i)))
+    shutil.rmtree(gone, ignore_errors=True)
+    if have.pop(p["id"], None): save(at("installed.json"), have)
+
+
+# ── Commands ────────────────────────────────────────────────────────────
+
+def pick(words, everything):
+    r = []
+    for w in words:
+        if w == "all": r += [p for p in everything if p["kind"] != "app"]
+        elif w in KINDS: r += [p for p in everything if p["kind"] == KINDS[w]]
+        else:
+            hit = [p for p in everything if p["id"].lower() == w.lower()] or [p for p in everything if p["name"].lower() == w.lower()]
+            if not hit:
+                near = [p["id"] for p in everything if w.lower() in (p["id"] + " " + p["name"]).lower()][:5]
+                raise Stop(f"There is no plugin called {w}." + (f" Did you mean: {', '.join(near)}?" if near else ""))
+            r += hit
+    return list({p["id"]: p for p in r}.values())
+
+
+def many(todo, act, done):
+    bad = []
+    for i, p in enumerate(todo):
+        head = f"[{i + 1}/{len(todo)}] " if len(todo) > 1 else ""
+        say(id=p["id"], name=p["name"], number=i + 1, of=len(todo), text=f"{head}{p['name']} {p['version'] if act is install else ''}".rstrip())
+        try: act(p)
+        except Stop as e: bad.append(p["name"]); say(id=p["id"], failed=str(e), text=f"\r  Failed: {e}"); continue
+        except Exception as e:      # one bad plugin must not stop the others
+            why = "The archive is damaged." if isinstance(e, (tarfile.TarError, EOFError, zlib.error)) else f"{type(e).__name__}: {e}"
+            bad.append(p["name"]); say(id=p["id"], failed=why, text=f"\r  Failed: {why}"); continue
+        note = "".join(f"\n  Needs: {x}" for x in [p.get("needs")] if x) + (f"\n  Also: sudo apt install {p['apt']}" if p.get("apt") else "") if act is install else ""
+        say(id=p["id"], ok=done, needs=p.get("needs", ""), text=f"\r  {done}.                {note}")
+    say(finished=True, failed_count=len(bad), text=f"{len(todo) - len(bad)} of {len(todo)} {done.lower()}." + (f" Failed: {', '.join(bad)}" if bad else "") if len(todo) > 1 else "")
+    return 1 if bad else 0
+
+
+def table(rows):
+    for title, kind in (("Synths", "synth"), ("Effects", "effect"), ("MIDI effects", "midi"), ("System", "app")):
+        r = [p for p in rows if p["kind"] == kind]
+        if not r: continue
+        print(f"\n{title}")
+        for p in r:
+            state = f"update {p['installed']} > {p['version']}" if p["update"] else f"installed {p['installed']}" if p["installed"] else p["version"]
+            print(f"  {p['id']:20} {p['name'][:22]:22} {state:24} {p.get('about', '')[:70]}")
+    if not rows: print("Nothing here.")
+
+
+def main(a):
+    global JSON
+    if "--json" in a: JSON = True; a = [x for x in a if x != "--json"]
+    cmd, rest = (a[0], a[1:]) if a else ("help", [])
+    if cmd in ("help", "-h", "--help"): print(__doc__.strip()); return 0
+    if os.getuid() == 0 and not os.environ.get("MUSICPI_TEST"): raise Stop("Please run it without sudo.")
+    if cmd == "source":
+        s = sources()
+        first = "--first" in rest; rest = [x for x in rest if x != "--first"]
+        if len(rest) == 2 and rest[0] == "add":
+            url = rest[1]; m = re.fullmatch(r"(?:https://)?github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/tree/([\w./-]+?))?/?", url)
+            if m: url = f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/{m[3] or 'HEAD'}/catalog.json"
+            name = re.sub(r"[^\w-]", "-", (m[3] or m[2]) if m else [x for x in url.split("/")[2:-1] if x not in ("main", "master")][-1])
+            new = [dict(name=name, url=url)]; old = [x for x in s if x["name"] != name]; save(at("sources.json"), new + old if first else old + new); refresh(); print(f"Added: {name}")
+        elif len(rest) == 2 and rest[0] == "remove": save(at("sources.json"), [x for x in s if x["name"] != rest[1]]); print("Removed. Installed plugins stay.")
+        else: [print(f"  {x['name']:20} {x['url']}") for x in s]
+        return 0
+    if cmd == "refresh" or not packages():
+        with alone(): problems = refresh()
+        for x in problems: say(warning=x, text=f"Not reached: {x}")
+        if cmd == "refresh": say(finished=True, text=f"{len(packages())} entries, {sum(p['update'] for p in overview())} updates."); return 0
+    everything = overview()
+    if cmd == "list":
+        w = rest[0] if rest else ""
+        rows = [p for p in everything if not w or w == "installed" and p["installed"] or w == "updates" and p["update"] or KINDS.get(w) == p["kind"]]
+        if JSON: print(json.dumps(rows, ensure_ascii=False))
+        else: table(rows)
+    elif cmd == "search" and rest:
+        w = " ".join(rest).lower(); table([p for p in everything if w in " ".join(str(p.get(k, "")) for k in ("id", "name", "about", "author", "group")).lower()])
+    elif cmd == "info" and rest:
+        for p in pick(rest, everything):
+            print(f"{p['name']} {p['version']}  ({p['id']})\n  {p.get('about', '')}\n  by {p.get('author', '?')}, {p.get('license', '?')}, {p.get('page', '')}\n  installed: {p['installed'] or 'no'}, test run: {p.get('test', '?')}, {p.get('size', 0) / 1e6:.1f} MB, from {p['source']}")
+            if p.get("needs"): print(f"  needs: {p['needs']}")
+    elif cmd in ("install", "update", "remove"):
+        if cmd == "update" and not rest:
+            with alone(): refresh()
+            everything = overview(); todo = [p for p in everything if p["update"] and p["id"] != "daw"]
+            todo.sort(key=lambda p: p["id"] != "store")
+            if any(p["update"] and p["id"] == "daw" for p in everything): say(text="There is a new DAW: musicpi update daw")
+            if not todo: say(finished=True, failed_count=0, text="Everything is up to date."); return 0
+        elif not rest: raise Stop(f"Which one? For example: musicpi {cmd} plaits")
+        else: todo = pick(rest, everything)
+        if cmd == "install" and len(todo) > 1: todo = [p for p in todo if not p["installed"] or p["update"]]
+        with alone(): return many(todo, remove if cmd == "remove" else install, "Removed" if cmd == "remove" else "Installed")
+    else: raise Stop("I do not know that command. musicpi help shows them all.")
+    return 0
+
+
+if __name__ == "__main__":
+    # The DAW runs in real time; whatever it starts must not get in the way of the sound.
+    with contextlib.suppress(OSError, AttributeError): os.sched_setscheduler(0, os.SCHED_OTHER, os.sched_param(0))
+    with contextlib.suppress(OSError): os.nice(19)
+    os.umask(0o022)
+    try: sys.exit(main(sys.argv[1:]))
+    except Stop as e:
+        say(finished=True, error=str(e), text=str(e)); sys.exit(1)
+    except KeyboardInterrupt: print("\nStopped."); sys.exit(130)
