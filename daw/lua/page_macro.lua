@@ -28,7 +28,7 @@ function M.draw(side)
     for n = 1, math.min(4, #targets) do
       local t, y = targets[n], 172 + (n - 1) * 24
       local lo, hi = kit.range_of("macro", i, t)
-      g.text(x - 51, y + 2, 12, kit.name(t.param), L.text, "left", false, 102)
+      g.text(x - 51, y + 2, 12, kit.full(t.param), L.text, "left", false, 102)
       kit.bar(x - 51, y + 7, 102, 5, lo, hi, c, pi.live(t.param))
     end
     if #targets > 4 then g.text(x + 51, 155, 12, "+" .. #targets - 4, L.soft, "right") end

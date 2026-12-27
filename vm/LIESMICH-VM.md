@@ -28,6 +28,7 @@ Beim ersten Mal holt das Skript die nötigen Pakete und spielt DAW und Theme ein
 
 ## TouchOSC
 - **Am Mac selbst** (einfachster Weg): TouchOSC für macOS, `ipad/MusicPI_Remote.tosc` öffnen, OSC-Verbindung 1: UDP, Host = IP der VM, Send 9000, Receive 9001. Geht mit UTMs Standardnetz („Gemeinsames Netzwerk“).
+- Bluetooth: Die VM sieht das Bluetooth des Macs nicht, die Seite SETTINGS > Bluetooth bleibt dort leer.
 - **Vom iPad**: Die VM muss ins WLAN. In UTM: VM bearbeiten > Netzwerk > „Bridged“, VM neu starten, neue IP nehmen. Über WLAN klappt das nicht bei jedem Router, per Netzwerkkabel am Mac eher.
 
 ## Was die VM nicht zeigt

@@ -39,21 +39,23 @@ index 9a644f3..b0b6959 100644
  
          plugin.changed();
 diff --git a/modules/tracktion_engine/plugins/tracktion_Plugin.cpp b/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
-index d255235..22af96f 100644
+index d255235..f5c17cc 100644
 --- a/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
 +++ b/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
-@@ -133,6 +133,10 @@ void Plugin::selectableAboutToBeDeleted()
+@@ -133,6 +133,12 @@ void Plugin::selectableAboutToBeDeleted()
      // Remove ths listener in case the tree gets modified during descruction
      state.removeListener (this);
  
 +    // The modulator holds on to parameters, so it has to let go of them first
++    if (ownedModulator != nullptr)
++        ownedModulator->pluginGoes();
 +    modulator.store (nullptr, std::memory_order_release);
 +    ownedModulator.reset();
 +
      quickControlParameter = nullptr;
      deleteAutomatableParameters();
  }
-@@ -670,6 +674,9 @@ void Plugin::applyToBufferWithAutomation (const PluginRenderContext& pc)
+@@ -670,6 +676,9 @@ void Plugin::applyToBufferWithAutomation (const PluginRenderContext& pc)
  
      updateLastPlaybackTime();
  
@@ -64,10 +66,10 @@ index d255235..22af96f 100644
          && (arm.isReadingAutomation() || isClipEffect.load()))
      {
 diff --git a/modules/tracktion_engine/plugins/tracktion_Plugin.h b/modules/tracktion_engine/plugins/tracktion_Plugin.h
-index 2c97d09..28f4779 100644
+index 2c97d09..c17692a 100644
 --- a/modules/tracktion_engine/plugins/tracktion_Plugin.h
 +++ b/modules/tracktion_engine/plugins/tracktion_Plugin.h
-@@ -104,6 +104,26 @@ struct PluginRenderContext
+@@ -104,6 +104,29 @@ struct PluginRenderContext
  
  
  //==============================================================================
@@ -87,6 +89,9 @@ index 2c97d09..28f4779 100644
 +        normalised modifier value. Called from the audio and the message thread. */
 +    virtual void process (AutomatableParameter&, float& baseValue, float& modValue) = 0;
 +
++    /** The plugin is about to be deleted, its parameters still exist. Message thread. */
++    virtual void pluginGoes() {}
++
 +    /** True while anything is assigned. */
 +    virtual bool isActive() const = 0;
 +};
@@ -94,7 +99,7 @@ index 2c97d09..28f4779 100644
  //==============================================================================
  class Plugin  : public Selectable,
                  public juce::ReferenceCountedObject,
-@@ -215,6 +235,16 @@ public:
+@@ -215,6 +238,16 @@ public:
      // wrapper on applyTobuffer, called by the node
      void applyToBufferWithAutomation (const PluginRenderContext&);
  
@@ -111,7 +116,7 @@ index 2c97d09..28f4779 100644
      //==============================================================================
      /** Plugins can return false if they want to avoid the overhead of measuring the CPU usage.
          It's a small overhead but with many tracks, the level meters and vol/pan plugins can make a difference.
-@@ -420,6 +450,8 @@ protected:
+@@ -420,6 +453,8 @@ protected:
      juce::CachedValue<EditItemID> masterPluginID, sidechainSourceID;
  
      double sampleRate = 44100.0;

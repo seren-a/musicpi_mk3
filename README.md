@@ -55,6 +55,26 @@ Am Gerät: SETTINGS, dann Regler 3 **Clock Out** und Regler 4 **Clock In**. Ab W
 
 Klingt das andere Gerät zu früh oder zu spät: in `~/maschinepi/clock.txt` die Zeile `offset = 0` ändern (Millisekunden, plus heißt später), dann die DAW neu starten.
 
+## Bluetooth-MIDI
+Am Gerät: SETTINGS, dann D1 **Bluetooth**. Instrument einschalten, D1 **Search**, mit Nav oder Regler 1 auswählen, D5 **Connect**. Ab dann verbindet es sich von selbst, sobald es in der Nähe ist. Noten, Clock In und Clock Out gehen wie bei einem USB-Gerät, der Name endet auf „Bluetooth“.
+
+Dafür schaltet der Installer die Bluetooth-MIDI-Funktion von PipeWire ab, sonst greifen zwei Programme nach demselben Gerät. `zurueck-zum-original.sh` macht das rückgängig.
+
+## Steps, Noten und Regler aufnehmen
+| Was | Wie |
+|---|---|
+| Wahrscheinlichkeit eines Steps | im Pattern den Step wählen, Regler 3 **Chance**: 90 bis 10 %, oder jedes 2. oder 4. Mal (1:2, 2:2, 1:4 bis 4:4) |
+| Ratchet | dasselbe mit SHIFT: 2 bis 12 Schläge in einem Step |
+| Melodien | in der Piano-Roll dasselbe mit Regler 4 |
+| Externe Noten | REC scharf und Play: Keyboard, OXI One oder ein anderes MIDI-Gerät spielt in das aktive Instrument, Kanal 10 in die Pads |
+| Reglerbewegungen | REC und Play, dann auf der Plugin-Seite drehen. Beim Loslassen wird eine Automation daraus. |
+| Parameter-Lock | auf der Plugin-Seite **STEP** drücken: die Pads sind die Steps. Einen halten und drehen, der Wert gilt nur dort. D8 löscht die Locks des gehaltenen Steps. |
+
+Automationen und Locks gehören zu dem Pattern, in dem sie entstanden sind, auch im Song. Auf der Automation-Seite macht D6 **All patterns** daraus eine für alle. Beim Kopieren eines Patterns kommen sie mit. „Clear pattern“ löscht nur die Noten.
+
+## Relay: Makros für den ganzen Kanal
+MACRO zeigt die acht Makros des Plugins, **SHIFT + MACRO** die des Kanals. Beim ersten Mal kommt dafür das Plugin **Relay** in den Kanal. Es klingt selbst nicht. In der Karte stehen dann alle Plugins des Kanals, ein Makro, ein LFO oder eine Automation kann Synth, Delay und Hall gleichzeitig bewegen. Die Makros der einzelnen Plugins laufen weiter, Relay kommt danach. Nochmal SHIFT + MACRO führt zurück.
+
 ## Woher die Plugins kommen
 Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musicpi` lädt sie direkt beim Autor und macht daraus auf dem Pi ein LV2-Plugin (`store/schwung2lv2.py`, `store/bridge.c`). In den Listen steht die Prüfsumme genau der Datei, die im Test lief. Eine andere Datei wird nicht installiert.
 
@@ -74,6 +94,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.9.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, master page and MIDI clock" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.10.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

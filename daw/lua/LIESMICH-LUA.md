@@ -36,11 +36,13 @@ Zeichnen, ein Display hat 480 x 272 Pixel, Farben als `0xRRGGBB`:
 `g.rect(x,y,w,h,farbe,rundung)` `g.frame(…,rundung,breite)` `g.line(x1,y1,x2,y2,farbe,breite)` `g.circle(x,y,r,farbe,ringbreite)` `g.arc(x,y,r,von,bis,farbe,breite)` `g.path({x,y,…},farbe,breite)` `g.fill({x,y,…},farbe)` `g.text(x,grundlinie,größe,text,farbe,ausrichtung,fett,maxbreite)` `g.width(text,größe,fett)` `g.mix(a,b,anteil)` `g.alpha(farbe,deckung)`
 
 Plugin, Werte immer 0 bis 1, Parameter ab 1 gezählt:
-`pi.plugin()` `pi.params()` `pi.base(p)` `pi.live(p)` `pi.rest(p)` `pi.set(p,wert)` `pi.default(p)` `pi.text(p,wert)` `pi.step(name)` (neuer Rückgängig-Schritt) `pi.toast(text)` `pi.next_plugin(1)` `pi.setting(name,text)` `pi.time()` `pi.playing()` `pi.redraw()` `pi.animate(true)`
+`pi.plugin()` `pi.params()` `pi.base(p)` `pi.live(p)` `pi.rest(p)` `pi.set(p,wert)` `pi.default(p)` `pi.text(p,wert)` `pi.step(name)` (neuer Rückgängig-Schritt) `pi.toast(text)` `pi.next_plugin(1)` `pi.setting(name,text)` `pi.time()` `pi.playing()` `pi.redraw()` `pi.animate(true)` `pi.pattern()` `pi.steps()` `pi.record(p,schritt,finger)` `pi.let_go(p)` `pi.recording()`
 
 Modulation:
-`mod.targets("macro",1)` `mod.assign("lfo",1,p,{amount=.3})` `mod.release("lfo",1,p)` `mod.macro(1,wert)` `mod.lfo(1,tabelle)` `mod.lfo_now(1)` `mod.wave(l,1,von,bis,anzahl)` `mod.waves()` `mod.rates()` `mod.lanes()` `mod.lane(p,spur)` `mod.lane_gap(spur,a,b,schläge,raster,nachziehen)` `mod.lane_length(spur,schläge)` `mod.lane_add(spur,abstand,wert)` `mod.lane_curve(spur,ersatz,anzahl)` `mod.beat()`
+`mod.targets("macro",1)` `mod.assign("lfo",1,p,{amount=.3})` `mod.release("lfo",1,p)` `mod.macro(1,wert)` `mod.lfo(1,tabelle)` `mod.lfo_now(1)` `mod.wave(l,1,von,bis,anzahl)` `mod.waves()` `mod.rates()` `mod.lanes()` `mod.lane(p,spur)` `mod.lane_all(p,true)` (für alle Patterns) `mod.lane_gap(spur,a,b,schläge,raster,nachziehen)` `mod.lane_length(spur,schläge)` `mod.lane_add(spur,abstand,wert)` `mod.lane_curve(spur,ersatz,anzahl)` `mod.beat(p)` `mod.lock(p,step,schritt)` `mod.locks(step)` `mod.unlock(step)`
 
 MIDI: `midi.claim("Teil des Gerätenamens")` `midi.connected()` `midi.send(bytes)`. Andere Controller gehen also auch, eine Fläche ist eine Tabelle mit `midi(bytes)`, `tick()`, `plugged()`, `unplugged()`, `goodbye()`. Es kann immer eine Fläche zur Zeit laufen.
+
+Bluetooth-MIDI: `bluetooth.state()` `bluetooth.run("scan")`, auch `"stop"`, `"connect"`, `"disconnect"` und `"forget"` mit dem Pfad des Gerätes.
 
 Dateien, Netz und Systembefehle sind für Skripte gesperrt.

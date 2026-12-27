@@ -27,7 +27,7 @@ function M.keys()
   if not l then return { "", "", "", "", "+ Lane", "", "", "" } end
   local glide = l.points[S.from].glide
   return { (glide and "*" or "") .. "Curve", (S.follow and "*" or "") .. "Rest follows", "Add point", #l.points > 1 and "Remove" or "",
-           "+ Lane", #all > 1 and "Next lane" or "", #l.points > 1 and "Even out" or "", "Delete lane" }
+           "+ Lane", (l.all and "*" or "") .. "All patterns", #l.points > 1 and "Even out" or "", "Delete lane" }
 end
 function M.enter() M.this() end
 function M.next(d)
@@ -39,7 +39,7 @@ function M.add()
   if not l then return end
   local n = #l.points
   local r, i = mod.lane_add(l, n > 1 and l.points[n].beat - l.points[n - 1].beat or 1, l.points[n].value)
-  if i == 0 then pi.toast(n >= 16 and "Sixteen points are the maximum" or "No room left") else save(r); S.from, S.to = i, nil end
+  if i == 0 then pi.toast(n >= 64 and "64 points are the maximum" or "No room left") else save(r); S.from, S.to = i, nil end
 end
 function M.press(i)
   local l = M.this()
@@ -52,7 +52,7 @@ function M.press(i)
   elseif i == 2 then S.follow = not S.follow; pi.setting("autoPush", S.follow and "1" or "0")
   elseif i == 3 then M.add()
   elseif i == 4 then table.remove(l.points, S.from); save(l); S.to = nil; S.from = math.max(1, S.from - 1)
-  elseif i == 6 then M.next(1)
+  elseif i == 6 then mod.lane_all(S.lane, not l.all)
   elseif i == 7 then for k, p in ipairs(l.points) do p.beat = (k - 1) * l.length / #l.points end; save(l)
   elseif i == 8 then mod.lane(S.lane, false); S.lane = nil end
 end
@@ -110,7 +110,7 @@ function M.pad_down(i)
 end
 function M.pad(i) local l = M.this(); if l and i == #l.points + 1 then M.add() end end
 local function now(l)
-  local b = mod.beat() % l.length
+  local b = mod.beat(S.lane) % l.length
   local n = #l.points
   for k, p in ipairs(l.points) do if p.beat <= b + 1e-6 then n = k end end
   return b, n
@@ -161,20 +161,20 @@ function M.draw(side)
       local chosen = k == S.from or S.to and k >= S.from and k <= S.to
       local px, py = X(p.beat), y + h * (1 - p.value)
       g.circle(px, py, chosen and 7 or 5, chosen and L.text or L.bg); g.circle(px, py, chosen and 7 or 5, chosen and c or L.text, 2)
-      g.text(kit.clamp(px, x + 5, x + w - 5), y + h + 18, 12, k, chosen and L.text or L.soft, "center", chosen)
+      if #l.points <= 16 or chosen then g.text(kit.clamp(px, x + 5, x + w - 5), y + h + 18, 12, k, chosen and L.text or L.soft, "center", chosen) end
     end
     -- The distance being turned
     local x1, x2, by = X(l.points[a].beat), X((l.points[b] or { beat = l.length }).beat), y + h + 24
     g.line(x1, by, x2, by, L.text, 2); g.line(x1, by - 4, x1, by + 4, L.text, 2); g.line(x2, by - 4, x2, by + 4, L.text, 2)
     local at = X(now(l)); g.line(at, y, at, y + h, L.text, 1.5)
   else
-    kit.head(#all == 1 and "1 lane" or #all .. " lanes", l and #l.points .. " points" or "", c)
+    kit.head((#all == 1 and "1 lane" or #all .. " lanes") .. " in pattern " .. pi.pattern(), l and #l.points .. " points" or "", c)
     for i, p in ipairs(all) do
       local q, y, on = mod.lane(p), 49 + (i - 1) * 22.5, p == S.lane
       if on then g.rect(2, y - 1, 476, 22, L.panel, 3); g.frame(2, y - 1, 476, 22, L.high, 3, 1) end
       g.text(10, y + 14, 13, kit.name(p), on and L.text or L.soft, "left", true, 112)
       g.rect(130, y + 1, 240, 18, L.line, 2); g.path(curve(q, 130, y + 3, 240, 14, 80), c, 1.8)
-      local at = 130 + 240 * (mod.beat() % q.length) / q.length; g.line(at, y + 1, at, y + 19, L.text)
+      local at = 130 + 240 * (mod.beat(p) % q.length) / q.length; g.line(at, y + 1, at, y + 19, L.text)
       g.text(470, y + 14, 13, pi.text(p), L.text, "right", true, 92)
     end
   end

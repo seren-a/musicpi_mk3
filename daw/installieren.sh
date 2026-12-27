@@ -30,6 +30,17 @@ sudo install -m 755 daw/maschinepi "$ziel.neu"
 sudo mv -f "$ziel.neu" "$ziel"
 echo "DAW eingebaut: $ziel"
 
+# Bluetooth-MIDI: Rechte, und PipeWire soll die Instrumente der DAW überlassen
+if getent group bluetooth >/dev/null && ! id -nG | grep -qw bluetooth; then
+  sudo usermod -aG bluetooth "$(id -un)" && echo "Bluetooth-MIDI: gilt nach dem nächsten Neustart des Pi."
+fi
+wp="$HOME/.config/wireplumber/wireplumber.conf.d"
+if [ ! -f "$wp/51-musicpi-ble-midi.conf" ]; then
+  mkdir -p "$wp"
+  printf 'wireplumber.profiles = {\n  main = {\n    monitor.bluez-midi = disabled\n  }\n}\n' > "$wp/51-musicpi-ble-midi.conf"
+  systemctl --user try-restart wireplumber.service >/dev/null 2>&1 || true
+fi
+
 mkdir -p "$HOME/maschinepi/themes"
 cp daw/themes/*.theme "$HOME/maschinepi/themes/"
 mkdir -p "$HOME/maschinepi/lua-vorlagen"

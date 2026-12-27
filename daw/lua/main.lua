@@ -10,7 +10,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth" } do pages[n] = require("page_" .. n) end
+
+-- These need no plugin and look the same whichever one is loaded
+local alone = { store = true, bluetooth = true }
 
 local M = {}
 local function here() return pages[state.view] end
@@ -21,14 +24,13 @@ function state.go(view)
   elseif view == "macro" then if state.kind ~= "macro" then state.kind, state.slot = "macro", 1 end
   elseif view == "target" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
   state.view = view
-  kit.dress = view == "store" and kit.neutral or nil
+  kit.dress = alone[view] and kit.neutral or nil
   kit.forget()
   with("enter")
   pi.redraw()
 end
 
--- The store is the one page that needs no plugin
-local function ready() return state.view == "store" or kit.plugin() end
+local function ready() return alone[state.view] or kit.plugin() end
 function M.view() return state.view end
 function M.open(view)
   if view == "map" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
@@ -45,10 +47,11 @@ function M.draw(side)
   kit.keys(side, M.keys())
   with("draw", side)
 end
-function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if state.view ~= "store" then pi.step("Modulation") end; with("press", i); kit.forget() end end
+function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if not alone[state.view] then pi.step("Modulation") end; with("press", i); kit.forget() end end
 function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
-function M.touch(i, down) if down and state.view ~= "store" then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
+function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
 function M.pads() return ready() and with("pads") or nil end
+function M.step_lamp() return state.view == "plugin" and state.steps == true end
 function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
 function M.tick()
   if state.held and not state.held.done and pi.time() - state.held.since > 0.45 then
@@ -84,6 +87,7 @@ function M.button(name, shift)
   elseif name == "mod" then
     if state.view == "lfo" then state.kind = "lfo"; state.go("map") else state.go("lfo") end
   elseif name == "auto" then state.go("auto")
+  elseif name == "step" then with("step_key")
   elseif name == "plugin" then
     if shift then pi.command("editor") elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
   elseif name == "arrowLeft" or name == "arrowRight" then

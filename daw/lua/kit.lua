@@ -68,11 +68,22 @@ function kit.plugin()
     for id in a[2]:gmatch("%S+") do local i = index[id]; if i and not seen[i] then list[#list + 1] = i; seen[i] = true end end
     if #list > 0 then p.areas[#p.areas + 1] = { name = a[1], params = list } end
   end
-  if #p.areas == 0 then p.areas = guess(p.params) else
+  if #p.areas == 0 and p.params[1] and p.params[1].group then      -- the Relay: one area per plugin
+    local open, group, n
+    for i, q in ipairs(p.params) do
+      if q.group ~= group or #open.params >= 16 then
+        n = q.group == group and n + 1 or 1
+        open = { name = n > 1 and q.group .. " · " .. n or q.group, params = {} }
+        group = q.group; p.areas[#p.areas + 1] = open
+      end
+      open.params[#open.params + 1] = i
+    end
+  elseif #p.areas == 0 then p.areas = guess(p.params) else
     local left = {}
     for i in ipairs(p.params) do if not seen[i] then left[#left + 1] = i end end
     for i = 1, #left, 16 do p.areas[#p.areas + 1] = { name = "More", params = { table.unpack(left, i, min(i + 15, #left)) } } end
   end
+  if #p.areas == 0 then p.areas[1] = { name = "Empty", params = {} } end
   local main = {}
   for id in look.main:gmatch("%S+") do if index[id] and #main < 8 then main[#main + 1] = index[id] end end
   if #main > 0 then p.pages[1] = { name = "Main", params = main } end
@@ -83,6 +94,12 @@ end
 function kit.look() if kit.dress then return kit.dress end; local p = kit.plugin(); return p and p.look or neutral end
 function kit.family() return identity.families[kit.look().family] or identity.families.studio end
 function kit.name(i) local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
+-- The same with the plugin in front, where one page speaks for several (Relay)
+function kit.full(i)
+  local p = kit.plugin()
+  local q = p and p.params[i]
+  return q and (q.group and q.group .. " " .. q.name or q.name) or ""
+end
 function kit.area_of(i)
   local p = kit.plugin()
   for _, a in ipairs(p and p.areas or {}) do for _, q in ipairs(a.params) do if q == i then return a.name end end end
