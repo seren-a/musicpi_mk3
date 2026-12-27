@@ -5,6 +5,7 @@
   musicpi search WORD
   musicpi info ID
   musicpi install ID ...          several at once, or: all, synths, effects, midi
+  musicpi choose                  tick what you want in a list, then get it all at once
   musicpi update [ID ...]         without an ID: every installed plugin that has a newer version
   musicpi update daw              the DAW itself (asks for your password)
   musicpi remove ID ...
@@ -15,7 +16,7 @@ Plugins come straight from their authors. The lists say which version was tried
 and the checksum of exactly that file; anything else is refused. Plugins go to
 ~/.lv2 and ~/.vst3, your own samples, ROMs and presets stay in ~/Schwung.
 """
-import contextlib, fcntl, hashlib, html, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zlib
+import concurrent.futures, contextlib, fcntl, hashlib, html, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request, zlib
 
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -64,6 +65,7 @@ def alone():
     with open(at("lock"), "w") as f:
         try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError: raise Stop("Another install is still running.")
+        shutil.rmtree(at("tmp"), ignore_errors=True)      # from an install that was stopped half way
         yield
 
 
@@ -139,12 +141,23 @@ def version_here(p, have):
     return ""
 
 
+def identifiers(p):
+    """What the DAW knows an installed plugin by: the URI for LV2, the path for VST3."""
+    r = []
+    for b in bundles(p):
+        if b.endswith(".vst3"): r.append(place(b)); continue
+        with contextlib.suppress(OSError):
+            with open(os.path.join(place(b), "manifest.ttl"), encoding="utf-8", errors="replace") as f:
+                r += re.findall(r"<([^<>\s]+)>\s+(?:a|rdf:type)\s+lv2:Plugin\b", f.read())
+    return r
+
+
 def overview():
     have = installed()
     r = []
     for p in packages().values():
         v = version_here(p, have)
-        r.append({**p, "installed": v, "update": bool(v) and v != p["version"]})
+        r.append({**p, "installed": v, "update": bool(v) and v != p["version"], **({"loads": identifiers(p)} if v and p["kind"] != "app" else {})})
     return sorted(r, key=lambda p: p["name"].lower())
 
 
@@ -215,6 +228,38 @@ def newest_glibc():
     except (ValueError, AttributeError, OSError): return (0, 0)
 
 
+class Ahead:
+    """Fetches the next few files while one is being installed. The network is the slow part."""
+    def __init__(self, todo, at_once=4):
+        self.todo, self.pool, self.files = todo, concurrent.futures.ThreadPoolExecutor(at_once), {}
+        self.keep, self.stop = at_once, False
+    def tell(self, _):
+        if self.stop: raise Stop("Stopped.")
+    def look(self, i):
+        for p in self.todo[i:i + self.keep]:
+            if p["id"] not in self.files:
+                os.makedirs(at("tmp"), exist_ok=True); file = os.path.join(at("tmp"), p["id"] + ".ahead")
+                self.files[p["id"]] = (file, self.pool.submit(fetch, p["url"], file, self.tell))
+    def get(self, id):
+        """The file and its checksum, or None if it has to be fetched the ordinary way."""
+        file, job = self.files.get(id, (None, None))
+        if job is None: return None
+        try:
+            while True:
+                try: return file, job.result(timeout=.5)
+                except concurrent.futures.TimeoutError: step(id, "Downloading")
+        except Exception: return None
+    def drop(self, id):
+        if id in self.files:
+            with contextlib.suppress(OSError): os.remove(self.files[id][0])
+    def close(self):
+        self.stop = True; self.pool.shutdown(wait=True, cancel_futures=True)
+        for id in self.files: self.drop(id)
+
+
+ahead = None
+
+
 def install(p):
     id = p["id"]
     if os.uname().machine != "aarch64" and not os.environ.get("MUSICPI_TEST"): raise Stop("Plugins are for 64-bit ARM, this is something else.")
@@ -226,7 +271,9 @@ def install(p):
         def tell(x):
             if x - last[0] >= .04 or x == 1: last[0] = x; step(id, "Downloading", x)
         step(id, "Downloading", 0)
-        if fetch(p["url"], file, tell) != p["sha256"]:
+        early = ahead.get(id) if ahead else None
+        if early: os.replace(early[0], file)
+        if (early[1] if early else fetch(p["url"], file, tell)) != p["sha256"]:
             raise Stop("The file is not the one that was tested, so it was not installed. A newer version may be out; try again after the list has caught up.")
         step(id, "Installing"); os.makedirs(t + "/x"); unpack(file, t + "/x")
         if p["kind"] == "app": return app(p, t + "/x")
@@ -312,8 +359,18 @@ def pick(words, everything):
 
 
 def many(todo, act, done):
+    global ahead
+    if act is install and len(todo) > 1:
+        ahead = Ahead(todo)
+        try: return each(todo, act, done)
+        finally: ahead.close(); ahead = None
+    return each(todo, act, done)
+
+
+def each(todo, act, done):
     bad = []
     for i, p in enumerate(todo):
+        if ahead: ahead.look(i)
         head = f"[{i + 1}/{len(todo)}] " if len(todo) > 1 else ""
         say(id=p["id"], name=p["name"], number=i + 1, of=len(todo), text=f"{head}{p['name']} {p['version'] if act is install else ''}".rstrip())
         try: act(p)
@@ -323,8 +380,80 @@ def many(todo, act, done):
             bad.append(p["name"]); say(id=p["id"], failed=why, text=f"\r  Failed: {why}"); continue
         note = "".join(f"\n  Needs: {x}" for x in [p.get("needs")] if x) + (f"\n  Also: sudo apt install {p['apt']}" if p.get("apt") else "") if act is install else ""
         say(id=p["id"], ok=done, needs=p.get("needs", ""), text=f"\r  {done}.                {note}")
-    say(finished=True, failed_count=len(bad), text=f"{len(todo) - len(bad)} of {len(todo)} {done.lower()}." + (f" Failed: {', '.join(bad)}" if bad else "") if len(todo) > 1 else "")
+    say(finished=True, failed_count=len(bad), done_count=len(todo) - len(bad), text=f"{len(todo) - len(bad)} of {len(todo)} {done.lower()}." + (f" Failed: {', '.join(bad)}" if bad else "") if len(todo) > 1 else "")
     return 1 if bad else 0
+
+
+def choose(everything):
+    """A list to tick things in. Returns the ids, or None if the person left it."""
+    import curses, locale
+    locale.setlocale(locale.LC_ALL, "")
+    parts = [("Synths", "synth"), ("Effects", "effect"), ("MIDI effects", "midi")]
+    have = [p for p in everything if p["kind"] != "app"]
+    if not have: raise Stop("The lists are empty. Try: musicpi refresh")
+
+    def run(w):
+        with contextlib.suppress(curses.error): curses.curs_set(0)
+        with contextlib.suppress(curses.error): curses.use_default_colors(); curses.init_pair(1, curses.COLOR_MAGENTA, -1)
+        pink = curses.color_pair(1) if curses.has_colors() else 0
+        w.keypad(True); on, row, top, word, typing = set(), 0, 0, "", False
+        with contextlib.suppress(curses.error): curses.mousemask(curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED | curses.BUTTON4_PRESSED | getattr(curses, "BUTTON5_PRESSED", 0)); curses.mouseinterval(0)
+        while True:
+            rows = []
+            for title, kind in parts:
+                hit = [p for p in have if p["kind"] == kind and word.lower() in " ".join(str(p.get(k, "")) for k in ("id", "name", "about", "author", "group")).lower()]
+                if hit: rows += [(title, kind, hit), *hit]
+            h, b = w.getmaxyx(); space = max(1, h - 4)
+            row = max(0, min(row, len(rows) - 1)); top = max(0, min(max(top, row - space + 1), row, max(0, len(rows) - space)))
+            if row == 1: top = 0
+            def put(y, x, t, a=0):
+                with contextlib.suppress(curses.error): w.addnstr(y, x, t, max(0, b - x - 1), a)
+            w.erase()
+            size = sum(p.get("size", 0) for p in have if p["id"] in on) / 1e6
+            put(0, 0, "Which plugins do you want?", pink | curses.A_BOLD); put(0, 29, f"{len(on)} chosen" + (f", {size:.1f} MB" if on else ""))
+            put(1, 0, f"Search: {word}_" if typing else f"Search: {word}  (Esc clears)" if word else "")
+            for y, x in enumerate(rows[top:top + space]):
+                here = curses.A_REVERSE if top + y == row else 0
+                if isinstance(x, tuple):
+                    n = sum(p["id"] in on or bool(p["installed"]) for p in x[2])
+                    put(y + 2, 0, f"[{'x' if n == len(x[2]) else '-' if n else ' '}] {x[0]} ({len(x[2])})".ljust(b), here | pink | curses.A_BOLD)
+                else:
+                    mark = "=" if x["installed"] else "x" if x["id"] in on else " "
+                    put(y + 2, 0, f"  [{mark}] {x['name'][:22]:22} {x.get('size', 0) / 1e6:5.1f} MB  {x.get('about', '')}".ljust(b), here)
+            if not rows: put(2, 2, "Nothing by that name.")
+            put(h - 1, 0, "Arrows move   Space ticks   a everything   / search   Enter get them   q none", pink)
+            w.refresh(); k = w.getch()
+            def flip(items):
+                items = {p["id"] for p in items if not p["installed"]}
+                if items <= on: on.difference_update(items)
+                else: on.update(items)
+            def tick():
+                if rows: flip(rows[row][2] if isinstance(rows[row], tuple) else [rows[row]])
+            if k == curses.KEY_MOUSE:
+                with contextlib.suppress(curses.error):
+                    _, mx, my, _, what = curses.getmouse()
+                    if what & curses.BUTTON4_PRESSED: row -= 3
+                    elif what & getattr(curses, "BUTTON5_PRESSED", 0): row += 3
+                    elif 0 <= my - 2 < space and top + my - 2 < len(rows): row = top + my - 2; tick()
+            elif k == curses.KEY_UP: row -= 1
+            elif k == curses.KEY_DOWN: row += 1
+            elif k == curses.KEY_PPAGE: row -= space
+            elif k == curses.KEY_NPAGE: row += space
+            elif k == curses.KEY_HOME: row = 0
+            elif k == curses.KEY_END: row = len(rows)
+            elif k in (10, 13, curses.KEY_ENTER):
+                if typing: typing = False
+                else: return [p["id"] for p in have if p["id"] in on]
+            elif k == 27: word, typing = "", False
+            elif typing and k in (8, 127, curses.KEY_BACKSPACE): word = word[:-1]
+            elif typing and 32 <= k < 127: word += chr(k); row = 0
+            elif k == ord(" "): tick(); row += not isinstance(rows[row], tuple) if rows else 0
+            elif k in (ord("a"), ord("A")): flip([p for x in rows if isinstance(x, tuple) for p in x[2]])
+            elif k == ord("/"): typing = True
+            elif k in (ord("q"), ord("Q")): return None
+    os.environ.setdefault("ESCDELAY", "25")
+    try: return curses.wrapper(run)
+    except curses.error as e: raise Stop(f"This terminal cannot show the list ({e}). musicpi list shows everything, musicpi install ID gets it.")
 
 
 def table(rows):
@@ -360,7 +489,7 @@ def main(a):
         for x in problems: say(warning=x, text=f"Not reached: {x}")
         if cmd == "refresh": say(finished=True, text=f"{len(packages())} entries, {sum(p['update'] for p in overview())} updates."); return 0
     # An old list points to files that a newer version has replaced. Without a network, what is there has to do.
-    if cmd in ("install", "update") and rest or cmd in ("list", "search", "info") and not JSON and age() > 6 * 3600:
+    if cmd in ("install", "update") and rest or cmd in ("list", "search", "info", "choose") and not JSON and age() > 6 * 3600:
         with contextlib.suppress(Stop), alone(): refresh()
     everything = overview()
     if cmd == "list":
@@ -368,6 +497,14 @@ def main(a):
         rows = [p for p in everything if not w or w == "installed" and p["installed"] or w == "updates" and p["update"] or KINDS.get(w) == p["kind"]]
         if JSON: print(json.dumps(rows, ensure_ascii=False))
         else: table(rows)
+    elif cmd == "choose":               # --save FILE only writes the ids down, for the installer
+        if JSON or not sys.stdin.isatty() or not sys.stdout.isatty(): raise Stop("The list needs a terminal. Otherwise: musicpi install ID ...")
+        ids = choose(everything)
+        if rest[:1] == ["--save"] and len(rest) == 2:
+            with open(rest[1], "w") as f: f.write("\n".join(ids or []))
+        elif ids:
+            with alone(): return many(pick(ids, everything), install, "Installed")
+        else: say(text="Nothing chosen.")
     elif cmd == "search" and rest:
         w = " ".join(rest).lower(); table([p for p in everything if w in " ".join(str(p.get(k, "")) for k in ("id", "name", "about", "author", "group")).lower()])
     elif cmd == "info" and rest:

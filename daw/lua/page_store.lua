@@ -1,5 +1,6 @@
 -- Get, update and remove plugins. The work is done by the program "musicpi";
 -- store.run(action, ids ...) asks it, store.state() tells what it is doing.
+-- BROWSER opens this page; pressing it again changes between samples and plugins.
 local kit, S = require "kit", require "state"
 local identity = require "identity"
 local M = { tab = 1, row = 1, group = 0, turn = 0 }
@@ -49,30 +50,92 @@ end
 local function chosen() look_again(); return list[M.row] end
 local function busy() return store.state().busy == true end
 
+-- Ticked plugins: what to get, and in the last tab what to update or remove
+M.ticks = { get = {}, mine = {} }
+M.waiting = {}                       -- asked for, and not dealt with yet
+local function mine() return tabs[M.tab] == "mine" end
+local function open_to(p) return p.installed == "" or p.update end
+local function ticked(test)          -- in the order of the whole list
+  local r, set, bytes = {}, mine() and M.ticks.mine or M.ticks.get, 0
+  for _, p in ipairs(all) do if set[p.id] and test(p) then r[#r + 1] = p.id; bytes = bytes + (p.size or 0) end end
+  return r, bytes
+end
+local function waits(p) return M.waiting[p.id] and (store.state().results or {})[p.id] == nil end
+local function can_tick(p) return mine() and p.kind ~= "app" or not mine() and open_to(p) and not M.waiting[p.id] end
+local function rest_of_tab()         -- what "All" would add
+  local r = {}
+  for _, p in ipairs(list) do if can_tick(p) and not M.ticks.get[p.id] then r[#r + 1] = p end end
+  return r
+end
+local function order(action, ids)    -- several can wait in line
+  if #ids == 0 then return end
+  for _, id in ipairs(ids) do M.waiting[id] = true; M.ticks.get[id] = nil; M.ticks.mine[id] = nil end
+  store.run(action, table.unpack(ids))
+end
+local function number(word, n) return n > 0 and word .. " (" .. n .. ")" or word end
+
 function M.enter() if store.revision() == 0 then store.run("list"); store.run("refresh") end; look_again(); build() end
 function M.keys()
   look_again()
   local p, k = list[M.row], {}
   for i, t in ipairs { "Synths", "Effects", "MIDI", updates > 0 and "Mine (" .. updates .. ")" or "Mine" } do k[i] = (i == M.tab and "*" or "") .. t end
-  if busy() or not store.ready() then k[5], k[6], k[7] = "", "", "" else
-    k[5] = p and (p.update and "Update" or p.installed == "" and "Install") or ""
-    k[6] = p and p.installed ~= "" and p.kind ~= "app" and (M.sure == p.id and "*Really?" or "Remove") or ""
-    k[7] = updates > 0 and "Update all" or "Refresh"
+  k[5], k[6], k[7], k[8] = "", "", "", "Close"
+  if not store.ready() then return k end
+  local loads = p and p.installed ~= "" and p.kind ~= "app" and "Load" or ""
+  if mine() then
+    local some = #ticked(function() return true end)
+    local new = some > 0 and #ticked(function(q) return q.update end) or 0
+    k[5] = some > 0 and (new > 0 and number("Update", new) or "") or loads
+    k[6] = busy() and "" or some > 0 and (M.sure == "all" and "*Really?" or number("Remove", some)) or loads ~= "" and (M.sure == p.id and "*Really?" or "Remove") or ""
+    k[7] = busy() and "Stop" or updates > 0 and "Update all" or "Refresh"
+  else
+    local n = #ticked(open_to)
+    k[5] = n > 0 and "*" .. number("Install", n) or p and waits(p) and "" or p and p.installed == "" and "Install" or loads
+    k[6] = p and can_tick(p) and (M.ticks.get[p.id] and "Untick" or "Tick") or ""
+    k[7] = busy() and "Stop" or #rest_of_tab() > 0 and "Tick all" or n > 0 and "Untick all" or #all == 0 and "Refresh" or ""
   end
-  k[8] = "Close"
   return k
 end
-function M.press(i)
-  local p = chosen()
-  if i <= 4 then M.tab, M.row, M.group, M.sure = i, 1, 0, nil; build()
-  elseif i == 5 and p then store.run(p.update and "update" or "install", p.id)
-  elseif i == 6 and p then
-    if M.sure == p.id then M.sure = nil; store.run("remove", p.id) else M.sure = p.id end
-  elseif i == 7 then store.run(updates > 0 and "update" or "refresh")
-  elseif i == 8 then pi.command("close") end
-  pi.redraw()
+local function tick(p)
+  if not p or not can_tick(p) then return end
+  local set = mine() and M.ticks.mine or M.ticks.get
+  set[p.id] = not set[p.id] or nil
 end
 local function move(d) M.row = math.max(1, math.min(#list, M.row + d)); M.sure = nil; pi.redraw() end
+function M.push() tick(chosen()); move(1) end
+function M.press(i)
+  local p, sure = chosen(), M.sure
+  M.sure = nil
+  if i <= 4 then M.tab, M.row, M.group = i, 1, 0; build()
+  elseif i == 8 then pi.command("close")
+  elseif i == 7 and busy() then store.run("stop"); M.waiting = {}
+  elseif mine() then
+    local some = ticked(function() return true end)
+    if i == 5 then
+      if #some > 0 then order("update", (ticked(function(q) return q.update end)))
+      elseif p then pi.command("load " .. p.id) end
+    elseif i == 6 then
+      local what = #some > 0 and "all" or p and p.id
+      if what and sure == what then order("remove", #some > 0 and some or { p.id }) else M.sure = what end
+    elseif updates > 0 then
+      local ids = {}
+      for _, q in ipairs(all) do if q.update and q.id ~= "daw" then ids[#ids + 1] = q.id end end
+      if #ids > 0 then order("update", ids) else pi.toast("In a terminal: musicpi update daw") end
+    else store.run("refresh") end
+  elseif i == 5 then
+    local some = ticked(open_to)
+    if #some > 0 then order("install", some)
+    elseif p and p.installed == "" then order("install", { p.id })
+    elseif p then pi.command("load " .. p.id) end
+  elseif i == 6 then tick(p)
+  elseif i == 7 then
+    local more = rest_of_tab()
+    if #all == 0 then store.run("refresh") end
+    for _, q in ipairs(more) do M.ticks.get[q.id] = true end
+    if #more == 0 then M.ticks.get = {} end
+  end
+  pi.redraw()
+end
 function M.wheel(d, shift) move(shift and d * ROWS or d) end
 function M.arrow(d) M.press((M.tab - 1 + d) % 4 + 1) end
 function M.knob(i, turns)
@@ -89,7 +152,7 @@ function M.knob(i, turns)
     end
   end
 end
-function M.tick() if busy() then pi.redraw() end end
+function M.tick() if busy() then pi.redraw() elseif next(M.waiting) then M.waiting = {}; pi.redraw() end end
 
 local function wrap(text, size, width, most)
   local lines, now = {}, ""
@@ -108,7 +171,9 @@ function M.draw(side)
   look_again()
   local L, s = kit.look(), store.state()
   if side == 1 then
-    kit.head(titles[M.tab], M.group > 0 and words(M.name or "") or #list .. (#list == 1 and " plugin" or " plugins"))
+    local some, bytes = ticked(function(p) return mine() or open_to(p) end)
+    some = #some
+    kit.head(titles[M.tab], some > 0 and some .. " ticked, " .. ("%.1f MB"):format(bytes / 1e6) or M.group > 0 and words(M.name or "") or #list .. (#list == 1 and " plugin" or " plugins"))
     if #list == 0 then
       local text = not store.ready() and "The musicpi program is not installed." or s.busy and "Fetching the list ..." or s.message or "Nothing here yet."
       kit.note(text) return
@@ -120,10 +185,19 @@ function M.draw(side)
         local y, on = 48 + i * 28, first + i == M.row
         local icon, colour = face(p)
         if on then g.rect(0, y, 480, 28, L.high) end
-        kit.icon(10, y + 3, 22, icon, on and L.text or colour, on and L.high or L.bg)
-        g.text(42, y + 19, 15, p.name, on and L.text or L.soft, "left", true, 260)
-        local state = p.update and "Update" or p.installed ~= "" and "Installed" or ""
-        if s.busy and s.id == p.id then state = s.part and kit.percent(s.part) or "..." end
+        if can_tick(p) then
+          local set = (mine() and M.ticks.mine or M.ticks.get)[p.id]
+          if set then
+            g.rect(8, y + 7, 14, 14, L.colours[1], 3); g.path({ 11, y + 14.5, 14, y + 17.5, 19, y + 11 }, 0x1a0a14, 2)
+          else g.frame(8, y + 7, 14, 14, on and L.text or L.soft, 3, 1.3) end
+        end
+        kit.icon(30, y + 3, 22, icon, on and L.text or colour, on and L.high or L.bg)
+        g.text(62, y + 19, 15, p.name, on and L.text or L.soft, "left", true, 250)
+        local state, result = p.update and "Update" or p.installed ~= "" and "Installed" or "", (s.results or {})[p.id]
+        if s.busy and M.waiting[p.id] then
+          if result == true then state = "Done" elseif result == false then state = "Failed"
+          elseif s.id == p.id then state = s.part and kit.percent(s.part) or "..." else state = "Waiting" end
+        end
         g.text(468, y + 19, 13, state, p.update and 0xffb454 or on and L.text or L.colours[1], "right", true, 150)
       end
     end
@@ -131,7 +205,9 @@ function M.draw(side)
     return
   end
   local p = list[M.row]
-  if s.failed and s.id and s.id ~= "" and p and s.id ~= p.id then s.failed = false end -- was about another one
+  local failed = {}                  -- after several at once, say which ones did not work
+  for id, ok in pairs(s.results or {}) do if ok == false then failed[#failed + 1] = id end end
+  if s.failed and #failed < 2 and s.id and s.id ~= "" and p and s.id ~= p.id then s.failed = false end -- was about another one
   if s.busy then
     local what = { install = "Installing", update = "Updating", remove = "Removing", refresh = "Fetching the lists" }
     kit.head(what[s.action] or "Working", s.of and s.of > 1 and s.number .. " of " .. s.of or "")
@@ -142,11 +218,16 @@ function M.draw(side)
     g.text(20, 116, 14, s.step or "Starting", L.soft)
     g.rect(20, 132, 440, 8, L.line, 4)
     if s.part then g.rect(20, 132, 440 * s.part, 8, L.colours[1], 4) end
-    g.text(20, 170, 13, "You can keep playing while this runs.", L.soft)
+    local left = 0
+    for id in pairs(M.waiting) do if (s.results or {})[id] == nil then left = left + 1 end end
+    if left > 1 then g.text(20, 170, 14, left .. " to go", L.text, "left", true) end
+    g.text(20, 196, 13, "You can keep playing, and tick more in the meantime.", L.soft)
     return
   end
   if s.failed and s.message then
-    for i, t in ipairs(wrap(s.message, 14, 440, 3)) do g.text(20, 62 + i * 18, 14, t, L.text, "left", true) end
+    table.sort(failed)
+    local text = #failed > 1 and #failed .. " did not work: " .. table.concat(failed, ", ") .. ". The last one said: " .. s.message or s.message
+    for i, t in ipairs(wrap(text, 14, 440, 3)) do g.text(20, 62 + i * 18, 14, t, L.text, "left", true) end
     if not p then return end
   end
   if not p then return end

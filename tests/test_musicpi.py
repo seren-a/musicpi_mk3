@@ -32,6 +32,26 @@ assert 'Added: syn' in m('source','add',U+'/syn/catalog.json'); m('source','add'
 m('install','303','dexed'); L=H+'/.lv2/'
 assert os.path.exists(L+'schwung-303.lv2/plugin.ttl') and os.path.islink(L+'schwung-dexed.lv2/module/banks') and os.path.isdir(H+'/Schwung/dexed/banks')
 j=json.loads(m('--json','list','installed')); assert [p['id'] for p in j]==['303','dexed'] and not any(p['update'] for p in j)
+assert [p['loads'] for p in j]==[['urn:schwung-lv2:303'],['urn:schwung-lv2:dexed']],j
+# several at once: a bad one does not stop the others, and what was fetched ahead is gone afterwards
+o=m('--json','install','a','sum','link','303',ok=False); assert '"failed_count": 2' in o and '"done_count": 1' in o,o; assert not os.path.exists(ROOT+'/tmp') or not os.listdir(ROOT+'/tmp'); m('remove','a')
+# the list to tick things in, on a pretend terminal
+import pty,time,select,fcntl,termios,struct
+def tick(keys,size=(24,90)):
+    ids=T+'/ids'; open(ids,'w').close(); owner(); pid,fd=pty.fork()
+    if pid==0: os.setgid(65534); os.setuid(65534); os.environ.update(E,TERM='xterm-256color'); os.execv(sys.executable,[sys.executable,ROOT+'/musicpi.py','choose','--save',ids])
+    fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',*size,0,0)); out=b''; end=time.time()+20; keys=list(keys); began=0
+    while time.time()<end:
+        if select.select([fd],[],[],.25)[0]:
+            try: x=os.read(fd,65536)
+            except OSError: break
+            if not x: break
+            out+=x; began=began or b'Which' in out
+        elif began and keys: os.write(fd,keys.pop(0))
+    assert os.waitpid(pid,0)[1]==0,out[-600:]; return open(ids).read().split()
+D=b'\x1bOB'
+r1=tick([b'a',b'\n']); assert set(r1)=={'a','out','link','sum'},r1      # what is installed already is left out
+assert tick([b'/',b's',b'u',b'm',b'\n',b'a',b'\n'])==['sum']; assert tick([b'a',b'q'])==[]; assert set(tick([b'a',b'\n'],(6,30)))==set(r1)
 # update keeps files the owner put there, and replaces the rest
 open(L+'schwung-303.lv2/module/my.txt','w').write('mine'); os.remove(L+'schwung-303.lv2/module/help.json')
 syn['plugins'][0]['version']='1.1'; json.dump(syn,open(W+'/syn/catalog.json','w')); owner(); out=m('--json','update'); assert '"ok": "Installed"' in out and out.count('"name"')==1,out

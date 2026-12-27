@@ -133,7 +133,8 @@ KEY_TO_BUTTON = {
     pygame.K_LSHIFT: "shift", pygame.K_RSHIFT: "shift",
     pygame.K_p: "pattern", pygame.K_m: "mixer",
     pygame.K_a: "arranger", pygame.K_b: "browserPlugin",
-    pygame.K_RETURN: "navPush", pygame.K_CAPSLOCK: "select",
+    pygame.K_RETURN: "navPush", pygame.K_KP_ENTER: "navPush",
+    pygame.K_LEFT: "navLeft", pygame.K_RIGHT: "navRight", pygame.K_CAPSLOCK: "select",
     pygame.K_F1: "d1", pygame.K_F2: "d2", pygame.K_F3: "d3", pygame.K_F4: "d4",
     pygame.K_F5: "d5", pygame.K_F6: "d6", pygame.K_F7: "d7", pygame.K_F8: "d8",
 }
@@ -1003,6 +1004,7 @@ class EmulatorGui:
 
         self.status_h = status_h
         self.held_button = None
+        self.wheel_rest = 0
         self.held_pad = -1
         self.held_touchstrip_fingers = set()
         self.last_touchstrip_positions = {}
@@ -1169,7 +1171,9 @@ class EmulatorGui:
             ("F11          Full screen on/off", False),
             ("", False),
             ("Navigation", True),
-            ("Up/Down      Stepper +/-", False),
+            ("Up/Down      Walk through lists (also wheel over a display)", False),
+            ("Left/Right   Encoder pushed left/right", False),
+            ("Enter        Encoder pressed", False),
             ("Scroll       Knob (hover over knob)", False),
             ("Scroll Nav   Stepper", False),
             ("", False),
@@ -1201,6 +1205,9 @@ class EmulatorGui:
             self.windowed = pygame.display.get_surface().get_size()
             pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
             self.full = True
+
+    def step_nav(self, direction):
+        self.tcp.send(pack_stepper(direction, self.state.apply_stepper_delta(direction)))
 
     def handle_event(self, event):
         if event.type == pygame.MOUSEBUTTONDOWN and event.button in (1, 3):
@@ -1249,6 +1256,13 @@ class EmulatorGui:
                 if rect.collidepoint(pos):
                     self.held_button = name
                     self.tcp.send(pack_button(name, True))
+                    return
+
+            # The labels on the displays work like the keys above them.
+            for screen, first in ((self.left_scr, 1), (self.right_scr, 5)):
+                if screen.collidepoint(pos) and pos[1] - screen.y < screen.h * 22 / 272:
+                    self.held_button = f"d{first + min(3, int((pos[0] - screen.x) * 4 / screen.w))}"
+                    self.tcp.send(pack_button(self.held_button, True))
                     return
 
             for name, rect in self.button_rects.items():
@@ -1305,17 +1319,22 @@ class EmulatorGui:
                     if actual_delta != 0:
                         self.tcp.send(pack_knob(name, actual_delta, absolute))
                     return
-            # Scroll on nav encoder = stepper
+            # Scroll on the nav encoder or over the displays = stepper
             dx = pos[0] - self.nav_center[0]
             dy = pos[1] - self.nav_center[1]
-            if dx*dx + dy*dy <= (self.nav_radius + 20) ** 2:
-                if event.y == 0:
-                    return
+            if (dx*dx + dy*dy <= (self.nav_radius + 20) ** 2
+                    or self.left_scr.collidepoint(pos) or self.right_scr.collidepoint(pos)):
+                # A trackpad sends many small amounts, a wheel whole ones.
+                amount = getattr(event, "precise_y", 0) or event.y
+                if amount * self.wheel_rest < 0:
+                    self.wheel_rest = 0
+                self.wheel_rest += amount
+                steps = int(self.wheel_rest)
+                self.wheel_rest -= steps
                 # Wheel-up is the counter-clockwise hardware direction, which
                 # the MK3 driver reports as -1 (navigation up).
-                direction = -1 if event.y > 0 else 1
-                position = self.state.apply_stepper_delta(direction)
-                self.tcp.send(pack_stepper(direction, position))
+                for _ in range(min(abs(steps), 8)):
+                    self.step_nav(-1 if steps > 0 else 1)
                 return
 
         elif event.type == pygame.MOUSEMOTION and self.held_touchstrip_fingers:
@@ -1345,9 +1364,12 @@ class EmulatorGui:
                 self.tcp.send(pack_pad(KEY_TO_PAD[event.key] + 1, 4000))
                 return
             if event.key == pygame.K_UP:
-                self.tcp.send(pack_stepper(-1, self.state.apply_stepper_delta(-1)))
+                self.step_nav(-1)
             elif event.key == pygame.K_DOWN:
-                self.tcp.send(pack_stepper(1, self.state.apply_stepper_delta(1)))
+                self.step_nav(1)
+            elif event.key == pygame.K_PAGEUP or event.key == pygame.K_PAGEDOWN:
+                for _ in range(7):
+                    self.step_nav(-1 if event.key == pygame.K_PAGEUP else 1)
 
         elif event.type == pygame.KEYUP:
             if event.key in KEY_TO_BUTTON:

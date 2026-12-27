@@ -19,12 +19,12 @@ Für Macs mit Apple-Chip (M1 oder neuer). Die VM nutzt dieselbe ARM-DAW und dies
        git clone --single-branch --depth 1 -b musicpi-daw https://github.com/seren-a/musicpi_mk3 musicpi-daw
        bash musicpi-daw/vm/starten.sh
 
-Beim ersten Mal holt das Skript die nötigen Pakete und spielt DAW und Theme ein, Plugins holst du danach mit `musicpi install`. Danach öffnet derselbe Befehl nur noch das Fenster. Nach einem Update: `git pull`, dann `starten.sh --neu`.
+Beim ersten Mal holt das Skript die nötigen Pakete und spielt DAW und Theme ein. Vorher zeigt es eine Liste, in der du die Plugins anhakst, die gleich mitkommen (Leertaste hakt an, `a` nimmt alle, Enter bestätigt, `q` lässt alles weg). Später geht das jederzeit mit `musicpi choose` oder am Gerät. Danach öffnet derselbe Befehl nur noch das Fenster. Nach einem Update: `git pull`, dann `starten.sh --neu`.
 
 ## Bedienen
-- Maus: Pads, Tasten, Regler (Mausrad über dem Regler). F10 zeigt die Tastenkürzel. Das Fenster lässt sich am Rand ziehen, alles wächst mit. Vollbild: oben rechts auf **F11 Full screen** klicken, zurück genauso (die Taste F11 fängt macOS oft selbst ab). Wird nur ein kleiner Teil des Mac-Bildschirms genutzt: das UTM-Fenster vergrößern oder in den Debian-Einstellungen eine höhere Auflösung wählen.
+- Maus: Pads, Tasten, Regler (Mausrad über dem Regler). Listen: Mausrad über einem Display oder über NAV, auf der Tastatur die Pfeiltasten, Enter drückt den Regler. Die Beschriftung oben auf den Displays ist klickbar wie D1 bis D8. F10 zeigt die Tastenkürzel. Das Fenster lässt sich am Rand ziehen, alles wächst mit. Vollbild: oben rechts auf **F11 Full screen** klicken, zurück genauso (die Taste F11 fängt macOS oft selbst ab). Wird nur ein kleiner Teil des Mac-Bildschirms genutzt: das UTM-Fenster vergrößern oder in den Debian-Einstellungen eine höhere Auflösung wählen.
 - MIDI-Geräte wie der OXI: In UTM muss die VM ohne „Apple Virtualization“ angelegt sein, dann lassen sie sich über das USB-Symbol im VM-Fenster in die VM geben (nicht geprüft). Danach SETTINGS > Clock In oder Clock Out.
-- Klänge: Keyboard (KEYS) > D8 > D3 (Get more), dort einen Synth installieren, dann in der Liste wählen und mit D1 laden. Samples gibt es in der VM keine, eigene kommen nach `~/maschinepi/samples`.
+- Klänge: BROWSER zeigt die Samples, am Anfang ist das leer, eigene kommen nach `~/maschinepi/samples`. Noch einmal BROWSER zeigt die Plugins: anhaken mit Enter, installieren und laden mit D5.
 
 ## TouchOSC
 - **Am Mac selbst** (einfachster Weg): TouchOSC für macOS, `ipad/MusicPI_Remote.tosc` öffnen, OSC-Verbindung 1: UDP, Host = IP der VM, Send 9000, Receive 9001. Geht mit UTMs Standardnetz („Gemeinsames Netzwerk“).

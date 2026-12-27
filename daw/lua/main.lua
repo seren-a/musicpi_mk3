@@ -7,6 +7,7 @@
 --   touch(i, down)    a finger on a knob
 --   pad(i, down)      1 is top left; pads() returns 16 {colour, bright}, or nil to keep playing notes
 --   arrow(d)  wheel(d)  tick()
+--   push(shift)       the big encoder pressed; pushed left or right it is arrow(d)
 local kit = require "kit"
 local state = require "state"
 local pages = {}
@@ -81,7 +82,9 @@ function M.pad(i, down)
   kit.forget()
 end
 function M.button(name, shift)
-  if state.view == "store" and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
+  if name == "navPush" then with("push", shift)
+  elseif name == "navLeft" or name == "navRight" then with("arrow", name == "navRight" and 1 or -1)
+  elseif state.view == "store" and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
   elseif name == "macro" then
     if state.view == "macro" then state.kind = "macro"; state.go("map") else state.go("macro") end
   elseif name == "mod" then

@@ -1146,10 +1146,10 @@ index 0000000..c645c3b
 +return kit
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..1eac1bd
+index 0000000..3836565
 --- /dev/null
 +++ b/lua/main.lua
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,101 @@
 +-- What the two displays show and what the controls do. Every page is a script of
 +-- its own (page_*.lua) with some of these functions:
 +--   keys()            eight labels above the displays, "*" in front = lit
@@ -1159,6 +1159,7 @@ index 0000000..1eac1bd
 +--   touch(i, down)    a finger on a knob
 +--   pad(i, down)      1 is top left; pads() returns 16 {colour, bright}, or nil to keep playing notes
 +--   arrow(d)  wheel(d)  tick()
++--   push(shift)       the big encoder pressed; pushed left or right it is arrow(d)
 +local kit = require "kit"
 +local state = require "state"
 +local pages = {}
@@ -1233,7 +1234,9 @@ index 0000000..1eac1bd
 +  kit.forget()
 +end
 +function M.button(name, shift)
-+  if state.view == "store" and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
++  if name == "navPush" then with("push", shift)
++  elseif name == "navLeft" or name == "navRight" then with("arrow", name == "navRight" and 1 or -1)
++  elseif state.view == "store" and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
 +  elseif name == "macro" then
 +    if state.view == "macro" then state.kind = "macro"; state.go("map") else state.go("macro") end
 +  elseif name == "mod" then
@@ -2011,12 +2014,13 @@ index 0000000..5897bc8
 +return M
 diff --git a/lua/page_store.lua b/lua/page_store.lua
 new file mode 100644
-index 0000000..4baccf8
+index 0000000..8a0cb3a
 --- /dev/null
 +++ b/lua/page_store.lua
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,247 @@
 +-- Get, update and remove plugins. The work is done by the program "musicpi";
 +-- store.run(action, ids ...) asks it, store.state() tells what it is doing.
++-- BROWSER opens this page; pressing it again changes between samples and plugins.
 +local kit, S = require "kit", require "state"
 +local identity = require "identity"
 +local M = { tab = 1, row = 1, group = 0, turn = 0 }
@@ -2066,30 +2070,92 @@ index 0000000..4baccf8
 +local function chosen() look_again(); return list[M.row] end
 +local function busy() return store.state().busy == true end
 +
++-- Ticked plugins: what to get, and in the last tab what to update or remove
++M.ticks = { get = {}, mine = {} }
++M.waiting = {}                       -- asked for, and not dealt with yet
++local function mine() return tabs[M.tab] == "mine" end
++local function open_to(p) return p.installed == "" or p.update end
++local function ticked(test)          -- in the order of the whole list
++  local r, set, bytes = {}, mine() and M.ticks.mine or M.ticks.get, 0
++  for _, p in ipairs(all) do if set[p.id] and test(p) then r[#r + 1] = p.id; bytes = bytes + (p.size or 0) end end
++  return r, bytes
++end
++local function waits(p) return M.waiting[p.id] and (store.state().results or {})[p.id] == nil end
++local function can_tick(p) return mine() and p.kind ~= "app" or not mine() and open_to(p) and not M.waiting[p.id] end
++local function rest_of_tab()         -- what "All" would add
++  local r = {}
++  for _, p in ipairs(list) do if can_tick(p) and not M.ticks.get[p.id] then r[#r + 1] = p end end
++  return r
++end
++local function order(action, ids)    -- several can wait in line
++  if #ids == 0 then return end
++  for _, id in ipairs(ids) do M.waiting[id] = true; M.ticks.get[id] = nil; M.ticks.mine[id] = nil end
++  store.run(action, table.unpack(ids))
++end
++local function number(word, n) return n > 0 and word .. " (" .. n .. ")" or word end
++
 +function M.enter() if store.revision() == 0 then store.run("list"); store.run("refresh") end; look_again(); build() end
 +function M.keys()
 +  look_again()
 +  local p, k = list[M.row], {}
 +  for i, t in ipairs { "Synths", "Effects", "MIDI", updates > 0 and "Mine (" .. updates .. ")" or "Mine" } do k[i] = (i == M.tab and "*" or "") .. t end
-+  if busy() or not store.ready() then k[5], k[6], k[7] = "", "", "" else
-+    k[5] = p and (p.update and "Update" or p.installed == "" and "Install") or ""
-+    k[6] = p and p.installed ~= "" and p.kind ~= "app" and (M.sure == p.id and "*Really?" or "Remove") or ""
-+    k[7] = updates > 0 and "Update all" or "Refresh"
++  k[5], k[6], k[7], k[8] = "", "", "", "Close"
++  if not store.ready() then return k end
++  local loads = p and p.installed ~= "" and p.kind ~= "app" and "Load" or ""
++  if mine() then
++    local some = #ticked(function() return true end)
++    local new = some > 0 and #ticked(function(q) return q.update end) or 0
++    k[5] = some > 0 and (new > 0 and number("Update", new) or "") or loads
++    k[6] = busy() and "" or some > 0 and (M.sure == "all" and "*Really?" or number("Remove", some)) or loads ~= "" and (M.sure == p.id and "*Really?" or "Remove") or ""
++    k[7] = busy() and "Stop" or updates > 0 and "Update all" or "Refresh"
++  else
++    local n = #ticked(open_to)
++    k[5] = n > 0 and "*" .. number("Install", n) or p and waits(p) and "" or p and p.installed == "" and "Install" or loads
++    k[6] = p and can_tick(p) and (M.ticks.get[p.id] and "Untick" or "Tick") or ""
++    k[7] = busy() and "Stop" or #rest_of_tab() > 0 and "Tick all" or n > 0 and "Untick all" or #all == 0 and "Refresh" or ""
 +  end
-+  k[8] = "Close"
 +  return k
 +end
-+function M.press(i)
-+  local p = chosen()
-+  if i <= 4 then M.tab, M.row, M.group, M.sure = i, 1, 0, nil; build()
-+  elseif i == 5 and p then store.run(p.update and "update" or "install", p.id)
-+  elseif i == 6 and p then
-+    if M.sure == p.id then M.sure = nil; store.run("remove", p.id) else M.sure = p.id end
-+  elseif i == 7 then store.run(updates > 0 and "update" or "refresh")
-+  elseif i == 8 then pi.command("close") end
-+  pi.redraw()
++local function tick(p)
++  if not p or not can_tick(p) then return end
++  local set = mine() and M.ticks.mine or M.ticks.get
++  set[p.id] = not set[p.id] or nil
 +end
 +local function move(d) M.row = math.max(1, math.min(#list, M.row + d)); M.sure = nil; pi.redraw() end
++function M.push() tick(chosen()); move(1) end
++function M.press(i)
++  local p, sure = chosen(), M.sure
++  M.sure = nil
++  if i <= 4 then M.tab, M.row, M.group = i, 1, 0; build()
++  elseif i == 8 then pi.command("close")
++  elseif i == 7 and busy() then store.run("stop"); M.waiting = {}
++  elseif mine() then
++    local some = ticked(function() return true end)
++    if i == 5 then
++      if #some > 0 then order("update", (ticked(function(q) return q.update end)))
++      elseif p then pi.command("load " .. p.id) end
++    elseif i == 6 then
++      local what = #some > 0 and "all" or p and p.id
++      if what and sure == what then order("remove", #some > 0 and some or { p.id }) else M.sure = what end
++    elseif updates > 0 then
++      local ids = {}
++      for _, q in ipairs(all) do if q.update and q.id ~= "daw" then ids[#ids + 1] = q.id end end
++      if #ids > 0 then order("update", ids) else pi.toast("In a terminal: musicpi update daw") end
++    else store.run("refresh") end
++  elseif i == 5 then
++    local some = ticked(open_to)
++    if #some > 0 then order("install", some)
++    elseif p and p.installed == "" then order("install", { p.id })
++    elseif p then pi.command("load " .. p.id) end
++  elseif i == 6 then tick(p)
++  elseif i == 7 then
++    local more = rest_of_tab()
++    if #all == 0 then store.run("refresh") end
++    for _, q in ipairs(more) do M.ticks.get[q.id] = true end
++    if #more == 0 then M.ticks.get = {} end
++  end
++  pi.redraw()
++end
 +function M.wheel(d, shift) move(shift and d * ROWS or d) end
 +function M.arrow(d) M.press((M.tab - 1 + d) % 4 + 1) end
 +function M.knob(i, turns)
@@ -2106,7 +2172,7 @@ index 0000000..4baccf8
 +    end
 +  end
 +end
-+function M.tick() if busy() then pi.redraw() end end
++function M.tick() if busy() then pi.redraw() elseif next(M.waiting) then M.waiting = {}; pi.redraw() end end
 +
 +local function wrap(text, size, width, most)
 +  local lines, now = {}, ""
@@ -2125,7 +2191,9 @@ index 0000000..4baccf8
 +  look_again()
 +  local L, s = kit.look(), store.state()
 +  if side == 1 then
-+    kit.head(titles[M.tab], M.group > 0 and words(M.name or "") or #list .. (#list == 1 and " plugin" or " plugins"))
++    local some, bytes = ticked(function(p) return mine() or open_to(p) end)
++    some = #some
++    kit.head(titles[M.tab], some > 0 and some .. " ticked, " .. ("%.1f MB"):format(bytes / 1e6) or M.group > 0 and words(M.name or "") or #list .. (#list == 1 and " plugin" or " plugins"))
 +    if #list == 0 then
 +      local text = not store.ready() and "The musicpi program is not installed." or s.busy and "Fetching the list ..." or s.message or "Nothing here yet."
 +      kit.note(text) return
@@ -2137,10 +2205,19 @@ index 0000000..4baccf8
 +        local y, on = 48 + i * 28, first + i == M.row
 +        local icon, colour = face(p)
 +        if on then g.rect(0, y, 480, 28, L.high) end
-+        kit.icon(10, y + 3, 22, icon, on and L.text or colour, on and L.high or L.bg)
-+        g.text(42, y + 19, 15, p.name, on and L.text or L.soft, "left", true, 260)
-+        local state = p.update and "Update" or p.installed ~= "" and "Installed" or ""
-+        if s.busy and s.id == p.id then state = s.part and kit.percent(s.part) or "..." end
++        if can_tick(p) then
++          local set = (mine() and M.ticks.mine or M.ticks.get)[p.id]
++          if set then
++            g.rect(8, y + 7, 14, 14, L.colours[1], 3); g.path({ 11, y + 14.5, 14, y + 17.5, 19, y + 11 }, 0x1a0a14, 2)
++          else g.frame(8, y + 7, 14, 14, on and L.text or L.soft, 3, 1.3) end
++        end
++        kit.icon(30, y + 3, 22, icon, on and L.text or colour, on and L.high or L.bg)
++        g.text(62, y + 19, 15, p.name, on and L.text or L.soft, "left", true, 250)
++        local state, result = p.update and "Update" or p.installed ~= "" and "Installed" or "", (s.results or {})[p.id]
++        if s.busy and M.waiting[p.id] then
++          if result == true then state = "Done" elseif result == false then state = "Failed"
++          elseif s.id == p.id then state = s.part and kit.percent(s.part) or "..." else state = "Waiting" end
++        end
 +        g.text(468, y + 19, 13, state, p.update and 0xffb454 or on and L.text or L.colours[1], "right", true, 150)
 +      end
 +    end
@@ -2148,7 +2225,9 @@ index 0000000..4baccf8
 +    return
 +  end
 +  local p = list[M.row]
-+  if s.failed and s.id and s.id ~= "" and p and s.id ~= p.id then s.failed = false end -- was about another one
++  local failed = {}                  -- after several at once, say which ones did not work
++  for id, ok in pairs(s.results or {}) do if ok == false then failed[#failed + 1] = id end end
++  if s.failed and #failed < 2 and s.id and s.id ~= "" and p and s.id ~= p.id then s.failed = false end -- was about another one
 +  if s.busy then
 +    local what = { install = "Installing", update = "Updating", remove = "Removing", refresh = "Fetching the lists" }
 +    kit.head(what[s.action] or "Working", s.of and s.of > 1 and s.number .. " of " .. s.of or "")
@@ -2159,11 +2238,16 @@ index 0000000..4baccf8
 +    g.text(20, 116, 14, s.step or "Starting", L.soft)
 +    g.rect(20, 132, 440, 8, L.line, 4)
 +    if s.part then g.rect(20, 132, 440 * s.part, 8, L.colours[1], 4) end
-+    g.text(20, 170, 13, "You can keep playing while this runs.", L.soft)
++    local left = 0
++    for id in pairs(M.waiting) do if (s.results or {})[id] == nil then left = left + 1 end end
++    if left > 1 then g.text(20, 170, 14, left .. " to go", L.text, "left", true) end
++    g.text(20, 196, 13, "You can keep playing, and tick more in the meantime.", L.soft)
 +    return
 +  end
 +  if s.failed and s.message then
-+    for i, t in ipairs(wrap(s.message, 14, 440, 3)) do g.text(20, 62 + i * 18, 14, t, L.text, "left", true) end
++    table.sort(failed)
++    local text = #failed > 1 and #failed .. " did not work: " .. table.concat(failed, ", ") .. ". The last one said: " .. s.message or s.message
++    for i, t in ipairs(wrap(text, 14, 440, 3)) do g.text(20, 62 + i * 18, 14, t, L.text, "left", true) end
 +    if not p then return end
 +  end
 +  if not p then return end
@@ -7619,10 +7703,10 @@ index b800386..8672e54 100644
                  "[PluginCatalog] " + formatName
 diff --git a/src/engine/PluginStore.cpp b/src/engine/PluginStore.cpp
 new file mode 100644
-index 0000000..25f89ff
+index 0000000..d0b3786
 --- /dev/null
 +++ b/src/engine/PluginStore.cpp
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,155 @@
 +#include "PluginStore.h"
 +
 +namespace
@@ -7650,6 +7734,7 @@ index 0000000..25f89ff
 +{
 +    *alive_ = false;
 +    signalThreadShouldExit();
++    { const juce::ScopedLock l(lock_); if (running_ != nullptr) running_->kill(); }
 +    notify();
 +    stopThread(4000); // run() lets go of the running process as soon as it is asked to
 +}
@@ -7657,8 +7742,23 @@ index 0000000..25f89ff
 +void PluginStore::run(const juce::String& action, const juce::StringArray& ids)
 +{
 +    if (!available()) return;
++    if (action == "stop")
++    {
++        const juce::ScopedLock l(lock_);
++        if (pending_ == 0) return;
++        for (auto& j : jobs_) if (j.action != "list") --pending_;
++        jobs_.clear();
++        stop_ = true;
++        if (running_ != nullptr) running_->kill();
++        if (auto* o = state_.getDynamicObject(); o != nullptr) o->setProperty("step", "Stopping");
++        return;
++    }
 +    { const juce::ScopedLock l(lock_); jobs_.push_back({ action, ids }); }
-+    if (action != "list") { ++pending_; state_ = object({ { "busy", true }, { "action", action }, { "id", ids[0] } }); }
++    if (action != "list") 
++    {
++        // What is said about the running one stays until the next one starts
++        if (pending_++ == 0) state_ = object({ { "busy", true }, { "action", action }, { "id", ids[0] }, { "results", object({}) } });
++    }
 +    if (!isThreadRunning()) startThread(juce::Thread::Priority::background);
 +    notify();
 +}
@@ -7685,6 +7785,8 @@ index 0000000..25f89ff
 +    for (auto* k : { "id", "name", "number", "of", "step", "part" })
 +        if (v.hasProperty(k)) o->setProperty(k, v[k]);
 +    if (v.hasProperty("step") && !v.hasProperty("part")) o->removeProperty("part");
++    if (auto* r = o->getProperty("results").getDynamicObject(); r != nullptr && v["id"].toString().isNotEmpty() && (v.hasProperty("ok") || v.hasProperty("failed")))
++        r->setProperty(v["id"].toString(), v.hasProperty("ok"));
 +    if (v.hasProperty("failed")) { o->setProperty("message", v["failed"]); o->setProperty("failed", true); }
 +    if (v.hasProperty("error")) { o->setProperty("message", v["error"]); o->setProperty("failed", true); }
 +    if (v.hasProperty("warning")) o->setProperty("message", v["warning"]);
@@ -7698,10 +7800,19 @@ index 0000000..25f89ff
 +        Job job;
 +        {
 +            const juce::ScopedLock l(lock_);
-+            if (!jobs_.empty()) { job = jobs_.front(); jobs_.pop_front(); }
++            if (!jobs_.empty()) { job = jobs_.front(); jobs_.pop_front(); stop_ = false; }
 +        }
 +        if (job.action.isEmpty()) { wait(-1); continue; }
 +        const bool changes = job.action == "install" || job.action == "update" || job.action == "remove";
++        if (job.action != "list")
++            post([this, job]
++            {
++                auto* o = state_.getDynamicObject();
++                if (o == nullptr) return;
++                for (auto* k : { "name", "number", "of", "step", "part" }) o->removeProperty(k);
++                o->setProperty("action", job.action);
++                o->setProperty("id", job.ids[0]);
++            });
 +        for (int pass = job.action == "list" ? 1 : 0; pass < 2 && !threadShouldExit(); ++pass)
 +        {
 +            juce::ChildProcess child; // first the work, then the list as it is now
@@ -7717,14 +7828,18 @@ index 0000000..25f89ff
 +                });
 +                break;
 +            }
++            { const juce::ScopedLock l(lock_); running_ = list ? nullptr : &child; if (stop_ && !list) child.kill(); }
++            const juce::ScopeGuard over { [this] { const juce::ScopedLock l(lock_); running_ = nullptr; } };
 +            juce::MemoryOutputStream out;
 +            char buffer[4096];
 +            while (!threadShouldExit())
 +            {
-+                const int n = child.readProcessOutput(buffer, sizeof buffer);
++                if (!list && stop_) { child.kill(); break; }
++                // It waits until as much as asked for is there. A line has to arrive at once.
++                const int n = child.readProcessOutput(buffer, list ? static_cast<int>(sizeof buffer) : 1);
 +                if (n <= 0) { if (!child.isRunning()) break; juce::Thread::sleep(20); continue; }
 +                out.write(buffer, static_cast<size_t>(n));
-+                if (list) continue;
++                if (list || buffer[0] != '\n') continue;
 +                const auto text = out.toUTF8();
 +                const int end = text.lastIndexOfChar('\n');
 +                if (end < 0) continue;
@@ -7749,12 +7864,13 @@ index 0000000..25f89ff
 +}
 diff --git a/src/engine/PluginStore.h b/src/engine/PluginStore.h
 new file mode 100644
-index 0000000..3194509
+index 0000000..f67ca8e
 --- /dev/null
 +++ b/src/engine/PluginStore.h
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,57 @@
 +#pragma once
 +
++#include <atomic>
 +#include <deque>
 +#include <functional>
 +#include <memory>
@@ -7776,10 +7892,12 @@ index 0000000..3194509
 +    static juce::File defaultProgram();
 +    bool available() const { return program_.existsAsFile(); }
 +
-+    /** action: "list", "refresh", "install", "update" or "remove". */
++    /** action: "list", "refresh", "install", "update" or "remove". Several can wait
++        in line. "stop" ends the one that is running and forgets the waiting ones. */
 +    void run(const juce::String& action, const juce::StringArray& ids = {});
 +
-+    /** What is going on: busy, id, name, step, part, number, of, message, failed. */
++    /** What is going on: busy, id, name, step, part, number, of, message, failed,
++        and results: id -> true or false for what has been dealt with since it became busy. */
 +    juce::var state() const { return state_; }
 +    /** The entries of "musicpi list --json". */
 +    juce::var plugins() const { return plugins_; }
@@ -7799,8 +7917,10 @@ index 0000000..3194509
 +    juce::var state_, plugins_;
 +    int revision_ = 0, pending_ = 0;
 +
++    std::atomic<bool> stop_ { false };
 +    juce::CriticalSection lock_;
 +    std::deque<Job> jobs_;
++    juce::ChildProcess* running_ = nullptr; // guarded by lock_; ended from outside, as reading its output waits
 +    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 +
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginStore)
@@ -11697,7 +11817,7 @@ index c14df2e..7cf2aa5 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..8f611f4
+index 0000000..065b8ad
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
 @@ -0,0 +1,1161 @@
@@ -12467,7 +12587,7 @@ index 0000000..8f611f4
 +        const auto action = juce::String::fromUTF8(luaL_checkstring(L, 1));
 +        juce::StringArray ids;
 +        for (int i = 2; i <= lua_gettop(L); ++i) ids.add(juce::String::fromUTF8(luaL_checkstring(L, i)));
-+        if (!juce::StringArray { "list", "refresh", "install", "update", "remove" }.contains(action)) return luaL_error(L, "the store cannot do that");
++        if (!juce::StringArray { "list", "refresh", "install", "update", "remove", "stop" }.contains(action)) return luaL_error(L, "the store cannot do that");
 +        for (auto& id : ids) if (id.isEmpty() || id.startsWithChar('-')) return luaL_error(L, "that is not a plugin");
 +        if (auto* s = host(L).links_.store) s->run(action, ids);
 +        return 0;
@@ -42030,7 +42150,7 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..946faec 100644
+index 8e77905..6379331 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
 @@ -1,4 +1,7 @@
@@ -42167,7 +42287,31 @@ index 8e77905..946faec 100644
                        + (track ? "ok" : "NULL")
                        + " onEmptySlot=" + juce::String((int) bank.isOnEmptySlot())
                        + " numSlots=" + juce::String(bank.getNumSlots()));
-@@ -865,6 +876,7 @@ UiHost::UiHost()
+@@ -786,6 +797,23 @@ UiHost::UiHost()
+       [this](InputEvent& event) {
+           if (! event.isPressed()) return;
+ 
++          // BROWSER changes between the samples and the plugins. With the
++          // keys on, the plugins come first, with the pads the samples.
++          const bool store = store_ != nullptr && store_->available();
++          if (store)
++          {
++              auto* left = windowManager_.getWidget(DisplaySide::Left);
++              const bool picking = left != nullptr && left->describe().id == "plugin_browser";
++              if (picking) dismissPluginBrowser();
++              if (picking || sampleBrowser_ != nullptr || keyboardModeActive_)
++              {
++                  if (sampleBrowser_ != nullptr) hideSampleBrowser();
++                  openPluginStore();
++                  event.consumed = true;
++                  return;
++              }
++          }
++
+           // If PadDetailsWidget is open, browse for that pad.
+           auto* padDetails = dynamic_cast<PadDetailsWidget*>(
+               windowManager_.getWidget(DisplaySide::Right));
+@@ -865,6 +893,7 @@ UiHost::UiHost()
            {
                auto dialog = std::make_unique<SettingsDialog>();
                dialog->setDismissCallback([this]() { windowManager_.dismissDialog(); });
@@ -42175,7 +42319,7 @@ index 8e77905..946faec 100644
                windowManager_.showDialog(std::move(dialog));
            }
            event.consumed = true;
-@@ -1356,11 +1368,16 @@ UiHost::UiHost()
+@@ -1356,11 +1385,16 @@ UiHost::UiHost()
    control.setButtonActive("tapMetro", true);
    control.endLedBatch();
  
@@ -42192,7 +42336,7 @@ index 8e77905..946faec 100644
    setWantsKeyboardFocus(true);
    grabKeyboardFocus();
  }
-@@ -1368,6 +1385,11 @@ UiHost::UiHost()
+@@ -1368,6 +1402,11 @@ UiHost::UiHost()
  UiHost::~UiHost()
  {
    audio.removeListener(this);
@@ -42204,7 +42348,7 @@ index 8e77905..946faec 100644
  
    // 1. Stop the display/bar refresh timer first. After this point no more
    //    display frames or LED writes originate from the message thread.
-@@ -1376,6 +1398,8 @@ UiHost::~UiHost()
+@@ -1376,6 +1415,8 @@ UiHost::~UiHost()
    // 2. Detach input sources so nothing can post events into a dying host.
    keyboardInput.stop();
    midiInput.stop();
@@ -42213,7 +42357,7 @@ index 8e77905..946faec 100644
  
    // 3. Clear the MK3 displays to black — visible shutdown signal, bounded
    //    by libusb's two bulk-transfer timeouts (~2 s worst case). LEDs stay in
-@@ -1392,6 +1416,9 @@ UiHost::~UiHost()
+@@ -1392,6 +1433,9 @@ UiHost::~UiHost()
  
  void UiHost::editAboutToBeReplaced()
  {
@@ -42223,7 +42367,7 @@ index 8e77905..946faec 100644
    windowManager_.notifyEditAboutToBeReplaced();
    notifyStashedWidgets(true);
  }
-@@ -1399,17 +1426,21 @@ void UiHost::editAboutToBeReplaced()
+@@ -1399,17 +1443,21 @@ void UiHost::editAboutToBeReplaced()
  void UiHost::editReplaced()
  {
    windowManager_.notifyEditReplaced();
@@ -42245,7 +42389,7 @@ index 8e77905..946faec 100644
  }
  
  void UiHost::notifyStashedWidgets(bool beforeReplacement)
-@@ -1425,7 +1456,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
+@@ -1425,7 +1473,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
        audioRecorderStashLeft_.get(),
        audioRecorderStashRight_.get(),
        sliceDetailsStashRight_.get(),
@@ -42256,7 +42400,7 @@ index 8e77905..946faec 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,6 +1507,60 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,6 +1524,60 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
@@ -42317,7 +42461,7 @@ index 8e77905..946faec 100644
  void UiHost::timerCallback()
  {
      const double callbackStarted = performanceLoggingEnabled_
-@@ -1528,6 +1615,9 @@ void UiHost::timerCallback()
+@@ -1528,6 +1632,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -42327,7 +42471,52 @@ index 8e77905..946faec 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -2554,7 +2644,7 @@ void UiHost::emergencyPanic()
+@@ -1643,7 +1750,9 @@ void UiHost::showSampleBrowser()
+     sampleBrowser_->setSelectLabels("Load", "Open");
+     sampleBrowser_->setPathDisplayName("samples");
+     sampleBrowser_->setDefaultRootDirectory(DataPaths::getSamplesDir());
+-    sampleBrowser_->setEmptyMessage("No samples in this directory");
++    sampleBrowser_->setEmptyMessage(store_ != nullptr && store_->available()
++        ? "No samples yet. They belong in the folder maschinepi/samples.\nBROWSER once more: synths and effects"
++        : "No samples in this directory");
+     sampleBrowser_->setOnBrowseModeChanged([this](SampleBrowserComponent::BrowseMode mode)
+     {
+         audio.getUiState().setProperty(
+@@ -1715,8 +1824,23 @@ void UiHost::showSampleBrowser()
+                                            : SampleBrowserComponent::BrowseMode::Folders);
+     sampleBrowser_->setSampleIndex(sampleIndexer_->snapshot());
+     sampleBrowser_->setScanning(sampleIndexer_->isScanning());
++    sampleBrowser_->getListComponent().moveSelection(1); // the first row
+     windowManager_.open(std::move(browser), DisplaySide::Left);
+     windowManager_.setFocus(DisplaySide::Left);
++    if (auto* pads = dynamic_cast<PadOverviewWidget*>(windowManager_.getWidget(DisplaySide::Right));
++        pads != nullptr && store_ != nullptr && store_->available())
++    {
++        pads->setPluginsCallback([safeThis]()
++        {
++            juce::MessageManager::callAsync([safeThis]() mutable
++            {
++                if (safeThis == nullptr) return;
++                safeThis->hideSampleBrowser();
++                safeThis->openPluginStore();
++            });
++        });
++        windowManager_.refreshBars();
++    }
+ }
+ 
+ void UiHost::hideSampleBrowser()
+@@ -1724,6 +1848,9 @@ void UiHost::hideSampleBrowser()
+     if (sampleBrowser_ == nullptr)
+         return;
+ 
++    if (auto* pads = dynamic_cast<PadOverviewWidget*>(windowManager_.getWidget(DisplaySide::Right)))
++        pads->setPluginsCallback(nullptr);
++
+     sampleBrowser_ = nullptr;
+     windowManager_.close("sample_browser");
+ 
+@@ -2554,7 +2681,7 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -42336,7 +42525,7 @@ index 8e77905..946faec 100644
      windowManager_.flushHardwareState();
  }
  
-@@ -2581,6 +2671,29 @@ void UiHost::updateKeyboardWidget()
+@@ -2581,6 +2708,29 @@ void UiHost::updateKeyboardWidget()
  
  void UiHost::updateModeLeds()
  {
@@ -42366,7 +42555,7 @@ index 8e77905..946faec 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2711,8 @@ void UiHost::updateModeLeds()
+@@ -2598,7 +2748,8 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -42376,7 +42565,7 @@ index 8e77905..946faec 100644
                           + (stepModeActive ? "step" : "no-step");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2731,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2768,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -42385,7 +42574,7 @@ index 8e77905..946faec 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2751,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2788,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -42393,7 +42582,7 @@ index 8e77905..946faec 100644
      control.endLedBatch();
  }
  
-@@ -2703,18 +2818,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2855,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -42414,7 +42603,7 @@ index 8e77905..946faec 100644
          return;
      }
  
-@@ -2753,6 +2861,12 @@ public:
+@@ -2753,6 +2898,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -42422,13 +42611,13 @@ index 8e77905..946faec 100644
 +    void storeRequested() override
 +    {
 +        auto& host = host_;
-+        juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); host.openScripts("store"); });
++        juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); host.openPluginStore(); });
 +    }
  
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..c1f6212 100644
+index 5b64b5f..715f354 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
 @@ -2,13 +2,17 @@
@@ -42470,7 +42659,7 @@ index 5b64b5f..c1f6212 100644
    KeyboardInputHandler keyboardInput;
    ControllerInputHandler controllerInput;
    ControllerHost    control;
-@@ -103,6 +114,36 @@ private:
+@@ -103,6 +114,38 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -42499,6 +42688,8 @@ index 5b64b5f..c1f6212 100644
 +  void showInScripts(te::Plugin&);
 +  void storeUpdate(bool changed);
 +  void closeScripts();
++  void openPluginStore();
++  void loadFromStore(const juce::String& id);
 +  void restoreAfterScripts();
 +  void tickScripts();
 +  void updateScriptLeds();
@@ -42507,12 +42698,20 @@ index 5b64b5f..c1f6212 100644
    juce::String lastModeLedSignature_;
    int modeLedRefreshTicks_ { 0 };
    juce::String describeCurrentPadSource() const;
+@@ -182,6 +225,7 @@ private:
+   // and later Browser presses cannot dereference a stale component.
+   juce::Component::SafePointer<SampleBrowserComponent> sampleBrowser_;
+   std::unique_ptr<Widget> sampleBrowserStashLeft_;
++  te::EditItemID triedInstrument_;  // the channel the browser filled last
+   std::unique_ptr<SampleIndexer> sampleIndexer_;
+   std::unique_ptr<OptionDialogComponent> optionDialog;
+   juce::Image frameBuffer_;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..fc01e36
+index 0000000..516e16d
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,417 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -42525,11 +42724,13 @@ index 0000000..fc01e36
 +#include "../engine/DynamicsPlugin.h"
 +#include "../engine/RelayPlugin.h"
 +#include "../engine/commands/InsertBuiltInPluginCommand.h"
++#include "../engine/commands/InsertEffectPluginCommand.h"
 +
 +#include "../engine/SamplerInstrument.h"
 +#include "widget/PadOverviewWidget.h"
 +#include "widget/PatternWidget.h"
 +#include "widget/ScriptPage.h"
++#include "components/SampleBrowserComponent.h"
 +
 +namespace
 +{
@@ -42611,6 +42812,8 @@ index 0000000..fc01e36
 +        if (s == "close" || s == "editor") closeScripts();
 +        if (s == "editor" && !pluginEditorOpen_) togglePluginEditor();
 +        if (s == "relay") openRelay();
++        if (s == "samples") { closeScripts(); showSampleBrowser(); }
++        if (s.startsWith("load ")) loadFromStore(s.substring(5));
 +    };
 +    links.settings = [this] { return audio.getSettingsState(); };
 +    links.playing = [this] { return audio.isPlaying(); };
@@ -42680,6 +42883,12 @@ index 0000000..fc01e36
 +        const auto name = e.metadata["buttonName"].toString();
 +        if (!active()) return;
 +        if (name == "step" && scripts_->view() == "plugin") { if (e.isPressed()) scripts_->button(name, e.isShift()); e.consumed = true; return; }
++        if (name == "browserPlugin" && scripts_->view() == "store")
++        {
++            if (e.isPressed()) { closeScripts(); showSampleBrowser(); }
++            e.consumed = true;
++            return;
++        }
 +        if (e.isPressed() && leadsElsewhere(name)) { closeScripts(); return; }
 +        const int number = name.getTrailingIntValue();
 +        if (name.length() == 2 && name[0] == 'd' && number >= 1 && number <= 8)
@@ -42689,7 +42898,7 @@ index 0000000..fc01e36
 +        else if (name.startsWith("knobTouch") && number >= 1 && number <= 8) scripts_->touch(number - 1, e.isPressed());
 +        else if (name == "arrowLeft" || name == "arrowRight") { if (e.isPressed()) scripts_->button(name, e.isShift()); }
 +        else if (name == "navUp" || name == "navDown") { if (e.isPressed()) scripts_->wheel(name == "navDown" ? 1 : -1, e.isShift()); }
-+        else if (name == "navLeft" || name == "navRight" || name == "navPush") {}
++        else if (name == "navLeft" || name == "navRight" || name == "navPush") { if (e.isPressed()) scripts_->button(name, e.isShift()); }
 +        else return;
 +        e.consumed = true;
 +    });
@@ -42741,6 +42950,58 @@ index 0000000..fc01e36
 +        if (gone) known.removeType(d);
 +    }
 +    if (!pluginCatalog.isScanning()) pluginCatalog.scan(nullptr, nullptr);
++}
++
++/** The page where plugins are fetched and loaded. */
++void UiHost::openPluginStore()
++{
++    openScripts("store");
++}
++
++/** Loads an installed plugin from the browser: a synth onto the keys, an effect into the channel on show. */
++void UiHost::loadFromStore(const juce::String& id)
++{
++    auto toast = [this](ToastKind kind, const juce::String& s) { windowManager_.showToast(DisplaySide::Right, kind, s); };
++    if (store_ == nullptr) return;
++    juce::var entry;
++    if (auto* all = store_->plugins().getArray())
++        for (auto& p : *all) if (p["id"].toString() == id) entry = p;
++    std::optional<juce::PluginDescription> found;
++    const auto known = audio.getEngine().getPluginManager().knownPluginList.getTypes();
++    if (auto* names = entry["loads"].getArray())
++        for (auto& n : *names)
++            for (auto& d : known) if (!found && d.fileOrIdentifier == n.toString()) found = d;
++    for (auto& d : known) if (!found && d.name.equalsIgnoreCase(entry["name"].toString())) found = d;
++    if (!found)
++    {
++        toast(ToastKind::Info, pluginCatalog.isScanning() ? "Just a moment, still being looked at" : "Looking for it, please try again");
++        if (!pluginCatalog.isScanning()) pluginCatalog.scan(nullptr, nullptr);
++        return;
++    }
++    auto& bank = audio.getKeyboardBank();
++    if (entry["kind"].toString() == "synth")
++    {
++        // Trying one after the other uses one channel, but nothing that has notes or
++        // came from somewhere else is replaced.
++        auto* track = bank.isOnEmptySlot() ? nullptr : bank.getTrack();
++        auto* clip = track != nullptr ? bank.getMidiClip() : nullptr;
++        const bool trying = track != nullptr && track->itemID == triedInstrument_ && (clip == nullptr || clip->getSequence().getNumNotes() == 0);
++        if (track != nullptr && !trying) bank.setActiveSlot(bank.getNumSlots());
++        const bool ok = bank.loadInstrument(*found);
++        triedInstrument_ = ok && bank.getTrack() != nullptr ? bank.getTrack()->itemID : te::EditItemID();
++        closeScripts();
++        if (!keyboardModeActive_) enterKeyboardMode();
++        updateKeyboardWidget();
++        toast(ok ? ToastKind::Success : ToastKind::Warning, (ok ? "Loaded: " : "Failed to load: ") + found->name);
++        return;
++    }
++    auto* pad = audio.getSampler().getSelectedPad() >= 0 ? audio.getSampler().getTrack(audio.getSampler().getSelectedPad()) : nullptr;
++    auto* track = keyboardModeActive_ ? (bank.isOnEmptySlot() ? nullptr : bank.getTrack()) : pad;
++    if (track == nullptr) { toast(ToastKind::Info, keyboardModeActive_ ? "Load a synth first, the effect goes into its channel" : "Pick a pad with a sound first, or press KEYS for a synth"); return; }
++    auto& undo = audio.getUndoManager();
++    undo.beginNewTransaction("Add " + found->name);
++    const bool ok = undo.perform(new InsertEffectPluginCommand(audio, track->pluginList, *found, ChannelInsertUtils::insertionIndex(track->pluginList, *found)));
++    toast(ok ? ToastKind::Success : ToastKind::Warning, (ok ? "Loaded: " : "Failed to load: ") + found->name);
 +}
 +
 +void UiHost::openScripts(const juce::String& view)
@@ -42854,7 +43115,14 @@ index 0000000..fc01e36
 +{
 +    const auto view = scriptPage() != nullptr ? scripts_->view() : juce::String();
 +    auto light = [this](const char* button, bool on) { control.setButtonBrightness(button, on ? HardwareConstants::kLedBright : HardwareConstants::kLedDim); };
-+    light("plugin", view == "plugin" || view == "store" || pluginEditorOpen_);
++    light("plugin", view == "plugin" || pluginEditorOpen_);
++    light("browserPlugin", view == "store" || sampleBrowser_ != nullptr);
++    // The arrows around the encoder show where there is a list to walk through
++    auto* left = windowManager_.getWidget(DisplaySide::Left);
++    const bool list = view == "store" || sampleBrowser_ != nullptr || (left != nullptr && left->describe().id == "plugin_browser");
++    const bool sideways = view == "store" || sampleBrowser_ != nullptr;
++    for (auto [name, on] : { std::pair { "navUp", list }, { "navDown", list }, { "navLeft", sideways }, { "navRight", sideways } })
++        control.setNavigationLed(name, on ? HardwareConstants::kColorWhite : HardwareConstants::kColorOff);
 +    light("settings", true);
 +    if (scriptPage() != nullptr) light("step", scripts_->stepLamp());
 +    light("mod", view == "lfo" || view == "options");
@@ -46886,10 +47154,27 @@ index 3b18603..8b40557 100644
  
      updateThumbnail();
 diff --git a/src/ui/widget/PadOverviewWidget.cpp b/src/ui/widget/PadOverviewWidget.cpp
-index 25e5b22..98839f7 100644
+index 25e5b22..829f64d 100644
 --- a/src/ui/widget/PadOverviewWidget.cpp
 +++ b/src/ui/widget/PadOverviewWidget.cpp
-@@ -439,7 +439,7 @@ void PadOverviewWidget::refreshTiles()
+@@ -225,9 +225,14 @@ std::vector<std::string> PadOverviewWidget::requiredResources(int page)
+ 
+ std::vector<Option> PadOverviewWidget::getOptions(int page)
+ {
+-    if (page != 0)
++    if (page != 0 || pluginsCallback_ == nullptr)
+         return {};
+-    return {};
++    Option plugins;
++    plugins.id = "pads.plugins";
++    plugins.label = "Plugins";
++    plugins.state = OptionState::Enabled;
++    plugins.onInvoke = [call = pluginsCallback_]() { call(); };
++    return { plugins };
+ }
+ 
+ std::vector<Knob> PadOverviewWidget::getKnobs(int page)
+@@ -439,7 +444,7 @@ void PadOverviewWidget::refreshTiles()
          }
          else
          {
@@ -46898,7 +47183,7 @@ index 25e5b22..98839f7 100644
              if (isSelected)
                  fill = fill.brighter(0.3f);
              if (flashAmount > 0.0f)
-@@ -448,7 +448,8 @@ void PadOverviewWidget::refreshTiles()
+@@ -448,7 +453,8 @@ void PadOverviewWidget::refreshTiles()
              tile.fill        = fill;
              tile.labelColour = fill.contrasting(0.85f);
              tile.label       = (pad.sampleName.isNotEmpty()) ? pad.sampleName : "Empty";
@@ -46907,6 +47192,28 @@ index 25e5b22..98839f7 100644
 +                                                     : UiTheme::themedLed(groupLedColor, i);
          }
      }
+ 
+diff --git a/src/ui/widget/PadOverviewWidget.h b/src/ui/widget/PadOverviewWidget.h
+index 446b2ac..8f671b5 100644
+--- a/src/ui/widget/PadOverviewWidget.h
++++ b/src/ui/widget/PadOverviewWidget.h
+@@ -66,6 +66,9 @@ public:
+ 
+     void onUiHostTick() override;
+ 
++    /** While the sample browser is open, the first key above leads on to the plugins. */
++    void setPluginsCallback(std::function<void()> callback) { pluginsCallback_ = std::move(callback); }
++
+ private:
+     // ── Refresh helpers ──────────────────────────────────────────────────
+ 
+@@ -92,6 +95,7 @@ private:
+     std::unordered_map<int, std::unique_ptr<juce::AudioThumbnail>> padThumbnails_;
+     std::unordered_map<int, juce::String> loadedSamplePaths_;
+     std::function<void(int)> padSelectedCallback_;
++    std::function<void()> pluginsCallback_;
+ 
+     // ── Child components ─────────────────────────────────────────────────
  
 diff --git a/src/ui/widget/PatternWidget.cpp b/src/ui/widget/PatternWidget.cpp
 index 2d362eb..db5b295 100644
@@ -47350,7 +47657,7 @@ index d156dd3..09ba90e 100644
  }
  
 diff --git a/src/ui/widget/PluginBrowserWidget.cpp b/src/ui/widget/PluginBrowserWidget.cpp
-index a7497e1..5b334d1 100644
+index a7497e1..6b79cde 100644
 --- a/src/ui/widget/PluginBrowserWidget.cpp
 +++ b/src/ui/widget/PluginBrowserWidget.cpp
 @@ -79,7 +79,16 @@ std::vector<Option> PluginBrowserWidget::getOptions(int page)
@@ -47380,7 +47687,17 @@ index a7497e1..5b334d1 100644
          label << items_[i].name;
          if (items_[i].pluginFormatName.isNotEmpty())
              label << "  [" << items_[i].pluginFormatName << "]";
-@@ -195,7 +204,7 @@ void PluginBrowserWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle
+@@ -150,7 +159,8 @@ void PluginBrowserWidget::rebuildList()
+     }
+     list_.setItems(std::move(rows));
+     list_.refreshContent();
+-    // Selection intentionally left unset — first navUp/navDown engages row 0.
++    // The first row is ready to be loaded at once.
++    if (list_.getSelectedItem() == nullptr) list_.moveSelection(1);
+ }
+ 
+ int PluginBrowserWidget::getSelectedIndex() const
+@@ -195,7 +205,7 @@ void PluginBrowserWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle
  
      if (items_.empty())
      {
@@ -49891,6 +50208,20 @@ index 0000000..10d0943
 +        EXPECT_EQ(notes[0]->getNoteNumber(), want[i]) << i;
 +    }
 +}
+diff --git a/tests/PluginBrowserWidgetTests.cpp b/tests/PluginBrowserWidgetTests.cpp
+index 8bceabc..a6d80d6 100644
+--- a/tests/PluginBrowserWidgetTests.cpp
++++ b/tests/PluginBrowserWidgetTests.cpp
+@@ -83,8 +83,7 @@ TEST(PluginBrowserWidgetTests, MoveSelectionClampsToRange)
+     w.refreshItems();
+     ASSERT_EQ(w.getItemCount(), 3);
+ 
+-    w.moveSelection(+1);
+-    EXPECT_EQ(w.getSelectedIndex(), 0);
++    EXPECT_EQ(w.getSelectedIndex(), 0); // ready to be loaded without a turn
+     w.moveSelection(+1);
+     EXPECT_EQ(w.getSelectedIndex(), 1);
+     w.moveSelection(-1);
 diff --git a/tests/RelayTests.cpp b/tests/RelayTests.cpp
 new file mode 100644
 index 0000000..4fbb5e0
@@ -50303,10 +50634,10 @@ index 0000000..e84d152
 +}
 diff --git a/tests/ScriptHostTests.cpp b/tests/ScriptHostTests.cpp
 new file mode 100644
-index 0000000..3c88cae
+index 0000000..01a6985
 --- /dev/null
 +++ b/tests/ScriptHostTests.cpp
-@@ -0,0 +1,534 @@
+@@ -0,0 +1,581 @@
 +#include <gtest/gtest.h>
 +
 +#include <random>
@@ -50768,10 +51099,13 @@ index 0000000..3c88cae
 +        dict(id="broken", name="Broken", kind="synth", group="fm", about="x", author="K", version="1", installed="", update=False, size=1, license="MIT", test="silent", needs="ROM files"),
 +        dict(id="haze", name="Haze", kind="effect", group="reverb", about="Reverb", author="T", version="1", installed="", update=False, size=1, license="MIT", test="sound")]))
 +elif a[1] in ("install", "update"):
-+    print(json.dumps(dict(id=a[2], name=a[2].title(), number=1, of=1)), flush=True)
-+    for i in range(3): print(json.dumps(dict(id=a[2], step="Downloading", part=i / 2)), flush=True); time.sleep(.05)
-+    if a[2] == "broken": print(json.dumps(dict(id=a[2], failed="No connection."))); sys.exit(1)
-+    open(mark, "w").write("0.5.1"); print(json.dumps(dict(id=a[2], ok="Installed")))
++    for n, one in enumerate(a[2:]):
++        print(json.dumps(dict(id=one, name=one.title(), number=n + 1, of=len(a) - 2)), flush=True)
++        for i in range(3): print(json.dumps(dict(id=one, step="Downloading", part=i / 2)), flush=True); time.sleep(.05)
++        if one == "broken": print(json.dumps(dict(id=one, failed="No connection."))); continue
++        if one == "haze": time.sleep(float(os.path.exists(os.path.join(here, "slow"))) * 20)
++        if one == "plaits": open(mark, "w").write("0.5.1")
++        print(json.dumps(dict(id=one, ok="Installed")), flush=True)
 +elif a[1] == "remove": os.remove(mark)
 +)PY");
 +    return f;
@@ -50809,17 +51143,21 @@ index 0000000..3c88cae
 +    ASSERT_EQ(store.plugins().size(), 3);
 +    EXPECT_EQ(d.host->keys()[0], "*Synths");
 +    EXPECT_EQ(d.host->keys()[4], "Install");
-+    EXPECT_EQ(d.host->keys()[5], "");
++    EXPECT_EQ(d.host->keys()[5], "Tick");
 +    d.shot("store_list");
 +
-+    d.host->press(4); // Install
++    d.host->press(4); // Install the one under the cursor
 +    EXPECT_TRUE(static_cast<bool>(store.state()["busy"]));
-+    EXPECT_EQ(d.host->keys()[4], "");
++    EXPECT_EQ(d.host->keys()[4], ""); // it is on its way
++    EXPECT_EQ(d.host->keys()[6], "Stop");
 +    letters.deliver(200);
 +    d.shot("store_busy");
 +    settle();
 +    EXPECT_EQ(changes, 1);
-+    EXPECT_EQ(d.host->keys()[4], "");
++    EXPECT_EQ(d.host->keys()[4], "Load");
++    d.host->press(4); // the host does the loading
++    d.host->press(3);
++    EXPECT_EQ(d.host->keys()[3], "*Mine");
 +    EXPECT_EQ(d.host->keys()[5], "Remove");
 +    d.host->press(5);
 +    EXPECT_EQ(d.host->keys()[5], "*Really?"); // removing takes two presses
@@ -50827,15 +51165,55 @@ index 0000000..3c88cae
 +    d.host->press(5);
 +    settle();
 +    EXPECT_EQ(changes, 2);
-+    EXPECT_EQ(d.host->keys()[4], "Install");
 +
++    d.host->press(0);
 +    d.host->wheel(1, false);
 +    d.host->press(4); // the one that fails
 +    settle();
 +    EXPECT_EQ(store.state()["message"].toString(), "No connection.");
 +    d.shot("store_failed");
-+    d.host->press(1);
++
++    // Ticks: the encoder pressed ticks and goes on, pushed sideways it changes the tab and the ticks stay
++    d.host->wheel(-1, false);
++    d.host->button("navPush", false);
++    d.host->button("navPush", false);
++    EXPECT_EQ(d.host->keys()[4], "*Install (2)");
++    EXPECT_EQ(d.host->keys()[6], "Untick all");
++    d.host->press(5);
++    EXPECT_EQ(d.host->keys()[4], "*Install (1)");
++    EXPECT_EQ(d.host->keys()[6], "Tick all");
++    d.host->press(6);
++    d.shot("store_ticked");
++    d.host->button("navRight", false);
 +    EXPECT_EQ(d.host->keys()[1], "*Effects");
++    EXPECT_EQ(d.host->keys()[4], "*Install (2)");
++    d.host->press(4);
++    letters.deliver(80);
++    EXPECT_EQ(d.host->keys()[4], "Install"); // more can be asked for while it runs
++    d.host->press(4);
++    EXPECT_EQ(d.host->keys()[4], "");
++    d.host->button("navLeft", false);
++    letters.deliver(60);
++    d.shot("store_queue");
++    settle();
++    EXPECT_EQ(changes, 5);
++    EXPECT_TRUE(static_cast<bool>(store.state()["results"]["plaits"]));
++    EXPECT_TRUE(store.state()["results"].hasProperty("broken"));
++    EXPECT_FALSE(static_cast<bool>(store.state()["results"]["broken"]));
++    EXPECT_TRUE(static_cast<bool>(store.state()["results"]["haze"]));
++
++    // Stop ends what runs and forgets what waits
++    d.folder.getChildFile("slow").create();
++    d.host->press(1);
++    d.host->press(4);
++    store.run("install", { "plaits" });
++    letters.deliver(300);
++    EXPECT_EQ(store.state()["step"].toString(), "Downloading"); // progress arrives while it happens
++    const auto began = juce::Time::getMillisecondCounter();
++    d.host->press(6);
++    settle();
++    EXPECT_LT(juce::Time::getMillisecondCounter() - began, 5000u);
++    EXPECT_FALSE(store.state()["results"].hasProperty("haze"));
 +    d.shot("store_effects");
 +    EXPECT_EQ(d.host->keys()[7], "Close"); // closing itself goes through the message loop
 +    EXPECT_EQ(d.host->error(), "");

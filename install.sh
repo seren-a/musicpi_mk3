@@ -1,7 +1,7 @@
 #!/bin/bash
 # MusicPI, seren.a edition. On the Pi, as the normal user (mpi), not with sudo:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/seren-a/musicpi_mk3/musicpi-daw/install.sh)
-# Installs the program "musicpi" and then, if you agree, the DAW. Running it again repairs or updates.
+# Installs the program "musicpi", lets you tick the plugins you want and then, if you agree, installs the DAW. Running it again repairs or updates.
 set -euo pipefail
 BASE="${MUSICPI_BASE:-https://raw.githubusercontent.com/seren-a/musicpi_mk3}"   # one folder per branch
 stop() { echo "$*" >&2; exit 1; }
@@ -41,16 +41,30 @@ fi
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) grep -qs 'local/bin' "$HOME/.bashrc" || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc";; esac
 
 echo; echo "musicpi is ready."
+# First time: which plugins? Whoever has some already uses "musicpi choose" or BROWSER on the device.
+some=$(m --json list 2>/dev/null | python3 -c 'import json,sys
+try: print(sum(bool(p["installed"]) for p in json.load(sys.stdin) if p["kind"] != "app"))
+except Exception: print(0)' || echo 0)
+: > "$t/ids"
+if [ -t 0 ] && [ -t 1 ] && [ "$some" = 0 ]; then
+  m choose --save "$t/ids" || echo "The list could not be shown. Later: musicpi choose"
+fi
+n=$(grep -c . "$t/ids" || true)
+[ "$n" = 0 ] || echo "$n plugins chosen. They come right after the DAW."
 if [ -t 0 ] || [ -n "${MUSICPI_YES:-}" ]; then
   a=y; [ -n "${MUSICPI_YES:-}" ] || read -rp "Install the DAW now? The original is kept and can be brought back. [Y/n] " a
   case "$a" in [nN]*) ;; *) m install daw;; esac
 fi
+if [ "$n" != 0 ]; then
+  echo; mapfile -t ids < "$t/ids"
+  m install "${ids[@]}" || echo "Not everything worked. What is missing can be fetched again at any time."
+fi
 cat <<'T'
 
 Next:
-  musicpi list synths          what there is
-  musicpi install plaits 303   get some
+  musicpi choose               tick plugins in a list and get them all at once
+  musicpi install plaits 303   or by name
   musicpi update               newer versions of everything you have
-On the device: open the plugin browser and press "Get more".
+On the device: BROWSER, once more for the plugins. The encoder pressed ticks them, D5 installs.
 (In this terminal window once: source ~/.bashrc)
 T
