@@ -12,6 +12,7 @@ Usage:
 
 import pygame
 import socket
+import select
 import struct
 import json
 import sys
@@ -19,6 +20,7 @@ import os
 import time
 import threading
 import io
+import math
 import argparse
 import colorsys
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -194,6 +196,8 @@ class EmulatorState:
             s.fill((0, 0, 0))
         self.display_dirty = True
         self.display_version = 0
+        self.waiting_frames = {}
+        self.changes = 0          # anything the window shows
 
         self.led_brightness = {}
         self.led_indexed = {}
@@ -252,10 +256,12 @@ class EmulatorState:
     def set_led_brightness(self, name, brightness):
         with self.lock:
             self.led_brightness[name] = brightness
+            self.changes += 1
 
     def set_led_indexed(self, name, color_index):
         with self.lock:
             self.led_indexed[name] = color_index
+            self.changes += 1
             rgb = led_index_to_rgb(color_index)
             for i in range(16):
                 if name == f"p{i+1}":
@@ -359,6 +365,15 @@ class EmulatorState:
         if screen_index not in (0, 1):
             return
         with self.lock:
+            self.waiting_frames[screen_index] = rgb565_data
+            self.changes += 1
+            if self.recording:
+                self.take_frames()
+
+    def take_frames(self):
+        """Turns the newest picture of each display into a surface. Called with the lock held."""
+        for screen_index, rgb565_data in list(self.waiting_frames.items()):
+            del self.waiting_frames[screen_index]
             # The MK3 stream is big-endian RGB565; the surface wants it the other way round.
             data = bytearray(DISPLAY_W * DISPLAY_H * 2)
             data[0::2] = rgb565_data[1:len(data):2]
@@ -382,6 +397,7 @@ class EmulatorState:
 
     def get_screenshot_png(self):
         with self.lock:
+            self.take_frames()
             combined = pygame.Surface((DISPLAY_W * 2, DISPLAY_H))
             combined.blit(self.display_surfaces[0], (0, 0))
             combined.blit(self.display_surfaces[1], (DISPLAY_W, 0))
@@ -471,63 +487,75 @@ class TcpServer:
         self.server_socket.bind(("0.0.0.0", port))
         self.server_socket.listen(1)
         self.server_socket.setblocking(False)
-        self.read_buf = b""
+        self.read_buf = bytearray()
+        self.send_lock = threading.Lock()
+        self.closed = False
         print(f"[TCP] Listening on port {port}")
 
-    def poll(self):
-        if not self.state.connected:
+    def start(self):
+        """Reads in a thread of its own. The program sends whole pictures and waits
+        until they are taken, so a slow window must not be what takes them."""
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while not self.closed:
             try:
-                client, addr = self.server_socket.accept()
-                client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                client.setblocking(False)
-                with self.state.lock:
-                    self.state.client_socket = client
-                    self.state.connected = True
-                self.state.reset_led_state()
-                self.read_buf = b""
-                # A real MK3 produces a complete input report immediately on
-                # connection. Send the same state snapshot so the application
-                # can baseline absolute controls without inventing a turn.
-                client.sendall(b"".join(self.state.input_snapshot_packets()))
-                print(f"[TCP] App connected from {addr}")
-            except BlockingIOError:
-                pass
+                if self.state.connected: self._read()
+                else: self._accept()
+            except (OSError, ValueError):
+                if self.closed: return
+                if self.state.connected: self._disconnect()
 
-        if not self.state.connected:
+    def _accept(self):
+        if not select.select([self.server_socket], [], [], 0.2)[0]:
             return
+        client, addr = self.server_socket.accept()
+        client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+        client.settimeout(2.0)
+        self.state.reset_led_state()
+        self.read_buf = bytearray()
+        # A real MK3 produces a complete input report immediately on
+        # connection. Send the same state snapshot so the application
+        # can baseline absolute controls without inventing a turn.
+        with self.send_lock:
+            client.sendall(b"".join(self.state.input_snapshot_packets()))
+            with self.state.lock:
+                self.state.client_socket = client
+                self.state.connected = True
+                self.state.changes += 1
+        print(f"[TCP] App connected from {addr}")
 
-        try:
-            data = self.state.client_socket.recv(262144)
-            if not data:
-                self._disconnect()
-                return
-            self.read_buf += data
-        except BlockingIOError:
-            pass
-        except (ConnectionResetError, BrokenPipeError, OSError):
+    def _read(self):
+        client = self.state.client_socket
+        if client is None or not select.select([client], [], [], 0.2)[0]:
+            return
+        data = client.recv(1 << 20)
+        if not data:
             self._disconnect()
             return
-
-        while len(self.read_buf) >= 5:
-            msg_type = self.read_buf[0]
-            payload_len = struct.unpack(">I", self.read_buf[1:5])[0]
-            total = 5 + payload_len
+        buf = self.read_buf
+        buf += data
+        at = 0
+        while len(buf) - at >= 5:
+            msg_type, payload_len = struct.unpack_from(">BI", buf, at)
             if payload_len > 300000:
-                self.read_buf = b""
+                buf.clear(); return
+            if len(buf) - at < 5 + payload_len:
                 break
-            if len(self.read_buf) < total:
-                break
-            payload = self.read_buf[5:total]
-            self.read_buf = self.read_buf[total:]
-            self._process_message(msg_type, payload)
+            self._process_message(msg_type, bytes(memoryview(buf)[at + 5:at + 5 + payload_len]))
+            at += 5 + payload_len
+        if at:
+            del buf[:at]
 
     def send(self, data):
         self.state.record_input_packet(data)
         if not self.state.connected:
             return
         try:
-            self.state.client_socket.sendall(data)
-        except (BrokenPipeError, ConnectionResetError, OSError):
+            with self.send_lock:
+                self.state.client_socket.sendall(data)
+        except (AttributeError, OSError):
             self._disconnect()
 
     def _disconnect(self):
@@ -538,6 +566,7 @@ class TcpServer:
                 except OSError: pass
             self.state.client_socket = None
             self.state.connected = False
+            self.state.changes += 1
 
     def _process_message(self, msg_type, payload):
         if msg_type == MSG_DISPLAY:
@@ -560,6 +589,7 @@ class TcpServer:
             self.state.set_led_indexed(name, payload[1+nl])
 
     def close(self):
+        self.closed = True
         self._disconnect()
         self.server_socket.close()
 
@@ -1004,6 +1034,8 @@ class EmulatorGui:
 
         self.status_h = status_h
         self.held_button = None
+        self.drag_knob = None
+        self.knob_rests = {}
         self.wheel_rest = 0
         self.held_pad = -1
         self.held_touchstrip_fingers = set()
@@ -1063,6 +1095,7 @@ class EmulatorGui:
 
         # Dual screens
         with self.state.lock:
+            self.state.take_frames()
             version = self.state.display_version
             g.image(0, version, self.state.display_surfaces[0], self.left_scr)
             g.image(1, version, self.state.display_surfaces[1], self.right_scr)
@@ -1094,6 +1127,10 @@ class EmulatorGui:
         for name, rect in self.knob_rects.items():
             g.circle(KNOB_BG, rect.center, rect.width / 2)
             g.circle(KNOB_FG, rect.center, rect.width / 2, 2)
+            top = KNOB_MAX_VALUES[name] + 1
+            turn = self.state.knob_positions[name] / top * 2 if name in KNOB_NAMES else self.state.knob_positions[name] / top * 0.75 - 0.375
+            a = turn * 2 * math.pi
+            g.circle(TEXT_COLOR, (rect.centerx + math.sin(a) * rect.width * 0.33, rect.centery - math.cos(a) * rect.width * 0.33), 3)
             g.text(LABELS.get(name, name.upper()), 12, TEXT_COLOR, (rect.centerx, rect.bottom + 10))
 
         # Connection sensors are latched report bits, not momentary buttons.
@@ -1174,7 +1211,7 @@ class EmulatorGui:
             ("Up/Down      Walk through lists (also wheel over a display)", False),
             ("Left/Right   Encoder pushed left/right", False),
             ("Enter        Encoder pressed", False),
-            ("Scroll       Knob (hover over knob)", False),
+            ("Drag / wheel Knob (drag up or right for more)", False),
             ("Scroll Nav   Stepper", False),
             ("", False),
             ("Press any key to close", True),
@@ -1205,6 +1242,19 @@ class EmulatorGui:
             self.windowed = pygame.display.get_surface().get_size()
             pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
             self.full = True
+
+    def turn_knob(self, name, amount):
+        """amount in units of the encoder; what is less than one is kept for the next time."""
+        rest = self.knob_rests.get(name, 0.0)
+        if rest * amount < 0:
+            rest = 0.0
+        rest += amount
+        steps = int(rest)
+        self.knob_rests[name] = rest - steps
+        if steps:
+            delta, absolute = self.state.apply_knob_input(name, max(-400, min(400, steps)))
+            if delta:
+                self.tcp.send(pack_knob(name, delta, absolute))
 
     def step_nav(self, direction):
         self.tcp.send(pack_stepper(direction, self.state.apply_stepper_delta(direction)))
@@ -1237,10 +1287,14 @@ class EmulatorGui:
                         self.tcp.send(pack_button(name, active))
                         return
 
-                for name in KNOB_NAMES:
-                    if self.knob_rects[name].collidepoint(pos):
-                        self.held_button = f"knobTouch{name[1]}"
-                        self.tcp.send(pack_button(self.held_button, True))
+                for name, rect in self.knob_rects.items():
+                    if rect.inflate(8, 8).collidepoint(pos):
+                        self.drag_knob, self.drag_from, self.drag_rest = name, pos, 0.0
+                        if name in KNOB_NAMES:
+                            self.held_button = f"knobTouch{name[1]}"
+                            if name not in self.knob_touch_active:
+                                self.tcp.send(pack_button(self.held_button, True))
+                            self.knob_touch_active.pop(name, None)
                         return
 
             if event.button != 1:
@@ -1297,6 +1351,7 @@ class EmulatorGui:
                 self.tcp.send(pack_touchstrip(1, False, 0))
                 self.held_touchstrip_fingers.remove(1)
                 self.last_touchstrip_positions.pop(1, None)
+            self.drag_knob = None
             if self.held_button:
                 self.tcp.send(pack_button(self.held_button, False))
                 self.held_button = None
@@ -1315,9 +1370,7 @@ class EmulatorGui:
                         if name not in self.knob_touch_active:
                             self.tcp.send(pack_button(touch_name, True))
                         self.knob_touch_active[name] = time.time()
-                    actual_delta, absolute = self.state.apply_knob_input(name, event.y)
-                    if actual_delta != 0:
-                        self.tcp.send(pack_knob(name, actual_delta, absolute))
+                    self.turn_knob(name, (getattr(event, "precise_y", 0) or event.y) * (3 if name in KNOB_NAMES else 24))
                     return
             # Scroll on the nav encoder or over the displays = stepper
             dx = pos[0] - self.nav_center[0]
@@ -1336,6 +1389,13 @@ class EmulatorGui:
                 for _ in range(min(abs(steps), 8)):
                     self.step_nav(-1 if steps > 0 else 1)
                 return
+
+        elif event.type == pygame.MOUSEMOTION and self.drag_knob:
+            # Up or right turns it up, wherever the mouse goes meanwhile
+            pos = self.paint.to_layout(event.pos)
+            way = (pos[0] - self.drag_from[0]) - (pos[1] - self.drag_from[1])
+            self.drag_from = pos
+            self.turn_knob(self.drag_knob, way * (0.5 if self.drag_knob in KNOB_NAMES else 4))
 
         elif event.type == pygame.MOUSEMOTION and self.held_touchstrip_fingers:
             pos = self.paint.to_layout(event.pos)
@@ -1419,27 +1479,32 @@ def main():
     if not args.headless:
         print(f"[HTTP] Automation API on port {args.api_port}")
 
+    tcp.start()
     clock = pygame.time.Clock()
     running = True
 
     if args.headless:
         try:
             while running:
-                tcp.poll()
-                clock.tick(60)
+                time.sleep(0.5)
         except KeyboardInterrupt:
             running = False
     else:
+        shown, last = None, 0.0
         while running:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
                 else:
                     gui.handle_event(event)
-            tcp.poll()
+                    shown = None
             gui.release_expired_knob_touches()
-            gui.draw(pygame.display.get_surface())
-            pygame.display.flip()
+            # Drawing is the expensive part in a VM, so only when there is something new
+            now = time.time()
+            if shown != state.changes or now - last > 0.5:
+                shown, last = state.changes, now
+                gui.draw(pygame.display.get_surface())
+                pygame.display.flip()
             clock.tick(60)
 
     if midi:
