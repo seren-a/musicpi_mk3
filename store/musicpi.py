@@ -101,6 +101,11 @@ def refresh():
     return problems
 
 
+def age():
+    """Seconds since the oldest list was fetched."""
+    return time.time() - min((load(at(f"cache/{s['name']}.json"), {}).get("when", 0) for s in sources()), default=0)
+
+
 def clean(p):
     """Names from a list end up in paths, so they are checked first."""
     ok = all(isinstance(p.get(k), str) for k in ("id", "name", "kind", "version", "url", "sha256", "format"))
@@ -354,6 +359,9 @@ def main(a):
         with alone(): problems = refresh()
         for x in problems: say(warning=x, text=f"Not reached: {x}")
         if cmd == "refresh": say(finished=True, text=f"{len(packages())} entries, {sum(p['update'] for p in overview())} updates."); return 0
+    # An old list points to files that a newer version has replaced. Without a network, what is there has to do.
+    if cmd in ("install", "update") and rest or cmd in ("list", "search", "info") and not JSON and age() > 6 * 3600:
+        with contextlib.suppress(Stop), alone(): refresh()
     everything = overview()
     if cmd == "list":
         w = rest[0] if rest else ""

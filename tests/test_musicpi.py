@@ -41,6 +41,9 @@ for id,why in (('sum','not the one that was tested'),('out','should not'),('link
 assert not os.path.exists(T+'/boo') and not os.path.exists(L+'b.lv2') and not os.listdir(ROOT+'/tmp')
 m('install','a'); assert os.path.exists(H+'/.vst3/a.vst3/Contents/x.so'); m('remove','a'); assert not os.path.exists(H+'/.vst3/a.vst3')
 assert 'Did you mean: dexed' in m('install','dex',ok=False)
+# a file that a newer version has replaced: the list is fetched again first
+m('install','a'); tar(W+'/fx/packages/a2.tar.gz',[('a.vst3/Contents/x.so',b'2'*50)]); os.remove(W+'/fx/packages/a.tar.gz')
+fx['plugins'][0]={**P('a','a2.tar.gz','a.vst3'),'version':'2.0'}; json.dump(fx,open(W+'/fx/catalog.json','w')); owner(); m('update','a'); assert open(H+'/.vst3/a.vst3/Contents/x.so').read()=='2'*50; m('remove','a')
 # a broken new version leaves the old one alone
 os.truncate(W+'/syn/303.tar.gz',500); syn['plugins'][0].update(version='1.2',**put(W+'/syn/303.tar.gz')); json.dump(syn,open(W+'/syn/catalog.json','w')); owner(); x=m('update',ok=False); assert 'damaged' in x; assert os.path.exists(L+'schwung-303.lv2/bridge.so')
 # plugins from the package before there was a store
