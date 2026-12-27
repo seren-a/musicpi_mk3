@@ -1,0 +1,15 @@
+# On every push: does the list fit its files? The search for new versions runs from main (new-versions.yml).
+name: check
+on:
+  push: { branches: ["musicpi-synths*"] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: list }
+      - uses: actions/checkout@v4
+        with: { ref: musicpi-daw, path: daw }
+      - run: python3 daw/tools/check_catalog.py list

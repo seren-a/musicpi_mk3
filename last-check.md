@@ -1,0 +1,169 @@
+# Last check
+
+- Omega: ok, sound, 7 s
+- Dexed: ok, sound, 6 s
+- Frodhes: ok, sound, 7 s
+- SF2 Synth: ok, silent, 6 s
+- Multisampler: ok, silent, 6 s
+- Mini-JV: ok, silent, 5 s
+- OB-Xd: ok, sound, 9 s
+- CloudSeed: ok, sound, 8 s
+- OTTx: ok, sound, 7 s
+- Midiverb: ok, sound, 6 s
+- TAPESCAM: ok, sound, 6 s
+- PSX Verb: ok, sound, 6 s
+- MVerb: ok, sound, 6 s
+- Orbit Rooms: ok, sound, 7 s
+- TapeDelay: ok, sound, 6 s
+- Tape Echo 2: ok, sound, 13 s
+- Ruminant: ok, sound, 7 s
+- Munchi Delay: ok, sound, 6 s
+- Junologue Chorus: ok, sound, 6 s
+- Braids: ok, sound, 5 s
+- Hera: ok, sound, 8 s
+- Harmonic Thread: ok, sound, 6 s
+- Surge XT: ok, sound, 15 s
+- RaffoSynth: ok, sound, 7 s
+- Webstream: FAILED: test run: crash 
+- NAM: ok, sound, 8 s
+- Ducker: ok, sound, 6 s
+- PushNPull: ok, sound, 5 s
+- Radio Garden: ok, silent, 7 s
+- AirPlay: ok, silent, 5 s
+- StreamRTSP: ok, silent, 6 s
+- Airwindows: ok, sound, 14 s
+- Gate: ok, sound, 6 s
+- Chiptune: ok, sound, 5 s
+- Key Detect: ok, sound, 6 s
+- Vocoder: ok, silent, 7 s
+- Osirus: ok, silent, 5 s
+- Velocity Scale: ok, sound, 5 s
+- Super Arp: ok, sound, 5 s
+- Eucalypso: ok, sound, 5 s
+- Granny: ok, silent, 5 s
+- MrHyde: ok, sound, 5 s
+- MrDrums: ok, silent, 5 s
+- Move it, Cat!: ok, sound, 6 s
+- REX Player: ok, silent, 5 s
+- HUSH ONE: ok, sound, 6 s
+- NuSaw: ok, sound, 5 s
+- Usefulity: ok, sound, 5 s
+- Plaits: ok, sound, 5 s
+- Boris Granular: ok, sound, 6 s
+- Super Boom: ok, sound, 7 s
+- Sample Slicer: ok, silent, 5 s
+- Verglas: ok, sound, 6 s
+- Dragonfly Hall: ok, sound, 8 s
+- Punch-In FX: ok, sound, 5 s
+- Structor: ok, sound, 5 s
+- Weird Dreams: ok, sound, 6 s
+- Dissolver: ok, sound, 9 s
+- Spectra: ok, sound, 7 s
+- Essaim: ok, sound, 5 s
+- CHOWTape: ok, sound, 6 s
+- Ambiotica: ok, sound, 6 s
+- Filter: ok, sound, 5 s
+- Wurl: ok, sound, 6 s
+- Denis: ok, sound, 5 s
+- Genera: ok, sound, 5 s
+- Euclidrum: ok, sound, 5 s
+- Play it, Cat!: ok, sound, 5 s
+- Branchage: ok, sound, 5 s
+- Impressive Chords: ok, sound, 5 s
+- MIDI Player: ok, sound, 5 s
+- 303: ok, sound, 5 s
+- Breakbeat: ok, sound, 5 s
+- Libpo32: ok, silent, 5 s
+- Signal: ok, sound, 5 s
+- KrautDrums: ok, sound, 6 s
+- Forge: ok, sound, 6 s
+- MrSample: ok, silent, 5 s
+- Chordism: ok, sound, 6 s
+- Helm: ok, sound, 7 s
+- Fork: ok, sound, 5 s
+- Aphex: ok, sound, 8 s
+- War Bells: ok, sound, 6 s
+- Magneto: ok, sound, 6 s
+- Fizzik: ok, sound, 6 s
+- PALETTE: ok, sound, 6 s
+- Smack: ok, sound, 5 s
+- Smack In: ok, silent, 5 s
+- Belt: ok, sound, 5 s
+- Belt In: ok, silent, 5 s
+- Mono Voice: ok, sound, 8 s
+- Noisemaker: ok, sound, 5 s
+- Work: ok, sound, 5 s
+- Work In: ok, silent, 5 s
+- Beat Bank: ok, sound, 5 s
+- Groove Bank: ok, sound, 5 s
+- RRVerb-10: ok, sound, 5 s
+- 9W9: ok, silent, 5 s
+- 6W6: ok, silent, 6 s
+- Tablor: ok, silent, 6 s
+- Capicola: ok, sound, 6 s
+- 4K EQ: ok, sound, 6 s
+- 8W8: ok, sound, 5 s
+- Forgetful: ok, sound, 5 s
+- Wayward: ok, sound, 5 s
+- Elusive Muse: ok, sound, 5 s
+- Quilt: ok, sound, 6 s
+- Maze Lite: ok, sound, 5 s
+- Maze Voice: ok, sound, 6 s
+- JE-8086: ok, silent, 5 s
+- Hank: ok, sound, 5 s
+- Pixel Walkers: ok, sound, 5 s
+- MonkSynth: ok, sound, 5 s
+- DrumRack32: ok, silent, 5 s
+- Bus Driver: ok, sound, 5 s
+- Sophie: ok, sound, 5 s
+- Bouba-Kiki: ok, sound, 6 s
+- Acid: FAILED: download failed: https://raw.githubusercontent.com/sd88me/schwung-acid/master/release.json
+- SIMIAN: ok, sound, 6 s
+- Trance Gate: ok, sound, 5 s
+- Plank PLAYER: ok, sound, 5 s
+- Plank: ok, sound, 7 s
+- Plank AMP: ok, sound, 8 s
+- Hatchet PLAYER: ok, sound, 5 s
+- Hatchet: ok, sound, 7 s
+- Hatchet AMP: ok, sound, 10 s
+- Scratch: ok, silent, 5 s
+- setBfree Tonewheel Organ: ok, silent, 6 s
+- Stereoid: ok, sound, 5 s
+- Clementine-XT: ok, silent, 5 s
+- Strut: ok, sound, 10 s
+- TinyK: FAILED: FEHLER  /tmp/tmpxbgdzj5d/x/tinyk: qemu: uncaught target signal 11 (Segmentation fault) - core dumped
+- TinyPro5: ok, sound, 5 s
+- TinyScratch: ok, silent, 5 s
+- TinyVoice: ok, sound, 8 s
+- Gresil: ok, sound, 7 s
+- Model-72: ok, sound, 12 s
+- Viz: ok, sound, 5 s
+- Shimwash: ok, sound, 6 s
+- DubStarMooniCon: ok, sound, 5 s
+- Tenebrae: ok, sound, 6 s
+- Concat: ok, silent, 5 s
+- Amino: ok, sound, 5 s
+- Bizar: ok, sound, 6 s
+- Crest: ok, sound, 5 s
+- Crest FX: ok, sound, 5 s
+- Chord Display: ok, sound, 5 s
+- Quark: ok, sound, 7 s
+- TinySID: ok, sound, 5 s
+- TinyHouse: ok, silent, 6 s
+- Machinemodule: ok, silent, 5 s
+- FlukeDrums: ok, silent, 5 s
+- Beet Repeat: ok, sound, 5 s
+- Schimera: ok, silent, 6 s
+- Vial: ok, sound, 12 s
+- Zikzik: ok, sound, 5 s
+- Pianoteq: ok, silent, 5 s
+- MooniVibe: ok, sound, 6 s
+- 5Fold: ok, sound, 5 s
+- MOON DS800: ok, sound, 5 s
+- Comp: ok, sound, 5 s
+- Para EQ: ok, sound, 5 s
+- Double Tap: ok, sound, 5 s
+- Octaver: ok, sound, 5 s
+- Lozzy: ok, sound, 6 s
+- Haze: ok, sound, 8 s
+- Moonbow: ok, sound, 5 s
