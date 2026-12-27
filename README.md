@@ -45,6 +45,16 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 
 Nach einem Update eines Plugins, das gerade geladen ist, die DAW einmal neu starten.
 
+## MIDI-Clock
+Am Gerät: SETTINGS, dann Regler 3 **Clock Out** und Regler 4 **Clock In**. Ab Werk ist beides aus. Loslassen speichert.
+
+| Einstellung | Was passiert |
+|---|---|
+| Clock Out: All oder ein Gerät | sendet Tempo, Start, Stop und Continue, auch im Stand läuft das Tempo weiter. Ein Loop löst kein neues Start aus. |
+| Clock In: Any oder ein Gerät | die DAW übernimmt Tempo, Start und Stop. Bei **Any** führt das erste Gerät, das eine Clock schickt. Dorthin schickt die DAW dann selbst keine Clock. |
+
+Klingt das andere Gerät zu früh oder zu spät: in `~/maschinepi/clock.txt` die Zeile `offset = 0` ändern (Millisekunden, plus heißt später), dann die DAW neu starten.
+
 ## Woher die Plugins kommen
 Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musicpi` lädt sie direkt beim Autor und macht daraus auf dem Pi ein LV2-Plugin (`store/schwung2lv2.py`, `store/bridge.c`). In den Listen steht die Prüfsumme genau der Datei, die im Test lief. Eine andere Datei wird nicht installiert.
 
@@ -64,6 +74,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.8.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation and master page" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.9.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, master page and MIDI clock" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

@@ -23,6 +23,7 @@ Beim ersten Mal holt das Skript die nötigen Pakete und spielt DAW und Theme ein
 
 ## Bedienen
 - Maus: Pads, Tasten, Regler (Mausrad über dem Regler). F10 zeigt die Tastenkürzel.
+- MIDI-Geräte wie der OXI: In UTM muss die VM ohne „Apple Virtualization“ angelegt sein, dann lassen sie sich über das USB-Symbol im VM-Fenster in die VM geben (nicht geprüft). Danach SETTINGS > Clock In oder Clock Out.
 - Klänge: Keyboard (KEYS) > D8 > D3 (Get more), dort einen Synth installieren, dann in der Liste wählen und mit D1 laden. Samples gibt es in der VM keine, eigene kommen nach `~/maschinepi/samples`.
 
 ## TouchOSC
