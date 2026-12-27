@@ -1,0 +1,34 @@
+# Looks for new plugin versions twice a week and enters them in the branches musicpi-synths and musicpi-effects.
+# Only what passes the test run gets into a list. GitHub starts scheduled runs from main only, so this one file lives here.
+name: new-versions
+on:
+  schedule: [{ cron: "17 4 * * 1,4" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { kind: [synths, effects] }
+    concurrency: new-versions-${{ matrix.kind }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "musicpi-${{ matrix.kind }}", path: list }
+      - uses: actions/checkout@v4
+        with: { ref: musicpi-daw, path: daw }
+      - run: sudo apt-get update && sudo apt-get install -y qemu-user-static libc6-arm64-cross libstdc++6-arm64-cross libgomp1-arm64-cross python3-numpy
+      - run: |
+          set -o pipefail
+          chmod +x daw/tools/host daw/store/bin/*
+          python3 daw/tools/refresh.py --${{ matrix.kind }} list --jobs 4 | tee report.txt
+          python3 daw/tools/check_catalog.py list
+      - if: always()
+        run: cat report.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: |
+          cd list && git add -A
+          git diff --cached --quiet && exit 0
+          git config user.name "seren-a" && git config user.email "58183429+seren-a@users.noreply.github.com"
+          git commit -m "Neue Versionen (${{ matrix.kind }})"
+          git pull --rebase && git push
