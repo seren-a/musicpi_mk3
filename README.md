@@ -63,4 +63,4 @@ Wenn alles passt: `git switch musicpi-synths && git merge musicpi-synths-test &&
 - `check` prüft bei jedem Push auf einen der drei Branches, ob die Liste zu den Dateien passt.
 
 ## Lizenz
-`main` und die beiden Listen: MIT, siehe [LICENSE](LICENSE). `musicpi-daw` ist von MusicPI abgeleitet und steht deshalb unter GPL-3.0. Jedes Plugin hat seine eigene Lizenz.
+GPL-3.0 in allen Branches, siehe [LICENSE](LICENSE), weil die DAW von MusicPI abgeleitet ist. Jedes Plugin hat seine eigene Lizenz.
