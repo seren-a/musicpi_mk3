@@ -20,4 +20,4 @@ Was hier in `catalog.json` steht, sieht der Pi sofort. Der Branch `musicpi-daw` 
 | Liste prüfen | `python3 ../musicpi-daw/tools/check_catalog.py .`, läuft auch bei jedem Push |
 
 ## Lizenz
-Die Liste steht unter MIT ([LICENSE](LICENSE)). Jedes Plugin hat seine eigene Lizenz, sie steht im Eintrag.
+Die Liste steht unter GPL-3.0 ([LICENSE](LICENSE)). Jedes Plugin hat seine eigene Lizenz, sie steht im Eintrag.
