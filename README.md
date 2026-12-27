@@ -9,7 +9,7 @@ Auf dem Pi, als normaler Benutzer, ohne sudo. Vorher Projekt speichern.
 
     bash <(curl -fsSL https://raw.githubusercontent.com/seren-a/musicpi_mk3/musicpi-daw/install.sh)
 
-Danach am Gerät im Plugin-Browser **Get more**, oder im Terminal zum Beispiel `musicpi install plaits`. Mehr dazu steht im Branch `musicpi-daw`.
+Danach am Gerät zweimal BROWSER drücken, oder im Terminal `musicpi choose`. Mehr dazu steht im Branch `musicpi-daw`.
 
 ## Branches („Subrepos“)
 
