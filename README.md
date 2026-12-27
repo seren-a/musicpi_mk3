@@ -2,7 +2,7 @@
 
 Die Liste für den Plugin-Laden der [seren.a-Fassung von MusicPI](https://github.com/seren-a/musicpi_mk3/tree/musicpi-daw). Branch `musicpi-synths` in [musicpi_mk3](https://github.com/seren-a/musicpi_mk3), eigenständig, wird nicht in `main` gemergt. **[Alle Plugins ansehen](PLUGINS.md)**
 
-Am Gerät: Plugin-Browser, **Get more**. Im Terminal:
+Am Gerät: zweimal BROWSER. Im Terminal (`musicpi choose` zeigt eine Liste zum Anhaken):
 
     musicpi list synths
     musicpi install plaits
