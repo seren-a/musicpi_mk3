@@ -1,0 +1,17 @@
+# On every push: does the remote still work against the simulated Maschine and the simulated Cubase?
+name: check
+on:
+  push: { branches: ["musicpi-remote-cubase*"] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  remote:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y python3-numpy python3-pil python3-mido shellcheck
+      - run: shellcheck -S error install.sh mac.sh pi/setup.sh mac/*.command
+      - run: /usr/bin/python3 tests/test_pages.py
+      - run: /usr/bin/python3 tests/test_e2e.py
+      - run: /usr/bin/python3 tests/test_mac_link.py
+      - run: bash tests/test_install.sh

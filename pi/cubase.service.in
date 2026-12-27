@@ -1,0 +1,23 @@
+[Unit]
+Description=Cubase- und Nuendo-Controller auf der Maschine MK3
+PartOf=cubase.target
+Conflicts=maschinepi.service mixxx.service
+After=network.target maschinepi.service mixxx.service
+
+[Service]
+Type=simple
+User=@USER@
+SupplementaryGroups=audio plugdev
+Environment=HOME=@HOME@ PYTHONUNBUFFERED=1
+# Die DAW kann den HID-Treiber der MK3 abgehängt haben; MusicPI bringt dafür ein Skript mit.
+ExecStartPre=+-/usr/local/sbin/mpi-rebind-mk3-hid
+ExecStart=/usr/bin/python3 /opt/cubase-controller/run.py
+# Code 42 = SHIFT + SETTINGS gehalten: zurück ins Startmenü
+ExecStopPost=+/bin/sh -c 'if [ "$$EXIT_STATUS" = 42 ]; then systemctl --no-block isolate mode-selector.target; fi'
+SuccessExitStatus=42
+Restart=on-failure
+RestartSec=3
+Nice=-5
+
+[Install]
+WantedBy=cubase.target

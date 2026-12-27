@@ -1,0 +1,7 @@
+[Unit]
+Description=Maschine MK3 als Cubase-Controller
+Requires=multi-user.target
+After=multi-user.target
+Wants=cubase.service
+Conflicts=maschinepi.target mixxx.target
+AllowIsolate=yes
