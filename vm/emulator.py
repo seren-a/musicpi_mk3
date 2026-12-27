@@ -95,6 +95,7 @@ TRANSPORT = [
 KNOB_NAMES = ["k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"]
 UTILITY_KNOB_NAMES = ["micInGain", "headphoneVolume", "masterVolume"]
 ALL_KNOB_NAMES = KNOB_NAMES + UTILITY_KNOB_NAMES
+LIST_ONLY = 78   # colour of the NAV arrows, see EmulatorGui.knob_under
 KNOB_MAX_VALUES = {
     **{name: 999 for name in KNOB_NAMES},
     "micInGain": 4095,
@@ -1208,10 +1209,10 @@ class EmulatorGui:
             ("F11          Full screen on/off", False),
             ("", False),
             ("Navigation", True),
-            ("Up/Down      Walk through lists (also wheel over a display)", False),
+            ("Up/Down      Walk through lists (also wheel over a list)", False),
             ("Left/Right   Encoder pushed left/right", False),
             ("Enter        Encoder pressed", False),
-            ("Drag / wheel Knob (drag up or right for more)", False),
+            ("Drag / wheel Knob, or its value on a display", False),
             ("Scroll Nav   Stepper", False),
             ("", False),
             ("Press any key to close", True),
@@ -1242,6 +1243,20 @@ class EmulatorGui:
             self.windowed = pygame.display.get_surface().get_size()
             pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
             self.full = True
+
+    def knob_under(self, pos):
+        """The knob whose value stands at this place of a display, or None over a list.
+        The arrows around NAV are lit where there is a list, dim if it has knobs below."""
+        for screen, first in ((self.left_scr, 1), (self.right_scr, 5)):
+            if screen.collidepoint(pos):
+                y = (pos[1] - screen.y) * DISPLAY_H / screen.h
+                with self.state.lock:
+                    lit = self.state.led_indexed.get("navUp", 0)
+                    both = lit != 0 and lit != LIST_ONLY
+                if y < 24 or lit and not (both and y >= 228):
+                    return None
+                return f"k{first + min(3, int((pos[0] - screen.x) * 4 / screen.w))}"
+        return None
 
     def turn_knob(self, name, amount):
         """amount in units of the encoder; what is less than one is kept for the next time."""
@@ -1287,8 +1302,9 @@ class EmulatorGui:
                         self.tcp.send(pack_button(name, active))
                         return
 
+                under = self.knob_under(pos)
                 for name, rect in self.knob_rects.items():
-                    if rect.inflate(8, 8).collidepoint(pos):
+                    if rect.inflate(8, 8).collidepoint(pos) or name == under:
                         self.drag_knob, self.drag_from, self.drag_rest = name, pos, 0.0
                         if name in KNOB_NAMES:
                             self.held_button = f"knobTouch{name[1]}"
@@ -1361,8 +1377,9 @@ class EmulatorGui:
 
         elif event.type == pygame.MOUSEWHEEL:
             pos = self.paint.to_layout(pygame.mouse.get_pos())
+            under = self.knob_under(pos)
             for name, rect in self.knob_rects.items():
-                if rect.collidepoint(pos):
+                if rect.collidepoint(pos) or name == under:
                     # Only the eight display encoders have capacitive touch.
                     if name in KNOB_NAMES:
                         knob_num = name[1]
