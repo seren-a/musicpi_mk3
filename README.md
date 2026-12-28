@@ -138,6 +138,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.2 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.14.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.14.2 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

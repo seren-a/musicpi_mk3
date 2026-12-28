@@ -45043,7 +45043,7 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..138e1a4 100644
+index 8e77905..3018b19 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
 @@ -1,4 +1,7 @@
@@ -45680,7 +45680,24 @@ index 8e77905..138e1a4 100644
                  safeThis->windowManager_.showToast(DisplaySide::Left, ToastKind::Success,
                      "Pad " + juce::String(padId + 1) + ": "
                          + file.getFileNameWithoutExtension());
-@@ -2396,27 +2515,11 @@ void UiHost::openPianoRollForSelectedChannel()
+@@ -2283,6 +2402,7 @@ void UiHost::openFilePreviewOnRight()
+     rawPreview->setOnRenameRequested([browser](const juce::File& file) {
+         browser->beginRename(file);
+     });
++    rawPreview->setOnClose([this] { juce::Component::SafePointer<UiHost> safe(this); juce::MessageManager::callAsync([safe] { if (safe != nullptr) safe->dismissFileDialog(); }); });
+     rawPreview->setOnDeleteRequested([this, browser](const juce::File& file) {
+         pushDeleteConfirm(file, browser);
+     });
+@@ -2318,7 +2438,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
+ {
+     showOptionDialog(
+         "Load Project",
+-        "Load " + file.getFileNameWithoutExtension() + "?",
++        "Load " + file.getFileNameWithoutExtension() + "? Unsaved changes will be lost.",
+         {
+             OptionDialogComponent::Button{
+                 .label = "Load",
+@@ -2396,27 +2516,11 @@ void UiHost::openPianoRollForSelectedChannel()
      if (pattern == nullptr)
          return;
  
@@ -45713,7 +45730,7 @@ index 8e77905..138e1a4 100644
  
      if (midiClip == nullptr)
          return;
-@@ -2443,65 +2546,30 @@ void UiHost::enterKeyboardMode()
+@@ -2443,65 +2547,30 @@ void UiHost::enterKeyboardMode()
      keyboardModeActive_ = true;
      updateKeyboardLed();
  
@@ -45796,7 +45813,7 @@ index 8e77905..138e1a4 100644
      });
  
      windowManager_.open(std::move(widget), DisplaySide::Right);
-@@ -2516,20 +2584,14 @@ void UiHost::exitKeyboardMode()
+@@ -2516,20 +2585,14 @@ void UiHost::exitKeyboardMode()
      updateKeyboardLed();
      updateFixedVelocityLed();
  
@@ -45821,7 +45838,7 @@ index 8e77905..138e1a4 100644
          pitch = -1;
          keyboardPendingRec_[i].active = false;
      }
-@@ -2554,33 +2616,67 @@ void UiHost::emergencyPanic()
+@@ -2554,33 +2617,67 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -45904,7 +45921,7 @@ index 8e77905..138e1a4 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2694,8 @@ void UiHost::updateModeLeds()
+@@ -2598,7 +2695,8 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -45914,7 +45931,7 @@ index 8e77905..138e1a4 100644
                           + (stepModeActive ? "step" : "no-step");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2714,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2715,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -45923,7 +45940,7 @@ index 8e77905..138e1a4 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2734,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2735,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -45931,7 +45948,7 @@ index 8e77905..138e1a4 100644
      control.endLedBatch();
  }
  
-@@ -2658,7 +2756,7 @@ juce::String UiHost::describeCurrentPadSource() const
+@@ -2658,7 +2757,7 @@ juce::String UiHost::describeCurrentPadSource() const
      // Legacy helper — the widget now reads slot info directly from the bank
      // via updateKeyboardWidget. Kept for other call sites that may still
      // want a source label.
@@ -45940,7 +45957,7 @@ index 8e77905..138e1a4 100644
  }
  
  void UiHost::toggleArp()
-@@ -2703,18 +2801,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2802,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -45961,7 +45978,7 @@ index 8e77905..138e1a4 100644
          return;
      }
  
-@@ -2753,6 +2844,12 @@ public:
+@@ -2753,6 +2845,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -47589,7 +47606,7 @@ index 1efd35a..4be3fc1 100644
          if (!slot.isEnabled)
          {
 diff --git a/src/ui/components/ListComponent.cpp b/src/ui/components/ListComponent.cpp
-index 9b7f8fa..dd02ed9 100644
+index 9b7f8fa..d0ebcdd 100644
 --- a/src/ui/components/ListComponent.cpp
 +++ b/src/ui/components/ListComponent.cpp
 @@ -16,8 +16,8 @@ const juce::Colour kRowEvenColour   = UiTheme::kBackgroundDark.brighter(0.05f);
@@ -47603,6 +47620,34 @@ index 9b7f8fa..dd02ed9 100644
  
  juce::Colour rowColourForIndex(int index, bool isSelected)
  {
+@@ -458,6 +458,14 @@ void ListComponent::moveSelection(int delta)
+     setSelectedIndex(newIndex);
+ }
+ 
++bool ListComponent::selectRowAt(int y)
++{
++    const int row = (y + viewport.getViewPositionY()) / juce::jmax(1, rowHeight);
++    if (y < 0 || ! juce::isPositiveAndBelow(row, static_cast<int>(visibleItems.size()))) return false;
++    setSelectedIndex(row);
++    return true;
++}
++
+ void ListComponent::activateSelection()
+ {
+     if (selectedIndex < 0 || selectedIndex >= static_cast<int>(visibleItems.size()))
+diff --git a/src/ui/components/ListComponent.h b/src/ui/components/ListComponent.h
+index bf46353..e47d11a 100644
+--- a/src/ui/components/ListComponent.h
++++ b/src/ui/components/ListComponent.h
+@@ -67,6 +67,8 @@ public:
+ 
+     void invokeSelection();
+     void moveSelection(int delta);
++    /** y in the list as it is on the display. False if there is no row. */
++    bool selectRowAt(int y);
+     void expandSelection();
+     void collapseSelection();
+ 
 diff --git a/src/ui/components/OptionDialogComponent.cpp b/src/ui/components/OptionDialogComponent.cpp
 index a98cc70..07346e5 100644
 --- a/src/ui/components/OptionDialogComponent.cpp
@@ -49640,10 +49685,125 @@ index 86db2a3..d6a88b0 100644
      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqualiserWidget)
  };
 diff --git a/src/ui/widget/FileBrowserWidget.cpp b/src/ui/widget/FileBrowserWidget.cpp
-index 69f8713..77ad2d1 100644
+index 69f8713..1fd1fc8 100644
 --- a/src/ui/widget/FileBrowserWidget.cpp
 +++ b/src/ui/widget/FileBrowserWidget.cpp
-@@ -399,9 +399,9 @@ void FileBrowserWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
+@@ -43,10 +43,9 @@ void FileBrowserWidget::onActivated(int offset)
+     rebuildList();
+     enterMode(initialMode_);
+ 
+-    // Start with nothing selected so the preview stays blank and d1 (Save)
+-    // is disabled until the user deliberately marks an entry.
++    // The preview goes by this
+     if (state_.isValid())
+-        state_.setProperty(FileDialogStateKeys::kSelectedFile, juce::String(), nullptr);
++        state_.setProperty(FileDialogStateKeys::kSelectedFile, list_.getSelectedId(), nullptr);
+ }
+ 
+ void FileBrowserWidget::onDeactivated()
+@@ -84,49 +83,24 @@ std::vector<Option> FileBrowserWidget::getOptions(int page)
+         const juce::File selectedFile = haveSelection
+             ? juce::File(selectedItem->id) : juce::File();
+ 
+-        // d1 Save — behaviour depends on context:
+-        //   - nothing saved + no selection → acts as Save As (no other save path)
+-        //   - a list entry is marked          → save over it (with confirm)
+-        //   - have a current project, no mark → save in place (no confirm needed)
+-        //   - else                            → disabled
++        juce::ignoreUnused(selectedFile);
++        // d1 Load the marked one. Enter and a double click do the same.
++        Option load;
++        load.id = "file.load";
++        load.label = "Load";
++        load.state = haveSelection ? OptionState::Enabled : OptionState::Disabled;
++        load.onInvoke = [this]() { confirmLoadForTesting(); };
++
++        // d2 Save, always the project that is open, never over the marked one
+         Option save;
+         save.id = "file.save";
+-        if (haveSelection)
+-        {
+-            save.label = "Save over";
+-            save.state = OptionState::Enabled;
+-            save.onInvoke = [this, selectedFile]() {
+-                auto* wm = windowManager();
+-                if (wm == nullptr) return;
+-                const juce::String name = selectedFile.getFileNameWithoutExtension();
+-                wm->showDialog(std::make_unique<ConfirmDialog>(
+-                    juce::String("Overwrite?"),
+-                    juce::String("Save over '") + name + "'?",
+-                    juce::String("Overwrite"),
+-                    [this, selectedFile]() {
+-                        if (engine().saveProjectToFile(selectedFile))
+-                            showToast(ToastKind::Success, "Saved over '"
+-                                      + selectedFile.getFileNameWithoutExtension() + "'");
+-                        else
+-                            showToast(ToastKind::Error, "Save failed");
+-                    }));
+-            };
+-        }
+-        else if (haveCurrent)
+-        {
+-            save.label = "Save";
+-            save.state = OptionState::Enabled;
+-            save.onInvoke = [this]() {
+-                if (engine().saveCurrentProject()) showToast(ToastKind::Success, "Saved");
+-                else                               showToast(ToastKind::Error, "Save failed");
+-            };
+-        }
+-        else
+-        {
+-            save.label = "Save as...";
+-            save.state = OptionState::Enabled;
+-            save.onInvoke = [this]() { enterMode(Mode::SaveAs); };
+-        }
++        save.label = "Save";
++        save.state = OptionState::Enabled;
++        save.onInvoke = [this, haveCurrent]() {
++            if (! haveCurrent) { enterMode(Mode::SaveAs); return; }
++            if (engine().saveCurrentProject()) showToast(ToastKind::Success, "Saved '" + engine().getCurrentProjectFile().getFileNameWithoutExtension() + "'");
++            else                               showToast(ToastKind::Error, "Save failed");
++        };
+ 
+         Option saveAs;
+         saveAs.id = "file.saveAs";
+@@ -154,16 +128,8 @@ std::vector<Option> FileBrowserWidget::getOptions(int page)
+                 }));
+         };
+ 
+-        Option close;
+-        close.id = "file.close";
+-        close.label = "Close";
+-        close.state = OptionState::Enabled;
+-        close.onInvoke = [this]() {
+-            if (dismissRequested_) dismissRequested_();
+-        };
+-
+-        // d1 Save · d2 Save as... · d3 New · d4 Close
+-        opts = { save, saveAs, newProject, close };
++        // Closing is on the right, next to the preview
++        opts = { load, save, saveAs, newProject };
+     }
+     else if (mode_ == Mode::SaveAsOverwrite)
+     {
+@@ -384,8 +350,14 @@ void FileBrowserWidget::rebuildList()
+     }
+     list_.setItems(std::move(items));
+     list_.refreshContent();
+-    // No auto-select — Save (d1) must be explicitly unlocked by the user
+-    // marking an entry (or by an existing save file for save-in-place).
++    // The one that is open, or else the newest, so that Load works right away
++    if (list_.getSelectedItem() == nullptr && ! filteredProjects_.empty())
++    {
++        // state_ is there once the page is open, and the engine with it
++        if (state_.isValid()) list_.setSelectedId(engine().getCurrentProjectFile().getFullPathName());
++        if (list_.getSelectedItem() == nullptr)
++            list_.setSelectedId(filteredProjects_.front().getFullPathName());
++    }
+ }
+ 
+ void FileBrowserWidget::paint(juce::Graphics& g)
+@@ -399,9 +371,9 @@ void FileBrowserWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
      // Task 1 renders only the list / empty state. Further states in later tasks.
      if (filteredProjects_.empty())
      {
@@ -49655,11 +49815,95 @@ index 69f8713..77ad2d1 100644
                           bounds.reduced(8),
                           juce::Justification::centred, 2);
      }
+@@ -420,6 +392,13 @@ void FileBrowserWidget::handleButton(const controller_events::ButtonEvent& e)
+     else if (e.name == "navPush") list_.invokeSelection();
+ }
+ 
++void FileBrowserWidget::handlePointer(const controller_events::PointerEvent& e)
++{
++    using Kind = controller_events::PointerEvent::Kind;
++    if (e.kind == Kind::Wheel) list_.moveSelection(e.amount > 0 ? -1 : 1);
++    else if (e.kind == Kind::Down && list_.selectRowAt(e.y) && e.amount >= 2.0f) list_.invokeSelection();
++}
++
+ void FileBrowserWidget::setSelectedFileForTesting(const juce::File& file)
+ {
+     if (!state_.isValid()) return;
+@@ -555,9 +534,10 @@ void FileBrowserWidget::confirmLoadForTesting()
+     if (filteredProjects_.empty()) return;
+     if (state_.isValid())
+     {
+-        const auto path = state_.getProperty(FileDialogStateKeys::kSelectedFile).toString();
+-        juce::File file(path);
+-        if (!file.existsAsFile()) return;
++        // What is marked on the display counts
++        const auto marked = list_.getSelectedId();
++        juce::File file(marked.isNotEmpty() ? marked : state_.getProperty(FileDialogStateKeys::kSelectedFile).toString());
++        if (!file.existsAsFile()) { showToast(ToastKind::Warning, "That project is no longer there"); return; }
+         // Delegate to UiHost: request a confirm dialog via the dismiss-callback pattern.
+         if (loadRequested_) loadRequested_(file);
+     }
+diff --git a/src/ui/widget/FileBrowserWidget.h b/src/ui/widget/FileBrowserWidget.h
+index 3c8c29b..2517e84 100644
+--- a/src/ui/widget/FileBrowserWidget.h
++++ b/src/ui/widget/FileBrowserWidget.h
+@@ -39,6 +39,10 @@ public:
+ 
+     void handleButton(const controller_events::ButtonEvent& e) override;
+ 
++    /** A click marks a project, a double click loads it. */
++    juce::Rectangle<int> pointerArea() const override { return mode_ == Mode::Browse ? getLocalBounds() : juce::Rectangle<int>(); }
++    void handlePointer(const controller_events::PointerEvent&) override;
++
+     Mode getMode() const { return mode_; }
+     void setInitialMode(Mode m) { initialMode_ = m; }
+ 
 diff --git a/src/ui/widget/FilePreviewWidget.cpp b/src/ui/widget/FilePreviewWidget.cpp
-index 4f4ad3c..1014f62 100644
+index 4f4ad3c..013d251 100644
 --- a/src/ui/widget/FilePreviewWidget.cpp
 +++ b/src/ui/widget/FilePreviewWidget.cpp
-@@ -176,7 +176,7 @@ void FilePreviewWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
+@@ -43,7 +43,7 @@ std::vector<std::string> FilePreviewWidget::requiredResources(int page)
+ {
+     if (page != 0) return {};
+     // Claim d7 + d8 (slot 3 + 4 on the right panel) for Rename / Delete.
+-    return { "d7", "d8" };
++    return { "d5", "d7", "d8" };
+ }
+ 
+ std::vector<Option> FilePreviewWidget::getOptions(int page)
+@@ -72,8 +72,15 @@ std::vector<Option> FilePreviewWidget::getOptions(int page)
+         if (f.existsAsFile() && onDelete_) onDelete_(f);
+     };
+ 
+-    // Layout: d5 empty · d6 empty · d7 Rename · d8 Delete
+-    return { {}, {}, rename, del };
++    Option blank, close;
++    blank.state = OptionState::Empty;
++    close.id = "file.close";
++    close.label = "Close";
++    close.state = OptionState::Enabled;
++    close.onInvoke = [this]() { if (onClose_) onClose_(); };
++
++    // Layout: d5 Close · d6 empty · d7 Rename · d8 Delete
++    return { close, blank, rename, del };
+ }
+ 
+ void FilePreviewWidget::applyPreview(PreviewData data)
+@@ -102,6 +109,13 @@ FilePreviewWidget::PreviewData FilePreviewWidget::parseMpiFile(const juce::File&
+         if (auto transport = state.getChildWithName("transport"); transport.isValid())
+             data.tempoBpm = static_cast<double>(transport.getProperty("tempoBpm", 0.0));
+ 
++        // The tempo itself is kept in the edit beside it
++        if (data.tempoBpm <= 0.0)
++            if (const auto edit = juce::parseXML(file.withFileExtension("tracktionedit")))
++                if (const auto* seq = edit->getChildByName("TEMPOSEQUENCE"))
++                    if (const auto* tempo = seq->getChildByName("TEMPO"))
++                        data.tempoBpm = tempo->getDoubleAttribute("bpm", 0.0);
++
+         if (auto pads = state.getChildWithName("pads"); pads.isValid())
+         {
+             for (int i = 0; i < pads.getNumChildren(); ++i)
+@@ -176,7 +190,7 @@ void FilePreviewWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
  {
      if (!preview_.isValid)
      {
@@ -49668,7 +49912,7 @@ index 4f4ad3c..1014f62 100644
          g.setFont(juce::Font(juce::FontOptions(12.0f)));
          g.drawFittedText("Select a project to preview",
                           bounds.reduced(8),
-@@ -189,11 +189,11 @@ void FilePreviewWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
+@@ -189,11 +203,11 @@ void FilePreviewWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
      // Subtitle — modified time + size
      {
          auto header = area.removeFromTop(14);
@@ -49682,7 +49926,7 @@ index 4f4ad3c..1014f62 100644
                           header, juce::Justification::centredLeft, 1);
      }
  
-@@ -202,7 +202,7 @@ void FilePreviewWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
+@@ -202,7 +216,7 @@ void FilePreviewWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<i
      // Stats line
      {
          auto statsRow = area.removeFromTop(16);
@@ -49691,6 +49935,27 @@ index 4f4ad3c..1014f62 100644
          g.setFont(juce::Font(juce::FontOptions(12.0f)));
          auto statsText = "BPM: " + juce::String(preview_.tempoBpm, 1)
                         + "   Pads: " + juce::String(preview_.padsLoaded) + "/16"
+diff --git a/src/ui/widget/FilePreviewWidget.h b/src/ui/widget/FilePreviewWidget.h
+index 568d433..57e344d 100644
+--- a/src/ui/widget/FilePreviewWidget.h
++++ b/src/ui/widget/FilePreviewWidget.h
+@@ -49,6 +49,8 @@ public:
+     void setOnRenameRequested(std::function<void(const juce::File&)> cb) { onRename_ = std::move(cb); }
+     void setOnDeleteRequested(std::function<void(const juce::File&)> cb) { onDelete_ = std::move(cb); }
+ 
++    void setOnClose(std::function<void()> cb) { onClose_ = std::move(cb); }
++
+     void paint(juce::Graphics& g) override;
+     void paintPage(juce::Graphics& g, int page, juce::Rectangle<int> bounds) override;
+ 
+@@ -72,6 +74,7 @@ private:
+     void applyPreview(PreviewData data);
+ 
+     void loadPreviewAsync(const juce::File& file);
++    std::function<void()> onClose_;
+     std::atomic<int> loadEpoch_ { 0 };
+ 
+     juce::ValueTree state_;
 diff --git a/src/ui/widget/GroupDetailsDialog.cpp b/src/ui/widget/GroupDetailsDialog.cpp
 index d6aec85..fbb2b60 100644
 --- a/src/ui/widget/GroupDetailsDialog.cpp
@@ -54037,6 +54302,27 @@ index 0000000..b19f689
 +    f.router.releaseAll();
 +    EXPECT_TRUE(f.sent.empty());
 +}
+diff --git a/tests/FileBrowserWidgetTests.cpp b/tests/FileBrowserWidgetTests.cpp
+index bb6a121..474c859 100644
+--- a/tests/FileBrowserWidgetTests.cpp
++++ b/tests/FileBrowserWidgetTests.cpp
+@@ -212,9 +212,13 @@ TEST_F(FileBrowserWidgetTests, OkDispatchesLoadRequestCallback)
+     wm.open(std::move(browser), DisplaySide::Left);
+     auto* w = dynamic_cast<FileBrowserWidget*>(wm.getWidget(DisplaySide::Left));
+ 
+-    // Browser no longer auto-selects — the user has to mark an entry first.
+-    w->setSelectedFileForTesting(file);
+-    w->confirmLoadForTesting();
++    // The only project is marked already, and D1 loads it
++    const auto options = w->getOptions(0);
++    ASSERT_EQ(options.size(), 4u);
++    EXPECT_EQ(options[0].label, "Load");
++    ASSERT_EQ(options[0].state, OptionState::Enabled);
++    EXPECT_EQ(s.getProperty(FileDialogStateKeys::kSelectedFile).toString(), file.getFullPathName());
++    options[0].onInvoke();
+     EXPECT_TRUE(loadRequested);
+     EXPECT_EQ(requestedFile.getFullPathName(), file.getFullPathName());
+ 
 diff --git a/tests/GroupWidgetTests.cpp b/tests/GroupWidgetTests.cpp
 index be82e46..7bef78e 100644
 --- a/tests/GroupWidgetTests.cpp
