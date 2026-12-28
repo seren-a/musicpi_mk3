@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true }
 
 local M = {}
 local function here() return pages[state.view] end

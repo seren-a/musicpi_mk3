@@ -34,6 +34,7 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | KEYBOARD | die Pads werden Tasten und spielen den Sound in Tonhöhen |
 | STEP | die Pads werden die 16 Steps dieses Sounds, bei Samples genauso wie bei Synths. Bei einem Synth stellt Regler 1 die Note des Steps ein. Mehr als 16 Steps: Pfeiltasten |
 | PATTERN | alle Sounds der Gruppe untereinander. Ein Pattern gehört zur Gruppe |
+| SHIFT + PATTERN | **Metre**: Raster, Tuplet, Länge und Tempo je Pad, und wie ein neues Pattern einsetzt (siehe „Polymetrik“) |
 | PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays |
 | CHANNEL | was in das Pad hineingeht und wohin es geht: MIDI, Audio, Sends, Ausgang |
 
@@ -113,6 +114,24 @@ Dafür schaltet der Installer die Bluetooth-MIDI-Funktion von PipeWire ab, sonst
 
 Automationen und Locks gehören zu dem Pattern, in dem sie entstanden sind, auch im Song. Auf der Automation-Seite macht D6 **All patterns** daraus eine für alle. Beim Kopieren eines Patterns kommen sie mit. „Clear pattern“ löscht nur die Noten.
 
+
+### Polymetrik, Polyrhythmik und Patternwechsel
+
+**SHIFT + PATTERN** öffnet die Seite Metre für das gewählte Pad. D2 **All pads** ändert alle Pads der Gruppe zusammen, D4 **Follow group** nimmt das eigene Taktmaß wieder weg.
+
+| Regler | |
+|---|---|
+| 1 Grid | 1/4 bis 1/64 |
+| 2 Tuplet | gerade, 3:2, 5:4, 6:4, 7:4, 9:8 bis 13:8. Mehr oder weniger Steps in derselben Zeit: **Polyrhythmik** |
+| 3 Steps | Länge des Pads. 13 Steps gegen 16: gleich schnelle Steps, andere Länge, das ist **Polymetrik**. Links steht, nach wie vielen Takten beide wieder zusammen beginnen |
+| 4 Speed | 1/8x bis 4x |
+| 5 New pattern | **From step 1** oder **Keep place** (läuft an derselben Stelle weiter) |
+| 6, 7 | Takte und Steps pro Takt der Gruppe, für alle Pads ohne eigenes Taktmaß |
+
+D5 bis D8 legen fest, wann ein neu gewähltes Pattern einsetzt: **Now**, **Next beat**, **Next bar** oder **Pattern end**. Bis dahin spielt das alte weiter, zu sehen und zu bearbeiten ist schon das neue. Die Einstellung gehört zur Gruppe.
+
+Kurze Pads wiederholen sich von selbst. Noten bleiben beim Ändern von Raster oder Länge liegen, wo sie sind: Was hinter dem Ende liegt, schweigt nur und kommt mit mehr Steps zurück. Zum Ansehen eines feinen Rasters auf der Patternseite **SHIFT + Regler 2 (Zoom)**: Ein Pad steht dann für 2, 4, 8 oder 16 Steps.
+
 ## Dynamics: Gate und Kompressor je Kanal
 Im Mixer Kanal wählen, dann D7 **Add Dynamics**. Links die Kennlinie, Pegel und Reduktion, rechts die letzten gut zwei Sekunden: Eingang als Fläche, Ausgang als Linie, Reduktion von oben, geschlossenes Gate unten markiert. D1 und D2 wechseln zwischen Kompressor und Gate. Das Gate ist ab Werk aus (**Gate Range** aufdrehen). **Key Low Cut** nimmt Bass aus der Steuerung. Kein Look-ahead, also keine Latenz. Makros, LFOs, Automation und Locks gehen wie bei jedem Plugin.
 
@@ -167,6 +186,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.1.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.16.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.17.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.
