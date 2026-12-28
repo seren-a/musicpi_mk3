@@ -94,6 +94,7 @@ function kit.plugin()
   return p
 end
 function kit.look() if kit.dress then return kit.dress end; local p = kit.plugin(); return p and p.look or neutral end
+function kit.own(id) return not id:find("[-:]") end               -- an effect StepFX brings along
 function kit.family() return identity.families[kit.look().family] or identity.families.studio end
 function kit.name(i) if i < 0 then return "Macro " .. -i end; local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
 -- The same with the plugin in front, where one page speaks for several (Relay)

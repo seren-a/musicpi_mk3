@@ -13,6 +13,8 @@
 #include <lv2/midi/midi.h>
 #include <lv2/time/time.h>
 #include <lv2/urid/urid.h>
+#include <lv2/state/state.h>
+#include <stdatomic.h>
 #include "plugin_api_v1.h"
 #include "audio_fx_api_v2.h"
 #include "midi_fx_api_v1.h"
@@ -38,7 +40,7 @@ typedef struct {
     int is_fx, is_mfx, np; uint32_t cap; LV2_Atom_Sequence *out; double tick, beat, hold; Sidechain *sc; uint32_t scpos; Rs side; int play, trig, since, note; float env; Param p[MAXP]; const float *port[MAXP]; float last[MAXP]; 
     const LV2_Atom_Sequence *in; const float *ain[2]; float *aout[2];
     LV2_URID seq, midi, tpos, tbpm, tspeed, tbeat, tbar, tbpb, aobj, ablank, aflt, adbl, aint, along;
-    double rate; Rs up, dn; int16_t buf[BLK * 2]; int fill;
+    LV2_URID str, vals; atomic_int restored; int resync; double rate; Rs up, dn; int16_t buf[BLK * 2]; int fill;
     Midi q[MAXMIDI]; uint32_t qf[MAXMIDI]; int nq;
 } Self;
 
@@ -115,6 +117,30 @@ static void send_param(Self *s, int i, float v) {
     if (s->is_mfx) s->mfx->set_param(s->inst, p->key, o); else if (s->is_fx) s->fx->set_param(s->inst, p->key, o); else s->gen->set_param(s->inst, p->key, o);
 }
 
+/* What the module itself says a knob stands at. A preset moves knobs without telling the host. 0: it does not say. */
+static int read_param(Self *s, int i, float *v) {
+    Param *p = &s->p[i]; char b[1024] = "", *e; if (p->type == 4) return 0;
+    int n = s->is_mfx ? (s->mfx->get_param ? s->mfx->get_param(s->inst, p->key, b, sizeof b) : -1) : s->is_fx ? (s->fx->get_param ? s->fx->get_param(s->inst, p->key, b, sizeof b) : -1) : s->gen->get_param ? s->gen->get_param(s->inst, p->key, b, sizeof b) : -1;
+    if (n <= 0) return 0; b[n < (int)sizeof b ? n : (int)sizeof b - 1] = 0;
+    for (int k = 0; k < p->nopt; k++) if (!strcmp(b, p->opt[k])) { *v = (float)k; return 1; }
+    float x = strtof(b, &e); if (e == b || !isfinite(x)) return 0;
+    *v = p->type ? roundf(x) : x; return 1;
+}
+/* The state holds one line with what every knob stands at, "x" where the module does not say. The DAW reads it after a preset
+ * was chosen; the ports themselves are saved by the host. */
+static LV2_State_Status st_save(LV2_Handle h, LV2_State_Store_Function store, LV2_State_Handle sh, uint32_t fl, const LV2_Feature *const *ft) {
+    (void)fl; (void)ft; Self *s = h; char *b = malloc(s->np * 24 + 8); size_t n = 0; if (!b) return LV2_STATE_ERR_NO_SPACE; n = sprintf(b, "v1");
+    for (int i = 0; i < s->np; i++) { float v; int wait = s->port[i] && *s->port[i] != s->last[i]; /* turned, but not told to the module yet */
+        n += !wait && !s->resync && read_param(s, i, &v) && fabsf(v) < 1e9f ? sprintf(b + n, " %.6g", v) : sprintf(b + n, " x"); }
+    LV2_State_Status r = store(sh, s->vals, b, n + 1, s->str, LV2_STATE_IS_POD | LV2_STATE_IS_PORTABLE); free(b); return r;
+}
+static LV2_State_Status st_restore(LV2_Handle h, LV2_State_Retrieve_Function get, LV2_State_Handle sh, uint32_t fl, const LV2_Feature *const *ft) {
+    (void)fl; (void)ft; Self *s = h; size_t n = 0; uint32_t t = 0, f = 0;
+    if (get(sh, s->vals, &n, &t, &f)) atomic_store(&s->restored, 1); /* not in projects from before: their ports did not follow presets */
+    return LV2_STATE_SUCCESS;
+}
+static const void *extension(const char *uri) { static const LV2_State_Interface S = { st_save, st_restore }; return strcmp(uri, LV2_STATE__interface) ? NULL : &S; }
+
 static void cleanup(LV2_Handle h) {
     Self *s = h; if (s->inst) { if (s->is_mfx) s->mfx->destroy_instance(s->inst); else if (s->is_fx) s->fx->destroy_instance(s->inst); else s->gen->destroy_instance(s->inst); }
     for (int i = 0; i < s->np; i++) { for (int j = 0; j < s->p[i].nopt; j++) free(s->p[i].opt[j]); free(s->p[i].opt); }
@@ -128,7 +154,7 @@ static LV2_Handle instantiate(const LV2_Descriptor *d, double rate, const char *
     s->seq = U(LV2_ATOM__Sequence); s->midi = U(LV2_MIDI__MidiEvent); s->tpos = U(LV2_TIME__Position); s->tbpm = U(LV2_TIME__beatsPerMinute);
     s->tspeed = U(LV2_TIME__speed); s->tbeat = U(LV2_TIME__barBeat); s->tbar = U(LV2_TIME__bar); s->tbpb = U(LV2_TIME__beatsPerBar);
     s->aobj = U(LV2_ATOM__Object); s->ablank = U(LV2_ATOM__Blank); s->aflt = U(LV2_ATOM__Float); s->adbl = U(LV2_ATOM__Double);
-    s->aint = U(LV2_ATOM__Int); s->along = U(LV2_ATOM__Long);
+    s->aint = U(LV2_ATOM__Int); s->along = U(LV2_ATOM__Long); s->str = U(LV2_ATOM__String); s->vals = U("urn:schwung-lv2:values");
     char path[1024], dir[1024], so[256] = "dsp.so";
     snprintf(dir, sizeof dir, "%s/module", bundle);
     snprintf(path, sizeof path, "%s/dsp_name", bundle); FILE *f = fopen(path, "r");
@@ -139,11 +165,14 @@ static LV2_Handle instantiate(const LV2_Descriptor *d, double rate, const char *
     move_plugin_init_v2_fn gi = (move_plugin_init_v2_fn)dlsym(s->dl, MOVE_PLUGIN_INIT_V2_SYMBOL);
     audio_fx_init_v2_fn fi = (audio_fx_init_v2_fn)dlsym(s->dl, AUDIO_FX_INIT_V2_SYMBOL);
     midi_fx_init_fn mi = (midi_fx_init_fn)dlsym(s->dl, MIDI_FX_INIT_SYMBOL);
+    /* Helm and Vial point HOME at a folder of their own, and the DAW would then keep its projects there. */
+    char home[1024]; const char *h0 = getenv("HOME"); if (h0) snprintf(home, sizeof home, "%s", h0);
     if (mi && !fi && !gi) { s->mfx = mi((const struct host_api_v1 *)&g_host); s->is_mfx = 1; if (s->mfx) s->inst = s->mfx->create_instance(dir, NULL); }
     else if (fi) { *(void **)&s->fx_midi = dlsym(s->dl, "move_audio_fx_on_midi"); s->fx = fi(&g_host); s->is_fx = 1; if (s->fx) s->inst = s->fx->create_instance(dir, NULL);
         /* on_midi came later: modules built before it hand over a shorter struct, so only believe a pointer into the module itself */
         Dl_info a, b; if (s->fx && !s->fx_midi && s->fx->on_midi && dladdr((void *)fi, &a) && dladdr((void *)s->fx->on_midi, &b) && a.dli_fbase == b.dli_fbase) s->fx_midi = s->fx->on_midi; }
     else if (gi) { s->gen = gi(&g_host); if (s->gen) s->inst = s->gen->create_instance(dir, NULL); }
+    const char *h1 = getenv("HOME"); if (h0 && (!h1 || strcmp(home, h1))) setenv("HOME", home, 1);
     if (!s->inst) { fprintf(stderr, "schwung-lv2: module did not start: %s\n", path); cleanup(s); return NULL; }
     load_params(s, bundle); s->rate = rate; s->beat = -1;
     double cut = .92 * fmin(1, rate / MOVE_SAMPLE_RATE);
@@ -223,8 +252,11 @@ static void run(LV2_Handle h, uint32_t n) {
     if (b0 >= 0) { g_beat = b0; s->beat = g_play ? b0 + n * g_bpm / 60 / s->rate : b0; } /* carry on if the host reports only changes */
     /* Send only what differs from the module's own state. Preset, bank, kit ... go first; the
      * other knobs follow 400 ms later, or a restored project would be overwritten by its preset. */
-    double t = now_ms(); if (t >= s->hold) { int sel = 0;
+    double t = now_ms(); if (atomic_exchange(&s->restored, 0)) s->resync = 1;
+    if (t >= s->hold) { int sel = 0;
         for (int k = 1; k >= 0; k--) { if (!k && sel) { s->hold = t + 400; break; }
+            /* After a restore the ports are right, and the preset has moved knobs away from them */
+            if (!k && s->resync) { s->resync = 0; for (int i = 0; i < s->np; i++) { float v; if (!s->p[i].sel && read_param(s, i, &v)) s->last[i] = v; } }
             for (int i = 0; i < s->np; i++) if (s->p[i].sel == k && s->port[i] && *s->port[i] != s->last[i]) { s->last[i] = *s->port[i]; send_param(s, i, s->last[i]); sel |= k; } } }
     if (s->is_mfx) { run_midi(s, n, b0, was); s->play = g_play; return; }
     if (s->sc) { float t[256][2]; sc_sync(s->sc, &s->scpos, n); for (uint32_t o = 0; o < n;) { uint32_t k = n - o < 256 ? n - o : 256; sc_read(s->sc, &s->scpos, t, k); for (uint32_t i = 0; i < k; i++) rs_push(&s->side, t[i][0], t[i][1]); o += k; } }
@@ -241,7 +273,7 @@ static void run(LV2_Handle h, uint32_t n) {
         float l = 0, r = 0; if (rs_ready(&s->dn)) rs_pull(&s->dn, g_dn, &l, &r);
         s->aout[0][i] = l; s->aout[1][i] = r; }
 }
-static LV2_Descriptor D = { NULL, instantiate, connect, NULL, run, NULL, cleanup, NULL };
+static LV2_Descriptor D = { NULL, instantiate, connect, NULL, run, NULL, cleanup, extension };
 /* The plugin URI depends on the bundle, so read it from the file next to us. */
 LV2_SYMBOL_EXPORT const LV2_Descriptor *lv2_descriptor(uint32_t i) {
     static char uri[512]; if (i) return NULL;

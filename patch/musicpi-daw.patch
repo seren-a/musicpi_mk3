@@ -280,10 +280,10 @@ index 0000000..7c8c2c3
 +return surface
 diff --git a/lua/identity.lua b/lua/identity.lua
 new file mode 100644
-index 0000000..c218061
+index 0000000..2e9ee9d
 --- /dev/null
 +++ b/lua/identity.lua
-@@ -0,0 +1,487 @@
+@@ -0,0 +1,491 @@
 +-- Look and layout of the plugins. Generated, but yours to change: put a copy into
 +-- ~/maschinepi/lua/identity.lua. "areas" decides what the Map shows: a name and up
 +-- to 16 parameters, written with the names the plugin's author gave them.
@@ -596,6 +596,10 @@ index 0000000..c218061
 +    colours = { 0xe07fbd, 0xff4f8f, 0xffcfe0, 0xa96fc4 }, bg = 0x12080e, panel = 0x1e0f18, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
 +    icon = "p2,21,9.5,13.5,12.5,11.4,22,8.2 ^l2,3,2,21 ^l2,21,22,21 ^l11,3,11,9",
 +    main = "", areas = { { "Comp", "threshold ratio attack release knee makeup mix detector" }, { "Gate", "gate gateRange gateAttack gateRelease gateHold hysteresis keyLowCut" } } },
++  ["StepFX"] = { title = "StepFX", about = "Eight effects in steps", family = "studio", page = "stepfx",
++    colours = { 0xe07fbd, 0xff4f8f, 0xffcfe0, 0xa96fc4 }, bg = 0x12080e, panel = 0x1e0f18, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
++    icon = "r2,14,3,7 r7,9,3,12 r12,17,3,4 r17,4,3,17",
++    main = "", areas = {} },
 +  ["Relay"] = { title = "Relay", about = "Moves the whole channel", family = "studio",
 +    colours = { 0xff4f8f, 0xe07fbd, 0xffcfe0, 0xa96fc4 }, bg = 0x12080e, panel = 0x1e0f18, line = 0x3f2536, soft = 0xb397a9, high = 0x6f4961, text = 0xf3e6f0, on = 0x1a0a14,
 +    icon = "c4,12,3 l6,12,11,12 l11,12,18,5 l11,12,19,12 l11,12,18,19 c19,4.5,2.2 c20.5,12,2.2 c19,19.5,2.2",
@@ -773,10 +777,10 @@ index 0000000..c218061
 +return M
 diff --git a/lua/kit.lua b/lua/kit.lua
 new file mode 100644
-index 0000000..58f43a2
+index 0000000..a2ed3d7
 --- /dev/null
 +++ b/lua/kit.lua
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,383 @@
 +-- Shared by all pages: the plugin on show, its areas, and things to draw with.
 +-- A display is 480 x 272. Colours are 0xRRGGBB.
 +local identity = require "identity"
@@ -873,6 +877,7 @@ index 0000000..58f43a2
 +  return p
 +end
 +function kit.look() if kit.dress then return kit.dress end; local p = kit.plugin(); return p and p.look or neutral end
++function kit.own(id) return not id:find("[-:]") end               -- an effect StepFX brings along
 +function kit.family() return identity.families[kit.look().family] or identity.families.studio end
 +function kit.name(i) if i < 0 then return "Macro " .. -i end; local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
 +-- The same with the plugin in front, where one page speaks for several (Relay)
@@ -1161,10 +1166,10 @@ index 0000000..58f43a2
 +return kit
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..78f61df
+index 0000000..fb12ef9
 --- /dev/null
 +++ b/lua/main.lua
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,119 @@
 +-- What the two displays show and what the controls do. Every page is a script of
 +-- its own (page_*.lua) with some of these functions:
 +--   keys()            eight labels above the displays, "*" in front = lit
@@ -1180,13 +1185,17 @@ index 0000000..78f61df
 +local kit = require "kit"
 +local state = require "state"
 +local pages = {}
-+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp" } do pages[n] = require("page_" .. n) end
++for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets" } do pages[n] = require("page_" .. n) end
 +
 +-- These need no plugin and look the same whichever one is loaded
 +local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true }
 +
 +local M = {}
-+local function here() return pages[state.view] end
++-- StepFX has a page of its own in place of the plugin page
++local function here()
++  if state.view == "plugin" then local p = kit.plugin(); if p and p.look.page then return pages[p.look.page] end end
++  return pages[state.view]
++end
 +local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
 +
 +function state.go(view)
@@ -1273,7 +1282,7 @@ index 0000000..78f61df
 +  elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
 +  elseif name == "step" then with("step_key")
 +  elseif name == "plugin" then
-+    if shift then pi.command("editor") elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
++    if shift then if state.view == "presets" then state.go("plugin") else state.go("presets") end elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
 +  elseif name == "arrowLeft" or name == "arrowRight" then
 +    local d = name == "arrowRight" and 1 or -1
 +    if shift then pi.next_plugin(d); state.reset(); pi.redraw() else with("arrow", d) end
@@ -2496,6 +2505,401 @@ index 0000000..5b34908
 +      else g.text(x, 212, 17, locked and pi.text(p, locked) or pi.text(p), L.text, "center", true, 114) end
 +    end
 +  end
++end
++return M
+diff --git a/lua/page_presets.lua b/lua/page_presets.lua
+new file mode 100644
+index 0000000..c92fa71
+--- /dev/null
++++ b/lua/page_presets.lua
+@@ -0,0 +1,135 @@
++-- PRESETS of the plugin on show: SHIFT + PLUG-IN. Left and right load the one before or
++-- after, so that they can be tried out while playing.
++-- presets.list() load(name, own, number) save(name) remove(name, own) rename(name, new)
++local kit, S = require "kit", require "state"
++local M = { row = 1, show = "all", list = {}, all = {} }
++local ROWS = 7
++local LETTERS = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_&+#!()."
++local max, min = math.max, math.min
++
++local function read()
++  M.all, M.now = presets.list()
++  M.list = {}
++  for _, p in ipairs(M.all) do if M.show == "all" or p.own == (M.show == "own") then M.list[#M.list + 1] = p end end
++  M.row = kit.clamp(M.row, 1, max(1, #M.list))
++end
++local function to(name, own) for i, p in ipairs(M.list) do if p.name == name and (own == nil or p.own == own) then M.row = i; return end end end
++function M.enter() M.edit, M.sure, S.steps = nil, nil, false; read(); if M.now ~= "" then to(M.now) end end
++local function chosen() return M.list[M.row] end
++local function mine() for _, p in ipairs(M.all) do if p.own and p.name == M.now then return p end end end
++
++function M.keys()
++  if M.edit then return { "", "", "", "", "*Done", "Cancel", "Delete letter", "" } end
++  local p = chosen()
++  return { (M.show == "own" and "*" or "") .. "Own", (M.show == "factory" and "*" or "") .. "Factory", mine() and "Save" or "", "Save new",
++    p and "Load" or "", p and p.own and "Rename" or "", p and p.own and (M.sure and "*Sure?" or "Delete") or "", "Window" }
++end
++local function load()
++  local p = chosen()
++  if not p then return end
++  if presets.load(p.name, p.own, p.number) then M.now = p.name else pi.toast(p.name .. " cannot be loaded") end
++end
++-- A new one gets the next free name, which can be changed right away
++local function fresh()
++  local base = (M.now ~= "" and M.now or "Sound"):gsub("%s+%d+$", "")
++  local taken, n = {}, M.now ~= "" and 2 or 1
++  for _, p in ipairs(M.all) do taken[p.name] = true end
++  while taken[base .. " " .. n] do n = n + 1 end
++  return base .. " " .. n
++end
++local function edit(name) M.edit = { old = name, text = name, at = #name } end
++function M.press(i)
++  if M.edit then
++    local e = M.edit
++    if i == 5 then
++      local name = e.text:gsub("^%s+", ""):gsub("%s+$", "")
++      if name ~= e.old then
++        if name == "" or not presets.rename(e.old, name) then pi.toast("This name is taken or cannot be used"); return end
++      end
++      M.edit = nil; read(); to(name, true)
++    elseif i == 6 then M.edit = nil
++    elseif i == 7 and #e.text > 0 then e.text = e.text:sub(1, e.at - 1) .. e.text:sub(e.at + 1); e.at = max(1, min(e.at, #e.text)) end
++    return
++  end
++  local p, sure = chosen(), M.sure
++  M.sure = nil
++  if i == 1 then M.show = M.show == "own" and "all" or "own"; read(); to(M.now)
++  elseif i == 2 then M.show = M.show == "factory" and "all" or "factory"; read(); to(M.now)
++  elseif i == 3 then pi.toast(presets.save(M.now) and "Saved: " .. M.now or "Could not be saved"); read()
++  elseif i == 4 then
++    local name = fresh()
++    if presets.save(name) then if M.show == "factory" then M.show = "all" end; read(); to(name, true); edit(name) else pi.toast("Could not be saved") end
++  elseif i == 5 then load()
++  elseif i == 6 then edit(p.name)
++  elseif i == 7 then if sure then presets.remove(p.name, true); read() else M.sure = true end
++  elseif i == 8 then pi.command("editor") end
++end
++function M.push() if M.edit then M.edit.at = M.edit.at + 1; if M.edit.at > #M.edit.text then M.edit.text = M.edit.text .. " " end else load() end; pi.redraw() end
++function M.arrow(d) if M.edit then M.edit.at = kit.clamp(M.edit.at + d, 1, #M.edit.text) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)); load() end; pi.redraw() end
++local function letter(d)
++  local e = M.edit
++  local at = LETTERS:find(e.text:sub(e.at, e.at), 1, true) or 1
++  local c = LETTERS:sub((at - 1 + d) % #LETTERS + 1, (at - 1 + d) % #LETTERS + 1)
++  e.text = e.text:sub(1, e.at - 1) .. c .. e.text:sub(e.at + 1)
++end
++function M.wheel(d) M.sure = nil; if M.edit then letter(d) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)) end; pi.redraw() end
++function M.knob(i, d)
++  local low = pi.one() and 5 or 1
++  if M.edit then
++    if i == low or i == 5 then local n = kit.steps("preset place", d, 16); if n ~= 0 then M.edit.at = kit.clamp(M.edit.at + n, 1, #M.edit.text) end
++    elseif i == low + 1 or i == 6 then local n = kit.steps("preset letter", d, 40); if n ~= 0 then letter(n) end end
++  else local n = kit.steps("preset list", d, max(24, #M.list / 3)); if n ~= 0 then M.sure = nil; M.row = kit.clamp(M.row + n, 1, max(1, #M.list)) end end
++end
++function M.tick()
++  local P = kit.plugin()
++  if P and P.name ~= M.of then M.of = P.name; M.row = 1; M.edit = nil; read(); if M.now ~= "" then to(M.now) end end
++  if not M.edit and pi.time() - (M.read_at or 0) > 2 then M.read_at = pi.time(); local p = chosen(); read(); if p then for i, q in ipairs(M.list) do if q.name == p.name and q.own == p.own and q.number == p.number then M.row = i; break end end end end
++end
++
++function M.draw(side)
++  local L, P, one = kit.look(), kit.plugin(), pi.one()
++  g.rect(0, 24, 480, 22, L.colours[1])
++  if side == 1 or one then
++    kit.icon(8, 26, 18, L.icon, L.on, L.colours[1])
++    g.text(34, 40, 15, (L.title ~= "" and L.title or P.name) .. ": Presets", L.on, "left", true, 260)
++    g.text(470, 40, 13, #M.list .. (M.show == "own" and " own" or M.show == "factory" and " from the plugin" or ""), L.on, "right", true)
++  end
++  if side == 1 and not one or M.edit then
++    if M.edit and (side == 1 or one) then
++      local e = M.edit
++      g.text(240, 92, 14, "Name", L.soft, "center")
++      local x = 240 - g.width(e.text, 26, true) / 2
++      for i = 1, #e.text do
++        local c = e.text:sub(i, i)
++        local w = g.width(c == " " and "_" or c, 26, true)
++        if i == e.at then g.rect(x - 1, 112, w + 2, 36, L.colours[1], 3) end
++        g.text(x, 140, 26, c, i == e.at and L.on or L.text, "left", true)
++        x = x + w
++      end
++      g.text(240, 184, 14, "Wheel or knob 2: letter. Press, arrows or knob 1: place.", L.soft, "center")
++      return
++    end
++    if side == 1 then
++      g.text(240, 100, 14, "Loaded", L.soft, "center")
++      g.text(240, 136, 28, M.now ~= "" and M.now or "None yet", L.text, "center", true, 450)
++      g.text(240, 184, 14, "◀ ▶ load the one before or after. Play the pads meanwhile.", L.soft, "center")
++      g.text(240, 204, 13, "Presets keep the sound, not the macros and LFOs.", L.high, "center")
++      return
++    end
++  end
++  if side == 2 and not one then g.rect(0, 24, 480, 22, L.colours[1]); local p = chosen(); g.text(10, 40, 13, p and (p.own and "Your own" or "From the plugin") or "", L.on, "left", true) end
++  local first = kit.clamp(M.row - 3, 1, max(1, #M.list - ROWS + 1))
++  for r = 0, ROWS - 1 do
++    local p = M.list[first + r]
++    if p then
++      local y = 50 + r * 31
++      if first + r == M.row then g.rect(0, y, 472, 30, L.high) end
++      if p.name == M.now then g.circle(18, y + 15, 5, L.colours[1]) end
++      g.text(34, y + 20, 15, p.name, L.text, "left", p.name == M.now, 340)
++      g.text(462, y + 20, 12, p.own and "Own" or p.number + 1, L.soft, "right")
++    end
++  end
++  if #M.list > ROWS then local h = 217 * ROWS / #M.list; g.rect(475, 50, 3, 217, L.line, 1); g.rect(475, 50 + (217 - h) * (first - 1) / (#M.list - ROWS), 3, max(8, h), L.colours[1], 1) end
++  if #M.list == 0 then g.text(240, 140, 16, "No presets yet. Save new keeps this sound.", L.soft, "center") end
++end
++return M
+diff --git a/lua/page_stepfx.lua b/lua/page_stepfx.lua
+new file mode 100644
+index 0000000..9a66eec
+--- /dev/null
++++ b/lua/page_stepfx.lua
+@@ -0,0 +1,248 @@
++-- StepFX: eight effects in a row, the eight keys pick one. It takes the place of the
++-- plugin page. Three views: how the effect sounds, when it plays, which one it is.
++-- stepfx.* : slots() lists() set(slot, key, v) step(slot, n, key, v) lock(slot, n, knob, delta)
++--            knob(slot, knob) effects() load(slot, id, main) swap(a, b) choose(slot, knob, delta)
++local kit, S = require "kit", require "state"
++local identity = require "identity"
++local M = { slot = 1, view = 1, row = 1, bar = 0 }
++local VIEWS = { "Sound", "Steps", "Effect" }
++local ROWS = 6
++local floor, max, min = math.floor, math.max, math.min
++
++local function slots() return stepfx.slots() end
++local function here() return slots()[M.slot] end
++local function index(k) return (M.slot - 1) * 9 + k end            -- among the parameters of the plugin
++local function bars(s) return math.ceil(s.steps / 16) end
++local function short(name) return (name:gsub("^Airwindows ", ""):gsub("^Sidecar ", "")) end
++local function plugin_page() return require "page_plugin" end
++
++function M.enter() S.step = nil; M.find() end
++function M.find()
++  M.list = stepfx.effects()
++  local id = here() and here().id
++  for i, e in ipairs(M.list) do if e.id == id then M.row = i end end
++end
++local function first_key() return pi.one() and (M.slot > 4 and 4 or 0) or 0 end
++function M.keys()
++  local k, all = {}, slots()
++  for i = 1, 8 do
++    k[i] = ""
++    local n = pi.one() and i - 4 + first_key() or i
++    if n > 0 and all[n] and not (pi.one() and i < 5) then k[i] = (n == M.slot and "*" or "") .. (all[n].name ~= "" and short(all[n].name) or "Empty") end
++  end
++  return k
++end
++local function go(view) M.view = (view - 1) % 3 + 1; M.half = 1; S.step = nil; if M.view == 3 then M.find() end; pi.redraw() end
++function M.press(i)
++  local n = pi.one() and i - 4 + first_key() or i
++  if n == M.slot then go(M.view + 1) else M.slot, M.bar, S.step = n, 0, nil; if M.view == 3 then M.find() end end
++end
++function M.arrow(d, sideways)
++  if S.steps and not sideways and bars(here()) > 1 then M.bar = (M.bar + d) % bars(here()); S.step = nil; pi.redraw(); return end
++  -- One display has room for four knobs: first the other four, then the next view
++  if pi.one() and M.view < 3 then
++    if d > 0 and M.half ~= 2 then M.half = 2; pi.redraw(); return elseif d < 0 and M.half == 2 then M.half = 1; pi.redraw(); return end
++  end
++  go(M.view + d)
++end
++local function load()
++  local e = M.list[M.row]
++  if not e then return end
++  pi.step("Load " .. e.name)
++  local look = identity.plugins[e.name]
++  local wrong = stepfx.load(M.slot, e.id, not e.own and (look and look.main or "") or nil)
++  pi.toast(wrong ~= "" and e.name .. ": " .. wrong or "FX " .. M.slot .. ": " .. e.name)
++end
++function M.push() if M.view == 3 then load() else S.steps = false; pi.command("span") end; pi.redraw() end
++function M.wheel(d, shift)
++  if M.view == 3 then M.row = kit.clamp(M.row + d, 1, max(1, #M.list))
++  else M.turn(M.hot or 1, -d * (shift and .005 or .02)) end
++  pi.redraw()
++end
++
++-- ── Steps on the pads, as on every plugin page ──
++local function step_of(pad) return (3 - (pad - 1) // 4) * 4 + (pad - 1) % 4 + 1 + M.bar * 16 end
++function M.step_key() S.steps = not S.steps; S.step, M.bar = nil, 0; pi.redraw() end
++function M.pad_down(i) if S.steps and step_of(i) <= here().steps then S.step = step_of(i) end end
++function M.pad(i)
++  local n, s = step_of(i), here()
++  if S.steps and n <= s.steps then stepfx.step(M.slot, n, "on", s.on[n] and 0 or 1) end
++end
++function M.pad_up() if next(S.down) == nil then S.step = nil end end
++function M.pads()
++  if not S.steps then return nil end
++  local s, r, c = here(), {}, kit.look().colours[1]
++  for i = 1, 16 do
++    local n = step_of(i)
++    if n > s.steps then r[i] = { 0, false }
++    elseif n == S.step or n == s.at and pi.playing() then r[i] = { 0xffffff, true }
++    elseif s.locked[n] then r[i] = { kit.source_colour("auto"), true }
++    else r[i] = { s.on[n] and c or kit.look().line, s.on[n] } end
++  end
++  return r
++end
++
++-- ── Knobs ──
++local fingers = {}
++local function place(i) if not pi.one() then return i end; i = i - 4; return i > 0 and i + ((M.half or 1) - 1) * 4 or nil end
++function M.touch(i, down)
++  i = place(i)
++  if not i then return end
++  if down then M.hot = i end
++  if M.view == 1 then fingers[i] = down or nil; if not down then pi.let_go(index(i)) end end
++end
++local function list(key, now, high, turns, per, change)
++  local n = kit.steps("fx " .. key, turns, per)
++  if n ~= 0 then change(kit.clamp(now + n, 1, high)) end
++end
++local function sound(k, d)                         -- knob 1 to 8, 9 is the mix
++  if S.steps and S.step then
++    if S.held then S.held.done = true end
++    stepfx.lock(M.slot, S.step, k, d)
++  else
++    plugin_page().turn(index(k), d)
++  end
++end
++function M.turn(i, d, shift)
++  local s = here()
++  if M.view == 1 then
++    if shift and s.id ~= "" then local n = kit.steps("fx choose", d * 8, 14); if n ~= 0 then stepfx.choose(M.slot, i, n) end; if not kit.own(s.id) then return end end
++    if stepfx.knob(M.slot, i) ~= "" then sound(i, d) end
++    return
++  end
++  local function set(key) return function(v) stepfx.set(M.slot, key, v) end end
++  if M.view == 3 then
++    if i == 1 then list("place", M.slot, 8, d, 10, function(n) if n ~= M.slot then stepfx.swap(M.slot, n); M.slot = n end end) end
++    if i == 5 then local n = kit.steps("fx list", d, 24); M.row = kit.clamp(M.row + n, 1, max(1, #M.list)) end
++    return
++  end
++  local grids, tuplets, speeds, chances = stepfx.lists()
++  if S.steps and S.step and i <= 2 then
++    if S.held then S.held.done = true end
++    local n = S.step
++    if i == 1 then list("chance", s.chance[n], #chances, d, 14, function(v) stepfx.step(M.slot, n, "chance", v) end)
++    else
++      local hits, now = { 1, 2, 3, 4, 5, 6, 8, 12 }, 1
++      for j, h in ipairs(hits) do if h == s.hits[n] then now = j end end
++      list("ratchet", now, #hits, d, 10, function(v) stepfx.step(M.slot, n, "ratchet", v) end)
++    end
++    return
++  end
++  if i == 1 then list("steps", s.steps, 64, d, 24, function(v) stepfx.set(M.slot, "steps", v); M.bar = min(M.bar, math.ceil(v / 16) - 1) end)
++  elseif i == 2 then list("grid", s.grid, #grids, d, 8, set "grid")
++  elseif i == 3 then list("tuplet", s.tuplet, #tuplets, d, 12, set "tuplet")
++  elseif i == 4 then list("speed", s.speed, #speeds, d, 12, set "speed")
++  elseif i == 5 then stepfx.set(M.slot, "gate", s.gate + d)
++  elseif i == 6 then list("mode", s.mode + 1, 3, d, 6, function(v) stepfx.set(M.slot, "mode", v - 1) end)
++  elseif i == 7 then list("ring", s.ring and 2 or 1, 2, d, 6, function(v) stepfx.set(M.slot, "ring", v - 1) end)
++  elseif i == 8 then sound(9, d) end
++end
++function M.knob(i, d, shift) i = place(i); if i then M.hot = i; M.turn(i, d, shift) end end
++function M.busy() return pi.playing() or next(S.down) ~= nil end
++
++-- ── Drawing ──
++local MODES = { "Off", "Always", "Steps" }
++local function strip_knobs(s, L)
++  local k = {}
++  if M.view == 3 then return { { "Place", M.slot .. " of 8", v = (M.slot - 1) / 7 }, [5] = { "Effect", M.list[M.row] and M.list[M.row].name or "", v = (M.row - 1) / max(1, #M.list - 1) } } end
++  local held = S.steps and S.step
++  local function value(knob)
++    local locked = held and stepfx.lock(M.slot, S.step, knob)
++    local name, text, now = stepfx.knob(M.slot, knob, locked)
++    if name == "" then return nil end
++    local by = kit.movers(index(knob))
++    return { name .. (by[1] and "  " .. by[1].tag or ""), text, v = locked or now, colour = locked and kit.source_colour("auto") or by[1] and by[1].colour or nil }
++  end
++  if M.view == 1 then for i = 1, 8 do k[i] = value(i) end; return k end
++  local grids, tuplets, speeds, chances = stepfx.lists()
++  k = { { "Steps", s.steps, v = s.steps / 64 }, { "Grid", grids[s.grid], v = (s.grid - 1) / (#grids - 1) }, { "Tuplet", tuplets[s.tuplet], v = (s.tuplet - 1) / (#tuplets - 1) },
++    { "Speed", speeds[s.speed], v = (s.speed - 1) / (#speeds - 1) }, { "Gate", s.gate > .995 and "Joined" or kit.percent(s.gate), v = s.gate },
++    { "Plays", MODES[s.mode + 1], v = s.mode / 2 }, { "After it", s.ring and "Rings on" or "Stops", v = s.ring and 1 or 0 }, value(9) }
++  if held then
++    k[1] = { "Chance", chances[s.chance[held]], v = 1 - (s.chance[held] - 1) / (#chances - 1), colour = kit.source_colour("auto") }
++    k[2] = { "Ratchet", s.hits[held] == 1 and "Off" or "x" .. s.hits[held], v = s.hits[held] / 12, colour = kit.source_colour("auto") }
++  end
++  return k
++end
++local function big(s, L)
++  local n = bars(s)
++  local h = min(40, 160 / n)
++  local y0 = 52 + (164 - h * n) / 2
++  for i = 1, s.steps do
++    local row, col = (i - 1) // 16, (i - 1) % 16
++    local x, y = 10 + col * 29 + (col // 4) * 0, y0 + row * h
++    local on = s.on[i]
++    local colour = on and (s.locked[i] and kit.source_colour("auto") or L.colours[1]) or ((i - 1) // 4 % 2 == 0 and g.mix(L.line, L.high, .35) or L.line)
++    if on and s.chance[i] > 1 then colour = g.mix(L.bg, colour, .55) end
++    g.rect(x, y + 2, 26, h - 5, colour, 3)
++    if on and s.hits[i] > 1 then for j = 1, s.hits[i] - 1 do g.rect(x + 26 * j / s.hits[i] - .75, y + 2, 1.5, h - 5, L.bg) end end
++    if i == S.step and S.steps then g.frame(x - 1, y + 1, 28, h - 3, L.text, 3, 2) end
++    if i == s.at and pi.playing() then g.rect(x, y + h - 5, 26, 3, L.text, 1) end
++  end
++  if S.steps and n > 1 then g.rect(4, y0 + M.bar * h + 3, 3, h - 7, L.colours[2], 1) end
++end
++local function lanes(all, L)
++  local span = 1
++  for _, s in ipairs(all) do if s.mode == 2 then span = max(span, s.beats) end end
++  for n, s in ipairs(all) do
++    local y, on = 51 + (n - 1) * 22, n == M.slot
++    if on then g.rect(0, y, 480, 21, L.panel) end
++    g.text(8, y + 15, 13, n .. "  " .. (s.name ~= "" and short(s.name) or "Empty"), on and L.text or L.soft, "left", on, 108)
++    if s.open and s.mode > 0 and pi.playing() then g.circle(126, y + 10, 4, L.colours[2]) end
++    if s.problem ~= "" then g.text(140, y + 15, 12, s.problem, L.colours[2], "left", false, 330)
++    elseif s.mode == 0 then g.text(140, y + 15, 12, "Off", L.high)
++    elseif s.mode == 1 then g.rect(140, y + 5, 332, 11, L.colours[1], 2); g.text(306, y + 15, 11, "Always", L.on, "center", true)
++    else
++      local x, w = 140, 332 * s.beats / span
++      while x < 471 do
++        local first = x == 140
++        local cell = w / s.steps
++        for i = 1, s.steps do
++          local px = x + (i - 1) * cell
++          if px < 471 and (s.on[i] or first and cell > 3) then
++            g.rect(px, y + 5, max(1, min(cell - 1, 472 - px)), 11, not s.on[i] and L.line or not first and L.high or s.locked[i] and kit.source_colour("auto") or L.colours[1], 1)
++          end
++        end
++        x = x + w
++      end
++      if s.at > 0 and pi.playing() then g.rect(140 + w * (s.at - 1) / s.steps, y + 3, max(2, w / s.steps - 1), 2, L.text) end
++    end
++  end
++end
++local function effects(L)
++  local first = kit.clamp(M.row - 3, 1, max(1, #M.list - ROWS + 1))
++  local loaded = here().id
++  for r = 0, ROWS - 1 do
++    local e = M.list[first + r]
++    if e then
++      local y = 50 + r * 29
++      if first + r == M.row then g.rect(0, y, 480, 28, L.high) end
++      if e.id == loaded then g.circle(18, y + 14, 5, L.colours[1]) end
++      g.text(34, y + 19, 15, e.name, L.text, "left", e.id == loaded, 300)
++      g.text(470, y + 19, 12, e.own and "Built in" or "Installed", L.soft, "right")
++    end
++  end
++end
++function M.draw(side)
++  local L, all = kit.look(), slots()
++  local s, one = all[M.slot], pi.one()
++  if not s then return end
++  local knobs = strip_knobs(s, L)
++  if one then side = 1; local from = ((M.half or 1) - 1) * 4; knobs = { knobs[from + 1], knobs[from + 2], knobs[from + 3], knobs[from + 4] } end
++  g.rect(0, 24, 480, 22, L.colours[1])
++  if side == 1 then
++    kit.icon(8, 26, 18, L.icon, L.on, L.colours[1])
++    g.text(34, 40, 15, "FX " .. M.slot .. ": " .. (s.name ~= "" and s.name or "Empty"), L.on, "left", true, 250)
++    for i, v in ipairs(VIEWS) do local x = 292 + (i - 1) * 62; if i == M.view then g.rect(x, 27, 58, 16, L.on, 3) end; g.text(x + 29, 39, 12, v, i == M.view and L.colours[1] or L.on, "center", true) end
++    if M.view == 3 and one then effects(L)
++    elseif s.problem ~= "" then g.text(240, 130, 16, s.name .. ": " .. s.problem, L.text, "center", true, 460)
++    else big(s, L) end
++  else
++    local note = M.view == 3 and "Turn to pick, press to load" or S.steps and (S.step and "Step " .. S.step .. ": turn to change only here" or "Tap a pad: step on or off. Hold and turn: only this step") or "STEP: the pads set the steps"
++    if S.steps and M.view < 3 and not S.step and bars(s) > 1 then note = "Steps " .. M.bar * 16 + 1 .. " to " .. min(s.steps, M.bar * 16 + 16) .. "  ◀ ▶" end
++    g.text(10, 40, 13, note, L.on, "left", true, 460)
++    if M.view == 3 then effects(L) else lanes(all, L) end
++  end
++  kit.strip(side, knobs, L.colours[1])
 +end
 +return M
 diff --git a/lua/page_store.lua b/lua/page_store.lua
@@ -5573,6 +5977,77 @@ index 3df5f21..ef2b636 100644
    DataPaths::ensureStructure();
    configureTracktionThreadPool();
    
+diff --git a/src/app/DataPaths.cpp b/src/app/DataPaths.cpp
+index 1f25134..d08d3e4 100644
+--- a/src/app/DataPaths.cpp
++++ b/src/app/DataPaths.cpp
+@@ -1,5 +1,7 @@
+ #include "DataPaths.h"
+ 
++#include <cstdlib>
++
+ #include <algorithm>
+ 
+ namespace
+@@ -56,8 +58,42 @@ juce::File getConfigFile()
+     return getRoot().getChildFile(kConfigFileName);
+ }
+ 
++void keepHome()
++{
++    static const juce::String home = juce::SystemStats::getEnvironmentVariable("HOME", {});
++    if (home.isNotEmpty() && home != juce::SystemStats::getEnvironmentVariable("HOME", {})) ::setenv("HOME", home.toRawUTF8(), 1);
++}
++
++int bringBack(const juce::File& modules)
++{
++    int n = 0;
++    for (const auto& strayed : modules.findChildFiles(juce::File::findDirectories, false, "*-config"))
++    {
++        const auto done = strayed.getChildFile(kRootFolder).getChildFile("brought-back.txt"); // once: what is deleted later stays deleted
++        if (done.exists() || !strayed.getChildFile(kRootFolder).isDirectory()) continue;
++        for (const auto* what : { "projects", "samples", "presets" })
++        {
++            const auto from = strayed.getChildFile(kRootFolder).getChildFile(what);
++            for (const auto& f : from.findChildFiles(juce::File::findFiles, true))
++            {
++                auto to = getRoot().getChildFile(what).getChildFile(f.getRelativePathFrom(from));
++                if (to.existsAsFile() && to.hasIdenticalContentTo(f)) continue;
++                if (to.exists()) to = to.getSiblingFile(f.getFileNameWithoutExtension() + " (" + strayed.getFileName().upToLastOccurrenceOf("-config", false, false) + ")" + f.getFileExtension());
++                if (to.exists()) continue;
++                to.getParentDirectory().createDirectory();
++                if (f.copyFileTo(to)) { to.setLastModificationTime(f.getLastModificationTime()); ++n; }
++            }
++        }
++        done.create();
++    }
++    return n;
++}
++
+ void ensureStructure()
+ {
++    keepHome();
++    // Until 0.18 Helm and Vial could move the home folder, and what was saved after that went to theirs
++    bringBack(juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Schwung/schwung"));
+     auto root = ensureDirectory(getRoot());
+     auto samples = ensureDirectory(getSamplesDir());
+     auto projects = ensureDirectory(getProjectsDir());
+diff --git a/src/app/DataPaths.h b/src/app/DataPaths.h
+index 4c4df82..b22c1c3 100644
+--- a/src/app/DataPaths.h
++++ b/src/app/DataPaths.h
+@@ -10,6 +10,11 @@ juce::File getProjectsDir();
+ juce::File getConfigFile();
+ std::vector<juce::File> findRecentProjects(size_t maxCount);
+ void ensureStructure();
++
++/** Some plugins change HOME for the whole program. The first call remembers it, the later ones put it back. */
++void keepHome();
++/** Copies projects, samples and presets from the folders of such plugins to where they belong. Returns how many. */
++int bringBack(const juce::File& modules);
+ } // namespace DataPaths
+ 
+ 
 diff --git a/src/app/Realtime.cpp b/src/app/Realtime.cpp
 new file mode 100644
 index 0000000..6fb0ac6
@@ -7675,10 +8150,10 @@ index 0000000..5a89a61
 +    bool open_ = false;
 +};
 diff --git a/src/engine/AudioEngine.cpp b/src/engine/AudioEngine.cpp
-index 161483f..d7e8a5b 100644
+index 161483f..d0c0d4c 100644
 --- a/src/engine/AudioEngine.cpp
 +++ b/src/engine/AudioEngine.cpp
-@@ -1,10 +1,20 @@
+@@ -1,10 +1,21 @@
  #include "AudioEngine.h"
  
  #include "Arpeggiator.h"
@@ -7691,6 +8166,7 @@ index 161483f..d7e8a5b 100644
 +#include "ChannelInsertUtils.h"
 +#include "MasterChainPlugin.h"
 +#include "DynamicsPlugin.h"
++#include "StepFxPlugin.h"
 +#include "../devices/SilentAudioDevice.h"
 +#include "AudioInPlugin.h"
 +#include "ChannelRouting.h"
@@ -7699,7 +8175,7 @@ index 161483f..d7e8a5b 100644
  #include "RoundRobinMidiPlugin.h"
  #include "T9Dictionary.h"
  #include "../app/DataPaths.h"
-@@ -39,8 +49,11 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -39,8 +50,11 @@ AudioEngine::AudioEngine(te::Engine& e)
      : engine(e)
      , paused(false)
      , keyboardBank_(std::make_unique<KeyboardInstrumentBank>(*this))
@@ -7711,7 +8187,7 @@ index 161483f..d7e8a5b 100644
  {
      samplers_[0] = std::make_unique<SamplerInstrument>(*this, 0);
      groupManager = std::make_unique<GroupManager>(*this);
-@@ -48,6 +61,13 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -48,6 +62,14 @@ AudioEngine::AudioEngine(te::Engine& e)
      // Custom pad MIDI plugins must be registered before any Edit is loaded so
      // Tracktion can rehydrate them from saved track plugin chains.
      engine.getPluginManager().createBuiltInType<RoundRobinMidiPlugin>();
@@ -7720,12 +8196,13 @@ index 161483f..d7e8a5b 100644
 +    engine.getPluginManager().createBuiltInType<DepthPlugin>();
 +    engine.getPluginManager().createBuiltInType<RelayPlugin>();
 +    engine.getPluginManager().createBuiltInType<DynamicsPlugin>();
++    engine.getPluginManager().createBuiltInType<StepFxPlugin>();
 +    engine.getPluginManager().createBuiltInType<MidiOutPlugin>();
 +    engine.getPluginManager().createBuiltInType<AudioInPlugin>();
  
      initialiseStateTree();
  
-@@ -71,6 +91,7 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -71,6 +93,7 @@ AudioEngine::AudioEngine(te::Engine& e)
  
  AudioEngine::~AudioEngine()
  {
@@ -7733,7 +8210,7 @@ index 161483f..d7e8a5b 100644
      teardownEdit();
  }
  
-@@ -153,6 +174,13 @@ bool AudioEngine::installEdit(std::unique_ptr<te::Edit> newEdit, bool resetState
+@@ -153,6 +176,13 @@ bool AudioEngine::installEdit(std::unique_ptr<te::Edit> newEdit, bool resetState
              list.insertPlugin(newPlugin, -1, nullptr);
      };
  
@@ -7747,7 +8224,7 @@ index 161483f..d7e8a5b 100644
      ensureMeterOnList(edit->getMasterPluginList());
      for (auto* track : te::getTopLevelTracks(*edit))
          if (auto* folder = dynamic_cast<te::FolderTrack*>(track))
-@@ -195,6 +223,12 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
+@@ -195,6 +225,12 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
      if (err.isNotEmpty())
          juce::Logger::writeToLog("[AudioEngine] device setup: " + err);
  
@@ -7760,7 +8237,7 @@ index 161483f..d7e8a5b 100644
      deviceManager.enableAllWaveOutputs();
  
      // Disable all wave input devices if there are no input channels to prevent assertions
-@@ -219,6 +253,75 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
+@@ -219,6 +255,75 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
      return true;
  }
  
@@ -7836,7 +8313,7 @@ index 161483f..d7e8a5b 100644
  bool AudioEngine::setBufferSize(int bufferSize)
  {
      // Shell out to pw-metadata on a background thread so the message thread
-@@ -490,6 +593,9 @@ bool AudioEngine::loadProjectFromFile(const juce::File& file)
+@@ -490,6 +595,9 @@ bool AudioEngine::loadProjectFromFile(const juce::File& file)
      if (keyboardBank_ != nullptr && appState.isValid())
          keyboardBank_->restoreFromState(
              appState.getChildWithName("KeyboardInstrumentBank"));
@@ -7846,7 +8323,7 @@ index 161483f..d7e8a5b 100644
  
      // Restore arp settings (mode / rate / oct / gate / latch).
      if (keyboardArp_ != nullptr && appState.isValid())
-@@ -745,6 +851,7 @@ void AudioEngine::play()
+@@ -745,6 +853,7 @@ void AudioEngine::play()
              if (!loopRange.contains(position))
                  transport.setPosition(loopRange.getStart());
          }
@@ -7854,7 +8331,7 @@ index 161483f..d7e8a5b 100644
  
          // When armed, enter via transport.record() instead of play() so TE
          // runs its native one-bar count-in: the playhead is parked at a
-@@ -791,6 +898,7 @@ void AudioEngine::stop()
+@@ -791,6 +900,7 @@ void AudioEngine::stop()
      }
  
      transport.stop(false, false, true);
@@ -11391,6 +11868,353 @@ index 0000000..f67ca8e
 +
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginStore)
 +};
+diff --git a/src/engine/PresetStore.cpp b/src/engine/PresetStore.cpp
+new file mode 100644
+index 0000000..11bd509
+--- /dev/null
++++ b/src/engine/PresetStore.cpp
+@@ -0,0 +1,280 @@
++#include "PresetStore.h"
++
++#include <algorithm>
++#include <cmath>
++#include <limits>
++#include <map>
++
++#include "StepFxPlugin.h"
++
++namespace
++{
++const juce::Identifier kPreset { "PRESET" }, kCurrent { "presetName" };
++
++juce::AudioPluginInstance* instanceOf(te::Plugin& p) { auto* e = dynamic_cast<te::ExternalPlugin*>(&p); return e != nullptr ? e->getAudioPluginInstance() : nullptr; }
++
++/** Modules choose their sounds with a parameter instead of a list of programs. */
++juce::AudioProcessorParameter* presetParameter(juce::AudioPluginInstance& i, juce::String& key)
++{
++    for (auto* p : i.getParameters())
++        if (auto* h = dynamic_cast<juce::HostedAudioProcessorParameter*>(p))
++        {
++            auto id = h->getParameterID().replace("sym:", "");
++            if (id.startsWith("p_")) id = id.substring(2);
++            if (id == "preset" || id == "program" || id == "preset_index" || id == "kit_index") { key = id; return p; }
++        }
++    return nullptr;
++}
++
++juce::File bundleOf(te::Plugin& p)
++{
++    auto* e = dynamic_cast<te::ExternalPlugin*>(&p);
++    if (e == nullptr || ! e->desc.fileOrIdentifier.startsWith("urn:schwung-lv2:")) return {};
++    return juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".lv2/schwung-" + juce::File::createLegalFileName(e->desc.fileOrIdentifier.fromLastOccurrenceOf(":", false, false)) + ".lv2");
++}
++
++struct Names { juce::StringArray names; bool programs = false; };
++Names factoryNames(te::Plugin& p)
++{
++    Names r;
++    if (auto* fx = dynamic_cast<StepFxPlugin*>(&p)) { r.names = StepFxPlugin::presetNames(); return r; }
++    auto* i = instanceOf(p);
++    if (i == nullptr) return r;
++    juce::String key;
++    if (auto* q = presetParameter(*i, key))
++    {
++        // The names belong to the bank that comes first. In another one they would be wrong.
++        const bool first = std::ranges::none_of(i->getParameters(), [](auto* x)
++        {
++            auto* h = dynamic_cast<juce::HostedAudioProcessorParameter*>(x);
++            const auto id = h != nullptr ? h->getParameterID() : juce::String();
++            return (id.containsIgnoreCase("bank") || id.containsIgnoreCase("soundfont")) && std::abs(x->getValue() - x->getDefaultValue()) > 1.0e-4f;
++        });
++        if (first) r.names = PresetStore::namesIn(bundleOf(p), key);
++        if (! r.names.isEmpty()) return r;
++        const int n = q->getNumSteps();
++        // 9999 stands for "as many as there are", and nobody can tell how many that is
++        if (n < 2 || n > 1024) return r;
++        for (int k = 0; k < n; ++k)
++        {
++            const auto t = q->getText(static_cast<float>(k) / static_cast<float>(n - 1), 60).trim();
++            r.names.add(t.isEmpty() || t.containsOnly("0123456789.-") ? "Preset " + juce::String(k + 1) : t);
++        }
++        return r;
++    }
++    if (i->getNumPrograms() > 1)
++    {
++        r.programs = true;
++        for (int k = 0; k < i->getNumPrograms(); ++k) r.names.add(i->getProgramName(k).isNotEmpty() ? i->getProgramName(k) : "Preset " + juce::String(k + 1));
++    }
++    return r;
++}
++
++class Change final : public juce::UndoableAction
++{
++public:
++    Change(te::Plugin& p, juce::ValueTree to, juce::String name) : plugin_(&p), from_(PresetStore::capture(p)), to_(std::move(to)), nameFrom_(PresetStore::current(p)), nameTo_(std::move(name)) {}
++    bool perform() override { return go(to_, nameTo_); }
++    bool undo() override { return go(from_, nameFrom_); }
++    int getSizeInUnits() override { return 10; }
++
++private:
++    bool go(const juce::ValueTree& v, const juce::String& name) { PresetStore::apply(*plugin_, v); plugin_->state.setProperty(kCurrent, name, nullptr); return true; }
++    te::Plugin::Ptr plugin_;
++    const juce::ValueTree from_, to_;
++    const juce::String nameFrom_, nameTo_;
++};
++}
++
++juce::File PresetStore::defaultFolder() { return juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("maschinepi/presets"); }
++juce::File PresetStore::folderOf(te::Plugin& p) const { return folder_.getChildFile(juce::File::createLegalFileName(p.getName())); }
++juce::String PresetStore::current(te::Plugin& p) { return p.state[kCurrent].toString(); }
++
++juce::StringArray PresetStore::namesIn(const juce::File& bundle, const juce::String& key)
++{
++    juce::StringArray lines, r;
++    if (bundle == juce::File() || ! bundle.getChildFile("presets.txt").existsAsFile()) return r;
++    bundle.getChildFile("presets.txt").readLines(lines);
++    for (const auto& line : lines)
++    {
++        const auto w = juce::StringArray::fromTokens(line, "\t", {});
++        if (w.size() != 3 || w[0] != key || w[1].getIntValue() != r.size()) continue;
++        r.add(w[2].trim().isNotEmpty() ? w[2].trim() : "Preset " + juce::String(r.size() + 1));
++    }
++    return r;
++}
++
++std::vector<PresetStore::Preset> PresetStore::list(te::Plugin& p) const
++{
++    std::vector<Preset> r;
++    auto files = folderOf(p).findChildFiles(juce::File::findFiles, false, "*.preset");
++    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.getFileName().compareNatural(b.getFileName()) < 0; });
++    for (const auto& f : files) r.push_back({ f.getFileNameWithoutExtension(), f, -1 });
++    const auto factory = factoryNames(p);
++    for (int i = 0; i < factory.names.size(); ++i) r.push_back({ factory.names[i], {}, i });
++    return r;
++}
++
++juce::Array<float> PresetStore::valuesIn(const juce::String& state)
++{
++    // In the Turtle of an LV2 state:  <urn:schwung-lv2:values> "v1 0.5 x 3"
++    juce::Array<float> r;
++    const auto text = state.fromFirstOccurrenceOf("urn:schwung-lv2:values", false, false).fromFirstOccurrenceOf("\"v1", false, false).upToFirstOccurrenceOf("\"", false, false).trim();
++    for (const auto& w : juce::StringArray::fromTokens(text, " ", {})) r.add(w == "x" ? std::numeric_limits<float>::quiet_NaN() : w.getFloatValue());
++    return r;
++}
++
++bool PresetStore::follow(te::Plugin& p)
++{
++    auto* i = instanceOf(p);
++    if (i == nullptr) return false;
++    juce::Array<float> values;
++    if (bundleOf(p) != juce::File())
++    {
++        juce::MemoryBlock chunk;
++        i->suspendProcessing(true);
++        i->getStateInformation(chunk);
++        i->suspendProcessing(false);
++        values = valuesIn(chunk.toString());
++    }
++    const auto& all = i->getParameters();
++    const bool told = values.size() == all.size();
++    juce::StringArray ids;
++    for (auto* own : all) { auto* h = dynamic_cast<juce::HostedAudioProcessorParameter*>(own); ids.add(h != nullptr ? h->getParameterID().toLowerCase() : juce::String()); }
++    bool moved = false;
++    for (auto* q : p.getAutomatableParameters())
++    {
++        if (q == nullptr || ! q->paramID.containsOnly("0123456789")) continue;
++        const int n = q->paramID.getIntValue();
++        auto* own = all[n];
++        if (own == nullptr || std::abs(q->getCurrentValue() - q->getCurrentBaseValue()) > 1.0e-6f) continue;
++        float v = own->getValue(); // both sides count from 0 to 1
++        // Many modules say their values with two places only, which is no reason to move a knob
++        if (told && ! std::isnan(values[n]) && ! choosesSounds(ids[n])) 
++        {
++            const int steps = own->getNumSteps();
++            const bool list = ! own->getAllValueStrings().isEmpty();
++            const float w = juce::jlimit(0.0f, 1.0f, list ? values[n] / static_cast<float>(juce::jmax(1, steps - 1)) : own->getValueForText(juce::String(values[n], 6)));
++            if (std::abs(w - v) > (own->isDiscrete() ? 0.4f / static_cast<float>(juce::jmax(1, steps - 1)) : 0.006f)) v = w;
++        }
++        if (std::abs(v - q->getCurrentBaseValue()) > 1.0e-6f) { q->setParameter(v, juce::sendNotificationSync); moved = true; }
++    }
++    return moved;
++}
++
++void PresetStore::followSoon(te::Plugin& p)
++{
++    if (bundleOf(p) == juce::File()) return;
++    static std::map<te::Plugin*, int> latest; // turning a knob through ten presets asks once, at the end
++    const int mine = ++latest[&p];
++    for (const int wait : { 700, 2500 })      // some load in the background
++        juce::Timer::callAfterDelay(wait, [ref = te::SafeSelectable<te::Plugin>(p), key = &p, mine, wait]
++        {
++            if (const auto it = latest.find(key); it != latest.end() && it->second == mine)
++            {
++                if (ref.get() != nullptr) follow(*ref.get());
++                if (wait == 2500) latest.erase(it);
++            }
++        });
++}
++
++bool PresetStore::choosesSounds(const juce::String& id)
++{
++    static const juce::StringArray words { "preset", "bank", "program", "kit", "patch", "model", "instrument", "soundfont", "rom", "machine", "engine" };
++    for (const auto& w : juce::StringArray::fromTokens(id, "_", {})) if (words.contains(w)) return true;
++    return false;
++}
++
++juce::ValueTree PresetStore::capture(te::Plugin& p)
++{
++    follow(p);
++    p.flushPluginStateToValueTree();
++    juce::ValueTree v(p.state.getType());
++    static const juce::StringArray leave { "id", "windowX", "windowY", "windowLocked", "enabled", "process", "frozen", "remapOnTempoChange", "quickParamName", "masterPluginID", "sidechainSourceID", "srcChan", "dstChan", kCurrent.toString() };
++    for (int i = 0; i < p.state.getNumProperties(); ++i)
++        if (const auto n = p.state.getPropertyName(i); ! leave.contains(n.toString())) v.setProperty(n, p.state[n], nullptr);
++    if (auto* i = instanceOf(p))
++    {
++        // A module that is still loading a sound tells the old values, so what the knobs say is kept too
++        juce::StringArray values;
++        for (auto* q : i->getParameters()) values.add(juce::String(q->getValue(), 6));
++        v.setProperty("knobs", values.joinIntoString(" "), nullptr);
++    }
++    else
++        for (auto* q : p.getAutomatableParameters()) if (q != nullptr) v.setProperty(q->paramID, q->getCurrentBaseValue(), nullptr);
++    return v;
++}
++
++void PresetStore::apply(te::Plugin& p, const juce::ValueTree& v)
++{
++    p.restorePluginStateFromValueTree(v);
++    if (auto* i = instanceOf(p))
++    {
++        const auto values = juce::StringArray::fromTokens(v["knobs"].toString(), " ", {});
++        const auto& all = i->getParameters();
++        if (values.size() == all.size())
++            for (int k = 0; k < all.size(); ++k)
++                if (std::abs(all[k]->getValue() - values[k].getFloatValue()) > 1.0e-5f) all[k]->setValueNotifyingHost(values[k].getFloatValue());
++    }
++    p.changed();
++}
++
++bool PresetStore::load(te::Plugin& p, const Preset& preset, juce::UndoManager* um) const
++{
++    if (preset.own())
++    {
++        auto xml = juce::parseXML(preset.file);
++        const auto tree = xml != nullptr ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
++        if (! tree.hasType(kPreset) || tree["plugin"].toString() != p.getName() || tree.getNumChildren() != 1) return false;
++        auto* c = new Change(p, tree.getChild(0).createCopy(), preset.name);
++        if (um != nullptr) return um->perform(c);
++        const std::unique_ptr<Change> mine(c);
++        return mine->perform();
++    }
++    if (dynamic_cast<StepFxPlugin*>(&p) != nullptr)
++    {
++        auto* c = new Change(p, StepFxPlugin::preset(preset.number), preset.name);
++        if (um != nullptr) return um->perform(c);
++        const std::unique_ptr<Change> mine(c);
++        return mine->perform();
++    }
++    auto* i = instanceOf(p);
++    if (i == nullptr) return false;
++    const auto factory = factoryNames(p);
++    if (! juce::isPositiveAndBelow(preset.number, factory.names.size())) return false;
++    juce::String key;
++    if (factory.programs) i->setCurrentProgram(preset.number);
++    else if (auto* q = presetParameter(*i, key))
++    {
++        const float v = static_cast<float>(preset.number) / static_cast<float>(juce::jmax(1, q->getNumSteps() - 1));
++        for (auto* a : p.getAutomatableParameters())
++            if (a != nullptr && a->paramID == juce::String(q->getParameterIndex())) { a->setParameter(a->valueRange.convertFrom0to1(v), juce::sendNotificationSync); break; }
++        q->setValueNotifyingHost(v);
++    }
++    if (factory.programs) follow(p);
++    followSoon(p); // asked at once, a module would still tell the old ones
++    p.state.setProperty(kCurrent, preset.name, nullptr);
++    return true;
++}
++
++bool PresetStore::save(te::Plugin& p, const juce::String& name) const
++{
++    const auto legal = juce::File::createLegalFileName(name.trim());
++    if (legal.isEmpty() || ! folderOf(p).createDirectory()) return false;
++    juce::ValueTree t(kPreset);
++    t.setProperty("plugin", p.getName(), nullptr);
++    t.appendChild(capture(p), nullptr);
++    const auto xml = t.createXml();
++    if (xml == nullptr || ! xml->writeTo(folderOf(p).getChildFile(legal + ".preset"))) return false;
++    p.state.setProperty(kCurrent, legal, nullptr);
++    return true;
++}
++
++bool PresetStore::rename(te::Plugin& p, const Preset& preset, const juce::String& name) const
++{
++    const auto legal = juce::File::createLegalFileName(name.trim());
++    const auto to = preset.file.getSiblingFile(legal + ".preset");
++    if (! preset.own() || legal.isEmpty() || (to.exists() && to != preset.file) || ! preset.file.moveFileTo(to)) return false;
++    if (current(p) == preset.name) p.state.setProperty(kCurrent, legal, nullptr);
++    return true;
++}
+diff --git a/src/engine/PresetStore.h b/src/engine/PresetStore.h
+new file mode 100644
+index 0000000..cdb4fca
+--- /dev/null
++++ b/src/engine/PresetStore.h
+@@ -0,0 +1,55 @@
++#pragma once
++
++#include <vector>
++
++#include <tracktion_engine/tracktion_engine.h>
++
++namespace te = tracktion::engine;
++
++/** Presets of any plugin: its own ones, however it offers them, and the ones saved
++    here, which are files in ~/maschinepi/presets/<plugin>/. Message thread. */
++class PresetStore
++{
++public:
++    struct Preset
++    {
++        juce::String name;
++        juce::File file;                 // one saved here
++        int number = -1;                 // one of the plugin
++        bool own() const { return number < 0; }
++    };
++
++    explicit PresetStore(juce::File folder = defaultFolder()) : folder_(std::move(folder)) {}
++    static juce::File defaultFolder();
++
++    std::vector<Preset> list(te::Plugin&) const;
++    /** The saved ones and those of StepFX can be undone. False if it cannot be used. */
++    bool load(te::Plugin&, const Preset&, juce::UndoManager*) const;
++    bool save(te::Plugin&, const juce::String& name) const;
++    bool rename(te::Plugin&, const Preset&, const juce::String& name) const;
++    bool remove(const Preset& p) const { return p.own() && p.file.moveToTrash() || (p.own() && p.file.deleteFile()); }
++
++    /** A module moves its own knobs when it loads a preset and does not say so. This asks it
++        and moves the ones here. Knobs that an LFO or a macro is moving stay. True if any moved. */
++    static bool follow(te::Plugin&);
++    /** The same once the module has had time to load. */
++    static void followSoon(te::Plugin&);
++    /** Is this the knob for the preset, the bank, the kit ...? */
++    static bool choosesSounds(const juce::String& parameter);
++
++    /** The one loaded or saved last, kept with the project. */
++    static juce::String current(te::Plugin&);
++
++    /** The sound of a plugin and nothing else: no place, no macros, no automation. */
++    static juce::ValueTree capture(te::Plugin&);
++    static void apply(te::Plugin&, const juce::ValueTree&);
++
++    /** Names a bundle's presets.txt holds for a parameter; written when a module is installed. */
++    static juce::StringArray namesIn(const juce::File& bundle, const juce::String& key);
++
++    static juce::Array<float> valuesIn(const juce::String& state);
++
++private:
++    juce::File folderOf(te::Plugin&) const;
++    const juce::File folder_;
++};
 diff --git a/src/engine/RelayPlugin.cpp b/src/engine/RelayPlugin.cpp
 new file mode 100644
 index 0000000..3c78d77
@@ -13089,6 +13913,713 @@ index 0000000..872100a
 +private:
 +    SamplerInstrument::PadInfo* pad() const;
 +    AudioEngine& engine_;
++};
+diff --git a/src/engine/StepFxPlugin.cpp b/src/engine/StepFxPlugin.cpp
+new file mode 100644
+index 0000000..475b962
+--- /dev/null
++++ b/src/engine/StepFxPlugin.cpp
+@@ -0,0 +1,527 @@
++#include "StepFxPlugin.h"
++
++#include "StepPlayer.h"
++
++namespace stepfx
++{
++// One line per pattern: mode grid tuplet steps speed gate ring | step:chance:ratchet:knob=value ...
++juce::String Pattern::toString() const
++{
++    juce::String s;
++    s << static_cast<int>(mode) << "," << metre.toString() << "," << juce::String(gate, 3) << "," << (ring ? 1 : 0) << "|";
++    for (int i = 0; i < kMaxSteps; ++i)
++    {
++        const auto& x = steps[static_cast<size_t>(i)];
++        if (! x.on && x.trig.plain() && ! x.locked()) continue;
++        s << (x.on ? "+" : "-") << i << ":" << x.trig.chance << ":" << x.trig.ratchet;
++        for (int k = 0; k < kValues; ++k) if (const float v = x.lock[static_cast<size_t>(k)]; ! std::isnan(v)) s << ":" << k << "=" << juce::String(v, 4);
++        s << " ";
++    }
++    return s.trimEnd();
++}
++
++std::optional<Pattern> Pattern::fromString(const juce::String& text)
++{
++    const auto head = juce::StringArray::fromTokens(text.upToFirstOccurrenceOf("|", false, false), ",", {});
++    if (head.size() != 7) return {};
++    Pattern p;
++    p.mode = static_cast<Mode>(juce::jlimit(0, 2, head[0].getIntValue()));
++    p.metre = Metre { head[1].getIntValue(), head[2].getIntValue(), juce::jmin(kMaxSteps, head[3].getIntValue()), head[4].getIntValue() }.valid();
++    p.gate = juce::jlimit(0.05f, 1.0f, head[5].getFloatValue());
++    p.ring = head[6].getIntValue() != 0;
++    for (const auto& word : juce::StringArray::fromTokens(text.fromFirstOccurrenceOf("|", false, false), " ", {}))
++    {
++        const auto w = juce::StringArray::fromTokens(word, ":", {});
++        const int i = w[0].substring(1).getIntValue();
++        if (w.size() < 3 || ! juce::isPositiveAndBelow(i, kMaxSteps)) continue;
++        auto& x = p.steps[static_cast<size_t>(i)];
++        x.on = w[0].startsWithChar('+');
++        x.trig = { juce::jlimit(0, static_cast<int>(steptrig::kChances.size()) - 1, w[1].getIntValue()), juce::jlimit(0, static_cast<int>(steptrig::kRatchets.size()) - 1, w[2].getIntValue()) };
++        for (int k = 3; k < w.size(); ++k)
++            if (const int n = w[k].getIntValue(); w[k].containsChar('=') && juce::isPositiveAndBelow(n, kValues))
++                x.lock[static_cast<size_t>(n)] = juce::jlimit(0.0f, 1.0f, w[k].fromFirstOccurrenceOf("=", false, false).getFloatValue());
++    }
++    return p;
++}
++
++void Slot::prepare(double sampleRate, int maxBlock)
++{
++    sr_ = sampleRate;
++    for (auto& d : dry_) d.assign(static_cast<size_t>(maxBlock), 0.0f);
++    gains_.assign(static_cast<size_t>(maxBlock), 0.0f);
++    reset();
++}
++
++void Slot::process(float* l, float* r, int n, Effect* fx, const Pattern& p, bool wetOnly, bool feeds, const Values& base, double beat, double beatsPerSecond)
++{
++    if (fx == nullptr) { step = -1; open = false; return; }
++    const double perSample = beatsPerSecond / sr_ * p.metre.factor() / p.metre.stepBeats();        // steps
++    const double start = beat * p.metre.factor() / p.metre.stepBeats();
++    const int count = juce::jlimit(1, kMaxSteps, p.metre.steps);
++    for (int done = 0; done < n;)
++    {
++        const double at = start + done * perSample + 1.0e-6, whole = std::floor(at), in = at - whole;
++        const double round = std::floor(whole / count);
++        const int i = juce::jlimit(0, count - 1, static_cast<int>(whole - round * count));
++        const auto& s = p.steps[static_cast<size_t>(i)];
++        if (whole != last_)
++        {
++            last_ = whole; hit_ = -1;
++            sounds_ = p.mode != Pattern::Mode::Off && s.on && (s.trig.chance == 0 || dice_.decide(s.trig.chance, static_cast<int>(juce::jmax(0.0, round))));
++            step.store(p.mode == Pattern::Mode::Off ? -1 : i, std::memory_order_relaxed);
++        }
++        const int hits = s.trig.hits(), hit = juce::jmin(hits - 1, static_cast<int>(in * hits));
++        Cue cue { beatsPerSecond, sounds_ && hit != hit_ };
++        hit_ = hit;
++        const bool shut = p.gate < 0.999f && in * hits - hit >= p.gate;
++        const bool isOpen = p.mode == Pattern::Mode::Always || (sounds_ && ! shut);
++        // To the next edge: end of the gate, of the hit or of the step
++        const double edge = (hit + (p.gate < 0.999f && ! shut ? static_cast<double>(p.gate) : 1.0)) / hits;
++        const int len = juce::jlimit(1, n - done, static_cast<int>(std::ceil((edge - in) / perSample)));
++        Values v = base;
++        if (sounds_) for (size_t k = 0; k < v.size(); ++k) if (! std::isnan(s.lock[k])) v[k] = s.lock[k];
++        stretch(l + done, r + done, len, fx, p, wetOnly, feeds, v, isOpen, cue);
++        open.store(isOpen, std::memory_order_relaxed);
++        for (size_t k = 0; k < v.size(); ++k) heard[k].store(v[k], std::memory_order_relaxed);
++        done += len;
++    }
++}
++
++void Slot::stretch(float* l, float* r, int n, Effect* fx, const Pattern& p, bool wetOnly, bool feeds, const Values& v, bool isOpen, const Cue& cue)
++{
++    const float goal = isOpen ? 1.0f : 0.0f;
++    const bool closed = goal == 0 && gain_ == 0;
++    float loud = 0;
++    for (int i = 0; i < n; ++i) loud = juce::jmax(loud, std::abs(l[i]), std::abs(r[i]));
++    // Nothing to do: an effect that is shut, or silence that has died away
++    const bool hears = loud > 1.0e-5f && ! (closed && p.ring);
++    if ((closed && ! p.ring && ! feeds) || (quiet_ > sr_ * 2 && ! hears)) { asleep_ = asleep_ || (closed && ! p.ring && ! feeds); return; }
++    if (asleep_) { fx->reset(); asleep_ = false; }
++
++    std::copy_n(l, n, dry_[0].data()); std::copy_n(r, n, dry_[1].data());
++    const float ramp = 1 / (0.003f * static_cast<float>(sr_)), slew = 1 - std::exp(-1 / (0.004f * static_cast<float>(sr_)));
++    for (int i = 0; i < n; ++i) { gain_ += juce::jlimit(-ramp, ramp, goal - gain_); gains_[static_cast<size_t>(i)] = gain_; }
++    if (p.ring) for (int i = 0; i < n; ++i) { l[i] *= gains_[static_cast<size_t>(i)]; r[i] *= gains_[static_cast<size_t>(i)]; }
++
++    fx->process(l, r, n, v.data(), cue);
++
++    float left = 0;
++    for (int i = 0; i < n; ++i)
++    {
++        mix_ += slew * (v[kMix] - mix_);
++        const float g = gains_[static_cast<size_t>(i)], out = p.ring ? 1 : g;
++        const float wet = wetOnly ? juce::jmin(1.0f, 2 * mix_) * out : mix_ * out;
++        const float dry = wetOnly ? 1 - g * (1 - juce::jmin(1.0f, 2 - 2 * mix_)) : 1 - g * mix_;
++        float a = l[i], b = r[i];
++        if (! std::isfinite(a) || ! std::isfinite(b)) a = b = 0;
++        left = juce::jmax(left, std::abs(a), std::abs(b));
++        l[i] = dry_[0][static_cast<size_t>(i)] * dry + a * wet;
++        r[i] = dry_[1][static_cast<size_t>(i)] * dry + b * wet;
++    }
++    quiet_ = left < 1.0e-5f && ! hears ? juce::jmin(quiet_ + n, 1 << 28) : 0;
++}
++}
++
++using namespace stepfx;
++
++// ── An installed plugin in a slot ───────────────────────────────────────
++class StepFxPlugin::Hosted final : public Effect, private juce::AudioPlayHead
++{
++public:
++    explicit Hosted(std::unique_ptr<juce::AudioPluginInstance> p) : plugin(std::move(p)), channels_(juce::jmax(2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels()))
++    {
++        plugin->setPlayHead(this);
++        for (auto& c : chosen) c = -1;
++        last_.fill(kFree);
++    }
++    ~Hosted() override { plugin->setPlayHead(nullptr); plugin->releaseResources(); }
++
++    void prepare(double sr, int block) override
++    {
++        if (sr == sr_ && block == buffer_.getNumSamples()) return;
++        const juce::ScopedLock sl(plugin->getCallbackLock());
++        sr_ = sr;
++        plugin->releaseResources();
++        plugin->setRateAndBufferSizeDetails(sr, block);
++        plugin->prepareToPlay(sr, block);
++        buffer_.setSize(channels_, block);
++        last_.fill(kFree);
++    }
++    void reset() override {}
++    void process(float* l, float* r, int n, const float* knobs, const Cue& cue) override
++    {
++        const auto& all = plugin->getParameters();
++        for (size_t k = 0; k < kKnobs; ++k)
++        {
++            const int i = chosen[k].load(std::memory_order_relaxed);
++            if (i != seen_[k]) { seen_[k] = i; last_[k] = kFree; }
++            if (i < 0 || i >= all.size() || last_[k] == knobs[k]) continue;
++            last_[k] = knobs[k];
++            all.getUnchecked(i)->setValue(knobs[k]);
++        }
++        const juce::ScopedTryLock sl(plugin->getCallbackLock());
++        if (! sl.isLocked() || n > buffer_.getNumSamples()) return;
++        beatsPerSecond_ = cue.beatsPerSecond;
++        juce::AudioBuffer<float> part(buffer_.getArrayOfWritePointers(), channels_, n);
++        part.clear();
++        // One that hears with one ear gets both sides
++        if (plugin->getTotalNumInputChannels() == 1) { part.copyFrom(0, 0, l, n, 0.5f); part.addFrom(0, 0, r, n, 0.5f); }
++        else { part.copyFrom(0, 0, l, n); part.copyFrom(1, 0, r, n); }
++        midi_.clear();
++        plugin->processBlock(part, midi_);
++        std::copy_n(part.getReadPointer(0), n, l);
++        std::copy_n(part.getReadPointer(plugin->getTotalNumOutputChannels() == 1 ? 0 : 1), n, r);
++        beat_ += n / sr_ * beatsPerSecond_;
++    }
++    void setBeat(double b, bool playing) { beat_ = b; playing_ = playing; }
++
++    std::unique_ptr<juce::AudioPluginInstance> plugin;
++    std::array<std::atomic<int>, kKnobs> chosen;
++
++private:
++    juce::Optional<PositionInfo> getPosition() const override
++    {
++        PositionInfo i;
++        i.setBpm(beatsPerSecond_ * 60); i.setPpqPosition(beat_); i.setPpqPositionOfLastBarStart(std::floor(beat_ / 4) * 4);
++        i.setTimeSignature(TimeSignature { 4, 4 }); i.setIsPlaying(playing_);
++        i.setTimeInSeconds(beat_ / beatsPerSecond_); i.setTimeInSamples(static_cast<juce::int64>(beat_ / beatsPerSecond_ * sr_));
++        return i;
++    }
++    const int channels_;
++    double sr_ = 0, beatsPerSecond_ = 2, beat_ = 0;
++    bool playing_ = false;
++    juce::AudioBuffer<float> buffer_;
++    juce::MidiBuffer midi_;
++    std::array<float, kKnobs> last_;
++    std::array<int, kKnobs> seen_ { -2, -2, -2, -2, -2, -2, -2, -2 };
++};
++
++// ── The plugin ──────────────────────────────────────────────────────────
++StepFxPlugin::StepFxPlugin(te::PluginCreationInfo info) : te::Plugin(info)
++{
++    // A new one comes with the eight of its own, each in its place and switched off
++    if (! state.hasProperty(key("fx", 0)))
++        for (int s = 0; s < kSlots; ++s)
++        {
++            const auto& k = kinds()[static_cast<size_t>(s)];
++            Pattern p; p.ring = k.wetOnly;
++            state.setProperty(key("fx", s), k.id, nullptr);
++            state.setProperty(key("pt", s), p.toString(), nullptr);
++        }
++    for (int s = 0; s < kSlots; ++s)
++    {
++        const auto* kind = stepfx::find(state[key("fx", s)].toString());
++        for (int v = 0; v < kValues; ++v)
++        {
++            const juce::String id = v == kMix ? "s" + juce::String(s + 1) + "mix" : "s" + juce::String(s + 1) + "k" + juce::String(v + 1);
++            const float initial = v == kMix ? (kind != nullptr ? kind->mix : 1.0f) : kind != nullptr ? kind->knobs[static_cast<size_t>(v)].initial : 0.0f;
++            params_[static_cast<size_t>(s * kValues + v)] = { *this, id, juce::Identifier(id), id, initial, juce::NormalisableRange<float>(0, 1),
++                [this, s, v](float x) { return knobText(s, v, x); }, [](const juce::String& t) { return t.getFloatValue(); } };
++        }
++        load(s);
++        slots_[static_cast<size_t>(s)].pattern = Pattern::fromString(state[key("pt", s)].toString()).value_or(Pattern {});
++        publish(s);
++    }
++    state.addListener(&watcher_);
++}
++
++StepFxPlugin::~StepFxPlugin()
++{
++    state.removeListener(&watcher_);
++    notifyListenersOfDeletion();
++    for (auto& p : params_) p.reset();
++}
++
++juce::String StepFxPlugin::effectId(int slot) const { return slots_[static_cast<size_t>(slot)].id; }
++juce::String StepFxPlugin::effectName(int slot) const { return slots_[static_cast<size_t>(slot)].name; }
++juce::String StepFxPlugin::problem(int slot) const { return slots_[static_cast<size_t>(slot)].problem; }
++
++void StepFxPlugin::load(int slot)
++{
++    auto& s = slots_[static_cast<size_t>(slot)];
++    const auto id = state[key("fx", slot)].toString();
++    if (s.effect != nullptr) old_.push_back(s.effect);
++    s.effect = nullptr; s.hosted = nullptr; s.kind = stepfx::find(id); s.id = id; s.problem = {}; s.name = {};
++    if (s.kind != nullptr) { s.effect = s.kind->make(); s.name = s.kind->name; }
++    else if (id.isNotEmpty())
++    {
++        s.name = state[key("nm", slot)].toString();
++        auto& manager = engine.getPluginManager();
++        std::unique_ptr<juce::PluginDescription> found;
++        for (auto& d : manager.knownPluginList.getTypes()) if (d.createIdentifierString() == id) found = std::make_unique<juce::PluginDescription>(d);
++        // Updated plugins get another identifier but keep their name
++        if (found == nullptr) for (auto& d : manager.knownPluginList.getTypes()) if (found == nullptr && s.name.isNotEmpty() && d.name == s.name) found = std::make_unique<juce::PluginDescription>(d);
++        if (found == nullptr) s.problem = "Not installed";
++        else
++        {
++            s.name = found->name;
++            juce::String error;
++            if (auto instance = manager.pluginFormatManager.createPluginInstance(*found, sampleRate_, block_, error))
++            {
++                instance->enableAllBuses();
++                if (juce::MemoryBlock data; data.fromBase64Encoding(state[key("st", slot)].toString()) && data.getSize() > 0)
++                    instance->setStateInformation(data.getData(), static_cast<int>(data.getSize()));
++                auto h = std::make_shared<Hosted>(std::move(instance));
++                s.hosted = h.get(); s.effect = std::move(h);
++                applyChoice(slot);
++            }
++            else s.problem = error.isNotEmpty() ? error : "Did not start";
++        }
++    }
++    if (s.effect != nullptr) s.effect->prepare(sampleRate_, block_);
++}
++
++void StepFxPlugin::publish(int slot)
++{
++    auto& s = slots_[static_cast<size_t>(slot)];
++    Loaded l { s.effect, std::make_shared<const Pattern>(s.pattern), s.kind != nullptr && s.kind->wetOnly, s.kind == nullptr || s.kind->feeds };
++    {
++        const juce::SpinLock::ScopedLockType sl(lock_);
++        auto& n = next_[static_cast<size_t>(slot)];
++        if (n.pattern != nullptr) old_.push_back(n.pattern);
++        if (n.effect != nullptr && n.effect != l.effect) old_.push_back(n.effect);
++        n = std::move(l);
++        changed_ = true;
++    }
++    std::erase_if(old_, [](const auto& p) { return p.use_count() == 1; });
++}
++
++void StepFxPlugin::setEffect(int slot, const juce::String& id)
++{
++    const auto was = effectId(slot);
++    auto* um = getUndoManager();
++    const auto* kind = stepfx::find(id);
++    juce::String name;
++    for (auto& d : engine.getPluginManager().knownPluginList.getTypes()) if (d.createIdentifierString() == id) name = d.name;
++    state.setProperty(key("nm", slot), name, um);
++    state.setProperty(key("st", slot), {}, um);
++    state.setProperty(key("mp", slot), {}, um);
++    state.setProperty(key("fx", slot), id, um);
++    if (was == id) { load(slot); publish(slot); }
++    // Its own values, and whether it rings on, come with it
++    const auto& s = slots_[static_cast<size_t>(slot)];
++    for (int k = 0; k < kKnobs; ++k)
++    {
++        const auto c = choice(slot, k);
++        parameter(slot, k)->setParameter(kind != nullptr ? kind->knobs[static_cast<size_t>(k)].initial : c.parameter >= 0 ? s.hosted->plugin->getParameters()[c.parameter]->getValue() : 0.0f, juce::sendNotificationSync);
++    }
++    parameter(slot, kMix)->setParameter(kind != nullptr ? kind->mix : 1.0f, juce::sendNotificationSync);
++    auto p = s.pattern;
++    const auto n = name.toLowerCase();
++    p.ring = kind != nullptr ? kind->wetOnly : n.contains("delay") || n.contains("double tap") || n.contains("ruminant") || n.contains("pingpong") || n.contains("orbit");
++    for (auto& x : p.steps) x.lock.fill(kFree);           // they meant other knobs
++    setPattern(slot, p);
++}
++
++void StepFxPlugin::setPattern(int slot, const Pattern& p) { state.setProperty(key("pt", slot), p.toString(), getUndoManager()); }
++
++void StepFxPlugin::swap(int a, int b)
++{
++    if (a == b || ! juce::isPositiveAndBelow(a, kSlots) || ! juce::isPositiveAndBelow(b, kSlots)) return;
++    flushPluginStateToValueTree();
++    auto* um = getUndoManager();
++    for (const auto* what : { "nm", "st", "mp", "fx", "pt" })
++    {
++        const auto x = state[key(what, a)], y = state[key(what, b)];
++        state.setProperty(key(what, a), y, um); state.setProperty(key(what, b), x, um);
++    }
++    for (int v = 0; v < kValues; ++v)
++    {
++        const float x = parameter(a, v)->getCurrentBaseValue(), y = parameter(b, v)->getCurrentBaseValue();
++        parameter(a, v)->setParameter(y, juce::sendNotificationSync); parameter(b, v)->setParameter(x, juce::sendNotificationSync);
++    }
++}
++
++void StepFxPlugin::changedState(const juce::Identifier& what)
++{
++    const auto name = what.toString();
++    const int slot = name.getLastCharacter() - '1';
++    if (name.length() != 3 || ! juce::isPositiveAndBelow(slot, kSlots)) return;
++    if (name.startsWith("fx")) { load(slot); publish(slot); }
++    else if (name.startsWith("pt")) { slots_[static_cast<size_t>(slot)].pattern = Pattern::fromString(state[what].toString()).value_or(Pattern {}); publish(slot); }
++    else if (name.startsWith("mp")) applyChoice(slot);
++}
++
++void StepFxPlugin::applyChoice(int slot)
++{
++    auto* h = slots_[static_cast<size_t>(slot)].hosted;
++    if (h == nullptr) return;
++    const auto words = juce::StringArray::fromTokens(state[key("mp", slot)].toString(), ",", {});
++    const int count = h->plugin->getParameters().size();
++    for (int k = 0; k < kKnobs; ++k)
++    {
++        const int i = words.size() == kKnobs ? words[k].getIntValue() : k;
++        h->chosen[static_cast<size_t>(k)] = i < count ? i : -1;
++    }
++}
++
++StepFxPlugin::Choice StepFxPlugin::choice(int slot, int knob) const
++{
++    auto* h = slots_[static_cast<size_t>(slot)].hosted;
++    if (h == nullptr || ! juce::isPositiveAndBelow(knob, kKnobs)) return {};
++    return { h->chosen[static_cast<size_t>(knob)], h->plugin->getParameters().size() };
++}
++
++void StepFxPlugin::choose(int slot, int knob, int parameterIndex)
++{
++    auto* h = slots_[static_cast<size_t>(slot)].hosted;
++    if (h == nullptr || ! juce::isPositiveAndBelow(knob, kKnobs) || ! juce::isPositiveAndBelow(parameterIndex, h->plugin->getParameters().size())) return;
++    juce::StringArray w;
++    for (int k = 0; k < kKnobs; ++k) w.add(juce::String(k == knob ? parameterIndex : h->chosen[static_cast<size_t>(k)].load()));
++    const float now = h->plugin->getParameters()[parameterIndex]->getValue();
++    state.setProperty(key("mp", slot), w.joinIntoString(","), getUndoManager());
++    parameter(slot, knob)->setParameter(now, juce::sendNotificationSync);
++}
++
++void StepFxPlugin::chooseByName(int slot, const juce::StringArray& ids)
++{
++    auto* h = slots_[static_cast<size_t>(slot)].hosted;
++    if (h == nullptr) return;
++    const auto& all = h->plugin->getParameters();
++    std::vector<int> order;
++    const auto add = [&](int i) { if (static_cast<int>(order.size()) < kKnobs && std::find(order.begin(), order.end(), i) == order.end()) order.push_back(i); };
++    for (const auto& id : ids)
++        for (int i = 0; i < all.size(); ++i)
++            if (auto* p = dynamic_cast<juce::HostedAudioProcessorParameter*>(all[i]); p != nullptr && [&] { auto s = p->getParameterID().replace("sym:", ""); return s.startsWith("p_") ? s.substring(2) : s; }() == id) add(i);
++    for (int i = 0; i < all.size(); ++i) add(i);
++    juce::StringArray w;
++    for (size_t k = 0; k < kKnobs; ++k) w.add(juce::String(k < order.size() ? order[k] : -1));
++    state.setProperty(key("mp", slot), w.joinIntoString(","), getUndoManager());
++    for (int k = 0; k < kKnobs; ++k) if (const int i = choice(slot, k).parameter; i >= 0) parameter(slot, k)->setParameter(all[i]->getValue(), juce::sendNotificationSync);
++}
++
++juce::String StepFxPlugin::knobName(int slot, int value) const
++{
++    if (value == kMix) return "Mix";
++    const auto& s = slots_[static_cast<size_t>(slot)];
++    if (s.kind != nullptr) return s.kind->knobs[static_cast<size_t>(value)].name;
++    const int i = choice(slot, value).parameter;
++    return i >= 0 ? s.hosted->plugin->getParameters()[i]->getName(24) : juce::String();
++}
++
++juce::String StepFxPlugin::knobText(int slot, int value, float v) const
++{
++    if (value == kMix) return juce::String(juce::roundToInt(v * 100)) + " %";
++    const auto& s = slots_[static_cast<size_t>(slot)];
++    if (s.kind != nullptr) { const auto& k = s.kind->knobs[static_cast<size_t>(value)]; return k.text != nullptr ? k.text(v) : juce::String(); }
++    const int i = choice(slot, value).parameter;
++    if (i < 0) return {};
++    auto* p = s.hosted->plugin->getParameters()[i];
++    const auto t = p->getText(v, 24), unit = p->getLabel();
++    return unit.isNotEmpty() && ! t.endsWith(unit) ? t + " " + unit : t;
++}
++
++std::pair<int, int> StepFxPlugin::place(const te::AutomatableParameter& p) const
++{
++    for (size_t i = 0; i < params_.size(); ++i) if (params_[i].parameter.get() == &p) return { static_cast<int>(i) / kValues, static_cast<int>(i) % kValues };
++    return { -1, -1 };
++}
++
++void StepFxPlugin::initialise(const te::PluginInitialisationInfo& i)
++{
++    sampleRate_ = i.sampleRate; block_ = juce::jmax(64, i.blockSizeSamples);
++    tempo_ = std::make_unique<tracktion::tempo::Sequence::Position>(te::createPosition(edit.tempoSequence));
++    for (auto& s : slots_) { s.runner.prepare(sampleRate_, block_); if (s.effect != nullptr) s.effect->prepare(sampleRate_, block_); }
++}
++
++void StepFxPlugin::reset() { for (auto& s : slots_) s.runner.reset(); }
++
++void StepFxPlugin::applyToBuffer(const te::PluginRenderContext& c)
++{
++    if (changed_)
++        if (const juce::SpinLock::ScopedTryLockType sl(lock_); sl.isLocked()) { playing_ = next_; changed_ = false; }
++    if (c.destBuffer == nullptr || c.bufferNumSamples <= 0 || c.destBuffer->getNumChannels() < 2 || tempo_ == nullptr) return;
++    tempo_->set(c.editTime.getStart());
++    const double perSecond = tempo_->getTempo() / 60.0;
++    const double start = c.isPlaying ? tempo_->getBeats().inBeats() + PlayClock::shared().offset : run_;
++    for (int done = 0; done < c.bufferNumSamples;)
++    {
++        const int n = juce::jmin(block_, c.bufferNumSamples - done);
++        const double beat = start + done / sampleRate_ * perSecond;
++        auto* l = c.destBuffer->getWritePointer(0, c.bufferStartSample + done);
++        auto* r = c.destBuffer->getWritePointer(1, c.bufferStartSample + done);
++        for (size_t s = 0; s < kSlots; ++s)
++        {
++            const auto& p = playing_[s];
++            if (p.effect == nullptr || p.pattern == nullptr) { slots_[s].runner.step = -1; continue; }
++            Values v;
++            for (size_t k = 0; k < kValues; ++k) v[k] = params_[s * kValues + k].getCurrentValue();
++            if (auto* h = dynamic_cast<Hosted*>(p.effect.get())) h->setBeat(beat, c.isPlaying);
++            slots_[s].runner.process(l, r, n, p.effect.get(), *p.pattern, p.wetOnly, p.feeds, v, beat, perSecond);
++        }
++        done += n;
++    }
++    run_ = start + c.bufferNumSamples / sampleRate_ * perSecond;
++}
++
++void StepFxPlugin::flushPluginStateToValueTree()
++{
++    te::Plugin::flushPluginStateToValueTree();
++    for (int s = 0; s < kSlots; ++s)
++        if (auto* h = slots_[static_cast<size_t>(s)].hosted)
++        {
++            juce::MemoryBlock data;
++            h->plugin->getStateInformation(data);
++            state.setProperty(key("st", s), data.toBase64Encoding(), nullptr);
++        }
++}
++
++void StepFxPlugin::restorePluginStateFromValueTree(const juce::ValueTree& v)
++{
++    for (const auto* what : { "nm", "st", "mp", "fx", "pt" })
++        for (int s = 0; s < kSlots; ++s)
++            if (v.hasProperty(key(what, s))) state.setProperty(key(what, s), v[key(what, s)], nullptr);
++    for (auto& p : params_) p.setFromValueTree(v);
++    for (auto* p : getAutomatableParameters()) p->updateFromAttachedValue();
++}
++
++// ── Presets ─────────────────────────────────────────────────────────────
++namespace
++{
++/** One slot of a preset. pattern as in Pattern::toString(), knobs as "number=value". */
++struct Ready { int slot; const char* pattern; const char* knobs; };
++struct ReadySet { const char* name; std::vector<Ready> slots; };
++//                          mode grid tuplet steps speed gate ring | steps
++const std::vector<ReadySet>& readySets()
++{
++    static const std::vector<ReadySet> all {
++        { "All Off", {} },
++        { "Warm Room", { { 0, "1,2,0,16,5,1,0|", "0=0.3 1=0.25 5=0.5" }, { 3, "1,2,0,16,5,1,0|", "0=0.35 2=0.25 3=0.12" }, { 7, "1,2,0,16,5,1,1|", "0=0.35 1=0.3 8=0.22" } } },
++        { "Dub Throws", { { 6, "2,2,0,16,5,1,1|+6:0:0 +14:4:0:0=0.61", "0=0.68 1=0.62 2=0.45 3=0.45 4=0.8 8=0.5" }, { 7, "2,2,0,32,5,1,1|+12:0:0 +13:0:0 +28:0:0", "0=0.7 1=0.6 8=0.45" } } },
++        { "Filter in 5, Phaser in 7", { { 1, "2,2,0,5,5,1,0|+0:0:0:1=0.75 +2:0:0:1=0.35 +3:0:0:1=0.55", "0=0 2=0.6 3=0.7 4=0.35" }, { 4, "2,2,0,7,5,1,0|+1:0:0 +4:0:0 +5:0:0", "0=0.99 1=0.35 2=0.8 3=0.75" } } },
++        { "Bits in 13", { { 2, "2,2,9,13,5,0.7,0|+0:0:0 +3:0:0:0=0.2 +5:4:0 +8:0:1:1=0.35 +11:4:0", "0=0.35 1=0.5" }, { 5, "2,2,9,26,5,1,0|+10:0:0 +11:0:0 +23:0:0 +24:0:0", "0=0.2 1=0.2" } } },
++        { "Stutter Fills", { { 5, "2,2,0,32,5,1,0|+12:8:0 +13:8:0 +14:8:0:0=0.2 +15:8:0:0=0.05 +28:9:0:3=0.5 +29:9:0 +30:9:0:2=0.75 +31:9:0:0=0.05", "0=0.4 1=0.15" } } },
++        { "Worn Tape", { { 3, "2,2,0,16,3,1,0|+0:0:0 +1:0:0 +2:0:0 +5:0:0:0=0.8 +6:0:0:0=0.8 +11:4:0:5=0.8", "0=0.6 1=0.3 2=0.4 3=0.2 4=0.38" }, { 0, "1,2,0,16,5,1,0|", "0=0.35 1=0.25 3=0.4" } } },
++        { "Slow Filter, Fast Phaser", { { 1, "1,2,0,16,1,1,0|+0:0:0", "0=0 1=0.45 2=0.45 5=0.45 6=0.12" }, { 4, "2,3,0,12,5,0.6,0|+0:0:0 +3:0:0 +6:0:0 +7:4:0 +10:0:0", "0=0.99 1=0.75 2=0.7 3=0.8" } } },
++        { "Radio", { { 0, "2,2,0,11,5,0.8,0|+0:0:0 +4:0:0 +7:4:0", "0=0.7 1=0.7 4=0.6 5=0.4" }, { 1, "1,2,0,16,5,1,0|", "0=0.3 1=0.6 2=0.4" }, { 2, "2,3,0,23,5,0.5,0|+2:0:0 +9:0:1 +10:4:0 +17:0:3 +20:5:0", "0=0.25 1=0.3 2=0.6" } } },
++    };
++    return all;
++}
++}
++
++juce::StringArray StepFxPlugin::presetNames() { juce::StringArray r; for (auto& s : readySets()) r.add(s.name); return r; }
++
++juce::ValueTree StepFxPlugin::preset(int number)
++{
++    const auto& set = readySets()[static_cast<size_t>(juce::jlimit(0, static_cast<int>(readySets().size()) - 1, number))];
++    juce::ValueTree v(te::IDs::PLUGIN);
++    v.setProperty(te::IDs::type, xmlTypeName, nullptr);
++    for (int s = 0; s < kSlots; ++s)
++    {
++        const auto& kind = kinds()[static_cast<size_t>(s)];
++        Pattern p; p.ring = kind.wetOnly;
++        std::array<float, kValues> values;
++        for (size_t k = 0; k < kKnobs; ++k) values[k] = kind.knobs[k].initial;
++        values[kMix] = kind.mix;
++        for (const auto& r : set.slots)
++            if (r.slot == s)
++            {
++                p = Pattern::fromString(r.pattern).value_or(p);
++                for (const auto& w : juce::StringArray::fromTokens(juce::String(r.knobs), " ", {})) values[static_cast<size_t>(juce::jlimit(0, kMix, w.getIntValue()))] = w.fromFirstOccurrenceOf("=", false, false).getFloatValue();
++            }
++        v.setProperty(key("fx", s), kind.id, nullptr); v.setProperty(key("pt", s), p.toString(), nullptr);
++        for (const auto* what : { "nm", "st", "mp" }) v.setProperty(key(what, s), "", nullptr);
++        for (int k = 0; k < kValues; ++k) v.setProperty(k == kMix ? "s" + juce::String(s + 1) + "mix" : "s" + juce::String(s + 1) + "k" + juce::String(k + 1), values[static_cast<size_t>(k)], nullptr);
++    }
++    return v;
++}
+diff --git a/src/engine/StepFxPlugin.h b/src/engine/StepFxPlugin.h
+new file mode 100644
+index 0000000..4e12d3f
+--- /dev/null
++++ b/src/engine/StepFxPlugin.h
+@@ -0,0 +1,168 @@
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <limits>
++#include <memory>
++#include <vector>
++
++#include <tracktion_engine/tracktion_engine.h>
++
++#include "Metre.h"
++#include "StepTrig.h"
++#include "dsp/StepFxEffects.h"
++
++namespace te = tracktion::engine;
++
++namespace stepfx
++{
++constexpr int kSlots = 8, kMix = kKnobs, kValues = kKnobs + 1, kMaxSteps = 64;
++constexpr float kFree = std::numeric_limits<float>::quiet_NaN();
++using Values = std::array<float, kValues>;
++
++struct Step
++{
++    bool on = false;
++    steptrig::Trig trig;
++    Values lock = [] { Values v; v.fill(kFree); return v; }();
++    bool locked() const { for (const float x : lock) if (! std::isnan(x)) return true; return false; }
++};
++
++/** When one effect is heard. */
++struct Pattern
++{
++    enum class Mode { Off, Always, Steps };
++    Mode mode = Mode::Off;
++    Metre metre { 2, 0, 16, 5 };
++    float gate = 1;                       // share of a step; 1 joins neighbours
++    bool ring = false;                    // goes on sounding after its step
++    std::array<Step, kMaxSteps> steps;
++
++    juce::String toString() const;
++    static std::optional<Pattern> fromString(const juce::String&);
++};
++
++/** One effect with its pattern, without Tracktion around it. */
++class Slot
++{
++public:
++    void prepare(double sampleRate, int maxBlock);
++    /** beat: of the song or, while that stands still, of time as such. */
++    void process(float* l, float* r, int n, Effect*, const Pattern&, bool wetOnly, bool feeds, const Values& base, double beat, double beatsPerSecond);
++    void reset() { gain_ = 0; asleep_ = false; quiet_ = 0; last_ = std::numeric_limits<double>::quiet_NaN(); }
++
++    std::atomic<int> step { -1 };
++    std::atomic<bool> open { false };
++    /** What it did last with the knobs, locks included; for the display. */
++    std::array<std::atomic<float>, kValues> heard {};
++
++private:
++    void stretch(float* l, float* r, int n, Effect*, const Pattern&, bool wetOnly, bool feeds, const Values&, bool open, const Cue&);
++    double sr_ = 48000, last_ = std::numeric_limits<double>::quiet_NaN();
++    std::array<std::vector<float>, 2> dry_;
++    std::vector<float> gains_;
++    float gain_ = 0, mix_ = 1;
++    bool sounds_ = false, asleep_ = false;
++    int hit_ = -1, quiet_ = 0;
++    steptrig::Dice dice_;
++};
++}
++
++/** Eight effects in a row, each with a pattern of its own: length, metre and speed
++    are free, any knob can stand differently on any step. The effects are the ones
++    built in or installed plugins. */
++class StepFxPlugin final : public te::Plugin
++{
++public:
++    explicit StepFxPlugin(te::PluginCreationInfo);
++    ~StepFxPlugin() override;
++
++    static const char* getPluginName() { return "StepFX"; }
++    static inline const char* xmlTypeName = "maschinepiStepFx";
++    static StepFxPlugin* find(const te::PluginList& list) { return list.findFirstPluginOfType<StepFxPlugin>(); }
++
++    // ── Message thread ──
++    /** One of stepfx::kinds(), or the identifier of an installed plugin; empty takes it out. */
++    void setEffect(int slot, const juce::String& id);
++    juce::String effectId(int slot) const;
++    juce::String effectName(int slot) const;
++    /** Not empty if it could not be loaded. */
++    juce::String problem(int slot) const;
++    const stepfx::Pattern& pattern(int slot) const { return slots_[static_cast<size_t>(slot)].pattern; }
++    void setPattern(int slot, const stepfx::Pattern&);
++    void swap(int a, int b);
++    /** Which parameter of an installed plugin a knob turns. */
++    struct Choice { int parameter = -1, count = 0; };
++    Choice choice(int slot, int knob) const;
++    void choose(int slot, int knob, int parameter);
++    /** The eight that matter, by their ids. */
++    void chooseByName(int slot, const juce::StringArray& ids);
++
++    /** Ready-made ones to begin with. */
++    static juce::StringArray presetNames();
++    static juce::ValueTree preset(int number);
++
++    te::AutomatableParameter* parameter(int slot, int value) const { return params_[static_cast<size_t>(slot * stepfx::kValues + value)].parameter.get(); }
++    juce::String knobName(int slot, int value) const;
++    juce::String knobText(int slot, int value, float v) const;
++    /** Slot and value of one of its parameters, -1 if it is none. */
++    std::pair<int, int> place(const te::AutomatableParameter&) const;
++    const stepfx::Slot& running(int slot) const { return slots_[static_cast<size_t>(slot)].runner; }
++
++    // ── te::Plugin ──
++    juce::String getName() const override { return getPluginName(); }
++    juce::String getPluginType() override { return xmlTypeName; }
++    juce::String getShortName(int) override { return "StepFX"; }
++    juce::String getSelectableDescription() override { return getName(); }
++    void initialise(const te::PluginInitialisationInfo&) override;
++    void deinitialise() override {}
++    void reset() override;
++    double getTailLength() const override { return 10; }
++    int getNumOutputChannelsGivenInputs(int n) override { return juce::jmax(2, n); }
++    bool takesAudioInput() override { return true; }
++    bool canBeAddedToClip() override { return false; }
++    bool needsConstantBufferSize() override { return false; }
++    void applyToBuffer(const te::PluginRenderContext&) override;
++    void restorePluginStateFromValueTree(const juce::ValueTree&) override;
++    void flushPluginStateToValueTree() override;
++
++private:
++    class Hosted;
++    struct Loaded { std::shared_ptr<stepfx::Effect> effect; std::shared_ptr<const stepfx::Pattern> pattern; bool wetOnly = false, feeds = false; };
++    struct SlotState
++    {
++        std::shared_ptr<stepfx::Effect> effect;
++        Hosted* hosted = nullptr;                      // the same, if it is a plugin
++        const stepfx::Kind* kind = nullptr;
++        juce::String id, name, problem;
++        stepfx::Pattern pattern;
++        stepfx::Slot runner;
++    };
++
++    /** te::Plugin listens to its state itself, so this is a listener of its own. */
++    struct Watcher final : juce::ValueTree::Listener
++    {
++        explicit Watcher(StepFxPlugin& p) : plugin(p) {}
++        void valueTreePropertyChanged(juce::ValueTree& v, const juce::Identifier& what) override { if (v == plugin.state) plugin.changedState(what); }
++        StepFxPlugin& plugin;
++    };
++    void changedState(const juce::Identifier&);
++    void load(int slot);
++    void publish(int slot);
++    void applyChoice(int slot);
++    static juce::Identifier key(const char* what, int slot) { return juce::Identifier(what + juce::String(slot + 1)); }
++
++    std::array<te::ParameterWithStateValue, stepfx::kSlots * stepfx::kValues> params_;
++    std::array<SlotState, stepfx::kSlots> slots_;
++
++    juce::SpinLock lock_;
++    std::array<Loaded, stepfx::kSlots> next_, playing_;
++    std::atomic<bool> changed_ { false };
++    std::vector<std::shared_ptr<const void>> old_;     // freed here, never on the audio thread
++    std::unique_ptr<tracktion::tempo::Sequence::Position> tempo_;
++    double sampleRate_ = 48000, run_ = 0;
++    int block_ = 512;
++    Watcher watcher_ { *this };
++
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StepFxPlugin)
 +};
 diff --git a/src/engine/StepPlayer.cpp b/src/engine/StepPlayer.cpp
 new file mode 100644
@@ -15539,6 +17070,500 @@ index 0000000..3ed796c
 +    float smooth_ = -1;
 +};
 +} // namespace masterdsp
+diff --git a/src/engine/dsp/StepFxEffects.cpp b/src/engine/dsp/StepFxEffects.cpp
+new file mode 100644
+index 0000000..8d217fa
+--- /dev/null
++++ b/src/engine/dsp/StepFxEffects.cpp
+@@ -0,0 +1,434 @@
++#include "StepFxEffects.h"
++
++#include <cmath>
++#include <vector>
++
++#include <juce_dsp/juce_dsp.h>
++
++namespace stepfx
++{
++namespace
++{
++constexpr float kPi = juce::MathConstants<float>::pi;
++float expo(float v, float low, float high) { return low * std::pow(high / low, v); }
++int choice(float v, int n) { return juce::jlimit(0, n - 1, static_cast<int>(v * static_cast<float>(n))); }
++float gain(float db) { return std::pow(10.0f, db * 0.05f); }
++
++juce::String percent(float v) { return juce::String(juce::roundToInt(v * 100)) + " %"; }
++juce::String around(float v) { const int n = juce::roundToInt(v * 200 - 100); return (n > 0 ? "+" : "") + juce::String(n) + " %"; }
++juce::String hz(float f) { return f >= 1000 ? juce::String(f / 1000, f >= 10000 ? 1 : 2) + " kHz" : f >= 20 ? juce::String(juce::roundToInt(f)) + " Hz" : juce::String(f, 2) + " Hz"; }
++juce::String ms(float t) { return t >= 1000 ? juce::String(t / 1000, 1) + " s" : juce::String(t, t < 10 ? 1 : 0) + " ms"; }
++juce::String db(float v) { return (v > 0.05f ? "+" : "") + juce::String(v, 1) + " dB"; }
++
++struct OnePole
++{
++    float z = 0;
++    float low(float x, float a) { return z += a * (x - z); }
++    static float at(float f, double sr) { return 1 - std::exp(-2 * kPi * juce::jmin(f, static_cast<float>(sr * 0.45)) / static_cast<float>(sr)); }
++};
++
++/** Darker below the middle, thinner above it. */
++struct Tilt
++{
++    std::array<OnePole, 2> a, b;
++    float lp = 1, hp = 0;
++    bool dark = false, thin = false;
++    void set(float tone, double sr)
++    {
++        dark = tone < 0.49f; thin = tone > 0.51f;
++        if (dark) lp = OnePole::at(expo(tone * 2, 250, 18000), sr);
++        if (thin) hp = OnePole::at(expo(tone * 2 - 1, 20, 2500), sr);
++    }
++    float operator()(float x, size_t c) { if (dark) x = a[c].low(x, lp); if (thin) x -= b[c].low(x, hp); return x; }
++    void reset() { a = {}; b = {}; }
++};
++
++struct Line
++{
++    std::vector<float> d;
++    int w = 0;
++    void size(int n) { d.assign(static_cast<size_t>(juce::nextPowerOfTwo(juce::jmax(4, n + 4))), 0.0f); w = 0; }
++    void clear() { std::fill(d.begin(), d.end(), 0.0f); }
++    void push(float x) { d[static_cast<size_t>(w)] = x; w = (w + 1) & (static_cast<int>(d.size()) - 1); }
++    float at(int back) const { return d[static_cast<size_t>((w - 1 - back) & (static_cast<int>(d.size()) - 1))]; }
++    float at(float back) const { back = juce::jlimit(0.0f, static_cast<float>(d.size()) - 3, back); const int i = static_cast<int>(back); const float f = back - static_cast<float>(i); return at(i) + f * (at(i + 1) - at(i)); }
++};
++
++// ── Drive ──
++juce::String shapeText(float v) { static const char* n[] { "Tube", "Tape", "Clip", "Fuzz", "Fold" }; return n[choice(v, 5)]; }
++class Drive final : public Effect
++{
++    std::unique_ptr<juce::dsp::Oversampling<float>> over_;
++    double sr_ = 48000;
++    Tilt tone_;
++    std::array<OnePole, 2> cut_, dc_;
++    float gain_ = 1;
++public:
++    void prepare(double sr, int block) override
++    {
++        sr_ = sr;
++        over_ = std::make_unique<juce::dsp::Oversampling<float>>(2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
++        over_->initProcessing(static_cast<size_t>(block));
++        reset();
++    }
++    void reset() override { over_->reset(); tone_.reset(); cut_ = {}; dc_ = {}; }
++    void process(float* l, float* r, int n, const float* k, const Cue&) override
++    {
++        const float to = gain(k[0] * 42), bias = (k[2] - 0.5f) * 1.2f, low = OnePole::at(expo(k[4], 20, 800), sr_), dc = OnePole::at(8, sr_);
++        const float out = gain((k[5] - 0.5f) * 36) * std::pow(to, -0.55f);
++        const int shape = choice(k[1], 5);
++        tone_.set(k[3], sr_);
++        float* io[] { l, r };
++        if (k[4] > 0.005f) for (size_t c = 0; c < 2; ++c) for (int i = 0; i < n; ++i) io[c][i] -= cut_[c].low(io[c][i], low);
++        juce::dsp::AudioBlock<float> block(io, 2, static_cast<size_t>(n));
++        auto up = over_->processSamplesUp(block);
++        const int m = static_cast<int>(up.getNumSamples());
++        const float step = (to - gain_) / static_cast<float>(m), rest = std::tanh(bias);
++        for (size_t c = 0; c < 2; ++c)
++        {
++            auto* x = up.getChannelPointer(c);
++            float g = gain_;
++            for (int i = 0; i < m; ++i)
++            {
++                g += step;
++                const float v = x[i] * g + bias;
++                switch (shape)
++                {
++                    case 0: x[i] = std::tanh(v) - rest; break;
++                    case 1: x[i] = v / std::sqrt(1 + v * v) - bias; break;
++                    case 2: x[i] = juce::jlimit(-1.0f, 1.0f, v); break;
++                    case 3: x[i] = std::copysign(1 - std::exp(-3 * std::abs(v)), v); break;
++                    default: x[i] = std::sin(v * 1.5f); break;
++                }
++            }
++        }
++        gain_ = to;
++        over_->processSamplesDown(block);
++        for (size_t c = 0; c < 2; ++c) for (int i = 0; i < n; ++i) { float v = io[c][i]; v -= dc_[c].low(v, dc); io[c][i] = tone_(v, c) * out; }
++    }
++};
++
++// ── Filter ──
++juce::String typeText(float v) { static const char* n[] { "Low pass", "Band pass", "High pass", "Notch" }; return n[choice(v, 4)]; }
++class Filter final : public Effect
++{
++    double sr_ = 48000;
++    std::array<float, 2> a_ {}, b_ {};
++    float env_ = 0, at_ = 1000, phase_ = 0;
++public:
++    void prepare(double sr, int) override { sr_ = sr; reset(); }
++    void reset() override { a_ = {}; b_ = {}; env_ = 0; }
++    void process(float* l, float* r, int n, const float* k, const Cue& cue) override
++    {
++        if (cue.trigger) env_ = 1;
++        const auto sr = static_cast<float>(sr_);
++        const int type = choice(k[0], 4);
++        const float centre = expo(k[1], 30, 18000), damp = 2 - 1.93f * k[2], depth = (k[3] - 0.5f) * 10, fall = std::exp(-16 / (expo(k[4], 0.01f, 3) * sr));
++        const float lfo = k[5] * 4, turn = expo(k[6], 0.05f, 20) * 16 / sr, drive = 1 + k[7] * 6;
++        float* io[] { l, r };
++        for (int from = 0; from < n; from += 16)
++        {
++            const int m = juce::jmin(16, n - from);
++            const float goal = juce::jlimit(20.0f, sr * 0.45f, centre * std::pow(2.0f, depth * env_ + lfo * std::sin(2 * kPi * phase_)));
++            at_ += 0.35f * (goal - at_);
++            const float share = static_cast<float>(m) / 16;
++            env_ *= 1 - (1 - fall) * share; phase_ += turn * share; phase_ -= std::floor(phase_);
++            const float g = std::tan(kPi * at_ / sr), h = 1 / (1 + damp * g + g * g);
++            for (size_t c = 0; c < 2; ++c)
++                for (int i = from; i < from + m; ++i)
++                {
++                    float x = io[c][i];
++                    if (drive > 1.01f) x = std::tanh(x * drive) / std::sqrt(drive);
++                    const float hp = (x - (damp + g) * a_[c] - b_[c]) * h, bp = g * hp + a_[c], lp = g * bp + b_[c];
++                    a_[c] = g * hp + bp; b_[c] = g * bp + lp;
++                    io[c][i] = type == 0 ? lp : type == 1 ? bp * juce::jmin(1.0f, damp) : type == 2 ? hp : lp + hp;
++                }
++        }
++        for (size_t c = 0; c < 2; ++c) if (! std::isfinite(a_[c]) || ! std::isfinite(b_[c])) a_[c] = b_[c] = 0;
++    }
++};
++
++// ── Bits ──
++class Bits final : public Effect
++{
++    double sr_ = 48000;
++    float count_ = 1, wait_ = 1;
++    std::array<float, 2> held_ {};
++    Tilt tone_;
++    juce::Random random_ { 7 };
++public:
++    void prepare(double sr, int) override { sr_ = sr; reset(); }
++    void reset() override { count_ = 1; wait_ = 1; held_ = {}; tone_.reset(); }
++    void process(float* l, float* r, int n, const float* k, const Cue&) override
++    {
++        const float levels = std::pow(2.0f, 15 * k[0]), every = static_cast<float>(sr_) / expo(k[1], 300, 48000), out = gain((k[4] - 0.5f) * 36);
++        tone_.set(k[3], sr_);
++        for (int i = 0; i < n; ++i)
++        {
++            count_ += 1;
++            if (count_ >= wait_)
++            {
++                count_ = wait_ > every * 2 ? 0 : juce::jmax(0.0f, count_ - wait_);
++                wait_ = every * (1 + k[2] * 0.9f * (random_.nextFloat() * 2 - 1));
++                held_ = { std::round(l[i] * levels) / levels, std::round(r[i] * levels) / levels };
++            }
++            l[i] = tone_(held_[0], 0) * out; r[i] = tone_(held_[1], 1) * out;
++        }
++    }
++};
++
++// ── Warble ──
++class Warble final : public Effect
++{
++    double sr_ = 48000;
++    std::array<Line, 2> line_;
++    float wow_ = 0, flutter_ = 0, drift_ = 0, goal_ = 0, drop_ = 1, dropTo_ = 1;
++    int next_ = 0;
++    Tilt tone_;
++    std::array<OnePole, 2> hiss_;
++    juce::Random random_ { 11 };
++public:
++    void prepare(double sr, int) override { sr_ = sr; for (auto& x : line_) x.size(static_cast<int>(sr * 0.05)); reset(); }
++    void reset() override { for (auto& x : line_) x.clear(); tone_.reset(); hiss_ = {}; drop_ = dropTo_ = 1; }
++    void process(float* l, float* r, int n, const float* k, const Cue&) override
++    {
++        const auto sr = static_cast<float>(sr_);
++        const float wow = k[0] * k[0] * 0.006f * sr, rate = expo(k[1], 0.2f, 4) / sr, flutter = k[2] * k[2] * 0.0007f * sr, noise = k[3] * k[3] * 0.05f, base = 0.012f * sr;
++        tone_.set(k[4], sr_);
++        for (int i = 0; i < n; ++i)
++        {
++            if (--next_ <= 0) { next_ = static_cast<int>(sr * 0.05f); goal_ = random_.nextFloat() * 2 - 1; dropTo_ = random_.nextFloat() < k[5] * 0.35f ? 1 - k[5] * (0.4f + 0.6f * random_.nextFloat()) : 1.0f; }
++            drift_ += (goal_ - drift_) * 3 / sr; drop_ += (dropTo_ - drop_) * 60 / sr;
++            wow_ += rate; wow_ -= std::floor(wow_); flutter_ += 9.3f / sr; flutter_ -= std::floor(flutter_);
++            line_[0].push(l[i]); line_[1].push(r[i]);
++            const float back = base + wow * (0.75f * std::sin(2 * kPi * wow_) + 0.9f * drift_) + flutter * std::sin(2 * kPi * flutter_);
++            float* io[] { l, r };
++            for (size_t c = 0; c < 2; ++c)
++                io[c][i] = tone_(line_[c].at(back) * drop_ + noise * hiss_[c].low(random_.nextFloat() * 2 - 1, 0.35f), c);
++        }
++    }
++};
++
++// ── Motion: chorus to phaser ──
++juce::String motionText(float v) { static const char* n[] { "Chorus", "Ensemble", "Flanger", "Phaser" }; return n[choice(v, 4)]; }
++class Motion final : public Effect
++{
++    double sr_ = 48000;
++    std::array<Line, 2> line_;
++    std::array<std::array<float, 6>, 2> ap_ {};
++    std::array<float, 2> back_ {};
++    float phase_ = 0;
++public:
++    void prepare(double sr, int) override { sr_ = sr; for (auto& x : line_) x.size(static_cast<int>(sr * 0.05)); reset(); }
++    void reset() override { for (auto& x : line_) x.clear(); ap_ = {}; back_ = {}; }
++    void process(float* l, float* r, int n, const float* k, const Cue&) override
++    {
++        const auto sr = static_cast<float>(sr_);
++        const int mode = choice(k[0], 4);
++        const float rate = expo(k[1], 0.02f, 12) / sr, depth = k[2], fb = (k[3] - 0.5f) * 1.85f, width = k[4] * 0.5f;
++        float* io[] { l, r };
++        for (int i = 0; i < n; ++i)
++        {
++            phase_ += rate; phase_ -= std::floor(phase_);
++            for (size_t c = 0; c < 2; ++c)
++            {
++                const float x = io[c][i], ph = phase_ + (c == 1 ? width : 0.0f);
++                const auto wave = [&](float o) { return std::sin(2 * kPi * (ph + o)); };
++                float wet = 0;
++                if (mode == 3)
++                {
++                    const float f = expo(0.5f + 0.5f * depth * wave(0), 180, 6000), t = std::tan(kPi * juce::jmin(f, sr * 0.45f) / sr), a = (t - 1) / (t + 1);
++                    float v = x + back_[c] * fb;
++                    for (auto& z : ap_[c]) { const float y = a * v + z; z = v - a * y; v = y; }
++                    wet = v; back_[c] = std::tanh(v);
++                }
++                else
++                {
++                    line_[c].push(x + (mode == 2 ? std::tanh(back_[c] * fb) : 0.0f));
++                    if (mode == 2) back_[c] = wet = line_[c].at(sr * (0.0004f + 0.0045f * (0.5f + 0.5f * depth * wave(0))));
++                    else if (mode == 0) wet = line_[c].at(sr * (0.009f + 0.0055f * depth * wave(0)));
++                    else for (int v = 0; v < 3; ++v) wet += line_[c].at(sr * (0.011f + 0.005f * depth * (wave(static_cast<float>(v) / 3) + 0.18f * std::sin(2 * kPi * (ph * 7 + static_cast<float>(v) / 3))))) * 0.58f;
++                }
++                io[c][i] = (x + wet) * 0.7071f;
++            }
++        }
++    }
++};
++
++// ── Repeat ──
++struct Part { const char* label; float beats; };
++constexpr std::array<Part, 11> kSlices {{ { "1/64", 0.0625f }, { "1/32T", 1.0f / 12 }, { "1/32", 0.125f }, { "1/16T", 1.0f / 6 }, { "1/16", 0.25f }, { "1/8T", 1.0f / 3 }, { "1/16.", 0.375f }, { "1/8", 0.5f }, { "1/8.", 0.75f }, { "1/4", 1 }, { "1/2", 2 } }};
++juce::String sliceText(float v) { return kSlices[static_cast<size_t>(choice(v, static_cast<int>(kSlices.size())))].label; }
++juce::String semitones(float v) { const int n = juce::roundToInt(v * 48 - 24); return (n > 0 ? "+" : "") + juce::String(n) + " st"; }
++juce::String directionText(float v) { static const char* n[] { "Forward", "Backward", "Both" }; return n[choice(v, 3)]; }
++class Repeat final : public Effect
++{
++    double sr_ = 48000;
++    std::array<std::vector<float>, 2> tape_;
++    int written_ = 0, slice_ = 0, turn_ = 0;
++    double read_ = 0;
++    bool running_ = false;
++    Tilt tone_;
++public:
++    void prepare(double sr, int) override { sr_ = sr; for (auto& t : tape_) t.assign(static_cast<size_t>(sr * 4), 0.0f); reset(); }
++    void reset() override { running_ = false; written_ = 0; tone_.reset(); }
++    void process(float* l, float* r, int n, const float* k, const Cue& cue) override
++    {
++        const int size = juce::jlimit(32, static_cast<int>(tape_[0].size()), static_cast<int>(kSlices[static_cast<size_t>(choice(k[0], static_cast<int>(kSlices.size())))].beats / cue.beatsPerSecond * sr_));
++        if (cue.trigger) { running_ = true; written_ = 0; slice_ = size; read_ = 0; turn_ = 0; }
++        if (! running_) return;
++        const double speed = std::pow(2.0, juce::roundToInt(k[2] * 48 - 24) / 12.0);
++        const int way = choice(k[3], 3), fade = juce::jmin(slice_ / 4, static_cast<int>(sr_ * 0.002)), full = slice_;
++        slice_ = written_ < full ? juce::jmax(written_, size) : juce::jmin(size, written_);
++        const auto open = static_cast<double>(slice_) * (0.1 + 0.9 * k[4]);
++        tone_.set(k[5], sr_);
++        for (int i = 0; i < n; ++i)
++        {
++            float x[] { l[i], r[i] };
++            const bool first = written_ < slice_;
++            if (first) { for (size_t c = 0; c < 2; ++c) tape_[c][static_cast<size_t>(written_)] = x[c]; ++written_; if (written_ >= slice_) { read_ = 0; turn_ = 1; } }
++            else
++            {
++                const double at = std::fmod(read_ * speed, slice_);
++                const double pos = way == 1 || (way == 2 && turn_ % 2 == 1) ? slice_ - 1 - at : at;
++                const int a = juce::jlimit(0, slice_ - 1, static_cast<int>(pos)), b = juce::jmin(slice_ - 1, a + 1);
++                const auto f = static_cast<float>(pos - a), level = std::pow(1 - k[1] * 0.6f, static_cast<float>(turn_));
++                // Soft edges, on the slice and where the gap begins
++                const auto edge = static_cast<float>(juce::jmin(juce::jmin(at, slice_ - at), open - read_) / juce::jmax(1, fade));
++                const float env = juce::jlimit(0.0f, 1.0f, edge) * level;
++                for (size_t c = 0; c < 2; ++c) { const auto& t = tape_[c]; x[c] = tone_((t[static_cast<size_t>(a)] + f * (t[static_cast<size_t>(b)] - t[static_cast<size_t>(a)])) * env, c); }
++                if (++read_ >= slice_) { read_ = 0; ++turn_; }
++            }
++            l[i] = x[0]; r[i] = x[1];
++        }
++    }
++};
++
++// ── Delay ──
++constexpr std::array<Part, 14> kTimes {{ { "1/64", 0.0625f }, { "1/32", 0.125f }, { "1/16T", 1.0f / 6 }, { "1/16", 0.25f }, { "1/8T", 1.0f / 3 }, { "1/16.", 0.375f }, { "1/8", 0.5f }, { "1/4T", 2.0f / 3 }, { "1/8.", 0.75f }, { "1/4", 1 }, { "1/4.", 1.5f }, { "1/2", 2 }, { "1/2.", 3 }, { "1/1", 4 } }};
++juce::String timeText(float v) { return kTimes[static_cast<size_t>(choice(v, static_cast<int>(kTimes.size())))].label; }
++class Delay final : public Effect
++{
++    double sr_ = 48000;
++    std::array<Line, 2> line_;
++    std::array<OnePole, 2> high_, low_;
++    float back_ = -1, phase_ = 0;
++public:
++    void prepare(double sr, int) override { sr_ = sr; for (auto& x : line_) x.size(static_cast<int>(sr * 5)); reset(); }
++    void reset() override { for (auto& x : line_) x.clear(); high_ = {}; low_ = {}; back_ = -1; }
++    void process(float* l, float* r, int n, const float* k, const Cue& cue) override
++    {
++        const auto sr = static_cast<float>(sr_);
++        const float goal = juce::jmin(sr * 4.9f, kTimes[static_cast<size_t>(choice(k[0], static_cast<int>(kTimes.size())))].beats / static_cast<float>(cue.beatsPerSecond) * sr);
++        if (back_ < 0) back_ = goal;
++        const float fb = k[1] * 1.08f, lp = OnePole::at(expo(k[2], 400, 18000), sr_), hp = OnePole::at(expo(k[3], 20, 1500), sr_), cross = k[4], mod = k[5] * k[5] * 0.004f * sr, glide = 1 - std::exp(-1 / (0.06f * sr));
++        for (int i = 0; i < n; ++i)
++        {
++            back_ += glide * (goal - back_);
++            phase_ += 0.7f / sr; phase_ -= std::floor(phase_);
++            float y[2];
++            for (size_t c = 0; c < 2; ++c)
++            {
++                y[c] = line_[c].at(back_ - 1 + mod * (1 + std::sin(2 * kPi * (phase_ + 0.25f * static_cast<float>(c)))));
++                y[c] = high_[c].low(y[c], lp); y[c] -= low_[c].low(y[c], hp);
++            }
++            // Crossed over: the sound goes in on the left and comes back from side to side
++            const float mid = 0.5f * (l[i] + r[i]);
++            line_[0].push(std::tanh(l[i] + cross * (mid - l[i]) + fb * (y[0] + cross * (y[1] - y[0]))));
++            line_[1].push(std::tanh(r[i] * (1 - cross) + fb * (y[1] + cross * (y[0] - y[1]))));
++            l[i] = y[0]; r[i] = y[1];
++        }
++    }
++};
++
++// ── Reverb ──
++class Reverb final : public Effect
++{
++    static constexpr int kLines = 8;
++    double sr_ = 48000;
++    std::array<Line, kLines> line_;
++    std::array<Line, 2> pre_;
++    std::array<std::array<Line, 2>, 2> diffuse_;
++    std::array<OnePole, kLines> damp_;
++    std::array<OnePole, 2> low_;
++    float phase_ = 0, size_ = -1;
++    static constexpr std::array<float, kLines> kLength { 0.0297f, 0.0371f, 0.0411f, 0.0437f, 0.0533f, 0.0617f, 0.0683f, 0.0797f };
++public:
++    void prepare(double sr, int) override
++    {
++        sr_ = sr;
++        for (auto& x : line_) x.size(static_cast<int>(sr * 0.2));
++        for (auto& x : pre_) x.size(static_cast<int>(sr * 0.26));
++        for (auto& c : diffuse_) for (auto& x : c) x.size(static_cast<int>(sr * 0.02));
++        reset();
++    }
++    void reset() override { for (auto& x : line_) x.clear(); for (auto& x : pre_) x.clear(); for (auto& c : diffuse_) for (auto& x : c) x.clear(); damp_ = {}; low_ = {}; size_ = -1; }
++    void process(float* l, float* r, int n, const float* k, const Cue&) override
++    {
++        const auto sr = static_cast<float>(sr_);
++        const float size = 0.3f + 1.9f * k[0], decay = expo(k[1], 0.2f, 20), lp = OnePole::at(expo(1 - k[2], 800, 18000), sr_), pre = k[3] * 0.25f * sr, hp = OnePole::at(expo(k[4], 20, 800), sr_), mod = k[5] * 0.0008f * sr, width = k[6];
++        if (size_ < 0) size_ = size;
++        std::array<float, kLines> g;
++        for (size_t j = 0; j < kLines; ++j) g[j] = std::pow(10.0f, -3 * kLength[j] * size / decay);
++        for (int i = 0; i < n; ++i)
++        {
++            size_ += (size - size_) * 4 / sr;
++            phase_ += 0.6f / sr; phase_ -= std::floor(phase_);
++            float in[] { l[i], r[i] };
++            for (size_t c = 0; c < 2; ++c)
++            {
++                pre_[c].push(in[c]); in[c] = pre_[c].at(pre); in[c] -= low_[c].low(in[c], hp);
++                for (size_t d = 0; d < 2; ++d)
++                {
++                    auto& a = diffuse_[c][d];
++                    const float z = a.at(static_cast<int>(sr * (d == 0 ? 0.0047f : 0.0119f) * (c == 0 ? 1 : 1.09f))), v = in[c] - 0.62f * z;
++                    a.push(v); in[c] = z + 0.62f * v;
++                }
++            }
++            std::array<float, kLines> y;
++            float sum = 0;
++            for (size_t j = 0; j < kLines; ++j)
++            {
++                y[j] = line_[j].at(kLength[j] * size_ * sr + mod * std::sin(2 * kPi * (phase_ + static_cast<float>(j) / kLines)));
++                y[j] = damp_[j].low(y[j], lp) * g[j];
++                sum += y[j];
++            }
++            sum *= 2.0f / kLines;
++            for (size_t j = 0; j < kLines; ++j) line_[j].push(y[j] - sum + in[j & 1] * 0.5f + 1.0e-18f);
++            const float a = y[0] + y[2] - y[4] + y[6], b = y[1] - y[3] + y[5] + y[7], mid = 0.5f * (a + b), side = 0.5f * (a - b) * (0.2f + 1.2f * width);
++            l[i] = (mid + side) * 0.6f; r[i] = (mid - side) * 0.6f;
++        }
++    }
++};
++
++template <typename T> std::unique_ptr<Effect> make() { return std::make_unique<T>(); }
++}
++
++const std::array<Kind, 8>& kinds()
++{
++    using S = juce::String;
++    static const std::array<Kind, 8> all {{
++        { "drive", "Drive", false, false, 1, {{ { "Drive", 0.4f, [](float v) { return db(v * 42); } }, { "Shape", 0, shapeText }, { "Bias", 0.5f, around }, { "Tone", 0.5f, around },
++            { "Low Cut", 0, [](float v) { return v < 0.005f ? S("Off") : hz(expo(v, 20, 800)); } }, { "Level", 0.5f, [](float v) { return db((v - 0.5f) * 36); } } }}, make<Drive> },
++        { "filter", "Filter", false, false, 1, {{ { "Type", 0, typeText }, { "Cutoff", 0.55f, [](float v) { return hz(expo(v, 30, 18000)); } }, { "Resonance", 0.35f, percent }, { "Env", 0.5f, around },
++            { "Decay", 0.5f, [](float v) { return ms(expo(v, 10, 3000)); } }, { "LFO", 0, percent }, { "LFO Rate", 0.5f, [](float v) { return hz(expo(v, 0.05f, 20)); } }, { "Drive", 0, percent } }}, make<Filter> },
++        { "bits", "Bits", false, false, 1, {{ { "Bits", 0.45f, [](float v) { return S(1 + 15 * v, 1) + " bit"; } }, { "Rate", 0.6f, [](float v) { return hz(expo(v, 300, 48000)); } }, { "Jitter", 0, percent },
++            { "Tone", 0.5f, around }, { "Level", 0.5f, [](float v) { return db((v - 0.5f) * 36); } } }}, make<Bits> },
++        { "warble", "Warble", false, true, 1, {{ { "Wow", 0.45f, percent }, { "Wow Rate", 0.4f, [](float v) { return hz(expo(v, 0.2f, 4)); } }, { "Flutter", 0.3f, percent }, { "Noise", 0.1f, percent },
++            { "Tone", 0.42f, around }, { "Dropouts", 0, percent } }}, make<Warble> },
++        { "motion", "Motion", false, true, 1, {{ { "Mode", 0, motionText }, { "Rate", 0.5f, [](float v) { return hz(expo(v, 0.02f, 12)); } }, { "Depth", 0.6f, percent }, { "Feedback", 0.5f, around }, { "Width", 0.5f, percent } }}, make<Motion> },
++        { "repeat", "Repeat", false, false, 1, {{ { "Slice", 0.4f, sliceText }, { "Fade", 0, percent }, { "Pitch", 0.5f, semitones }, { "Direction", 0, directionText }, { "Length", 1, percent }, { "Tone", 0.5f, around } }}, make<Repeat> },
++        { "delay", "Delay", true, true, 0.35f, {{ { "Time", 0.61f, timeText }, { "Feedback", 0.45f, percent }, { "High Cut", 0.65f, [](float v) { return hz(expo(v, 400, 18000)); } }, { "Low Cut", 0.35f, [](float v) { return hz(expo(v, 20, 1500)); } },
++            { "Ping-pong", 0.5f, percent }, { "Wobble", 0.1f, percent } }}, make<Delay> },
++        { "reverb", "Reverb", true, true, 0.3f, {{ { "Size", 0.5f, percent }, { "Decay", 0.5f, [](float v) { return ms(expo(v, 200, 20000)); } }, { "Damp", 0.4f, percent }, { "Pre-delay", 0.08f, [](float v) { return ms(v * 250); } },
++            { "Low Cut", 0.4f, [](float v) { return hz(expo(v, 20, 800)); } }, { "Movement", 0.3f, percent }, { "Width", 0.7f, percent } }}, make<Reverb> },
++    }};
++    return all;
++}
++
++const Kind* find(const juce::String& id)
++{
++    for (auto& k : kinds()) if (id == k.id) return &k;
++    return nullptr;
++}
++}
+diff --git a/src/engine/dsp/StepFxEffects.h b/src/engine/dsp/StepFxEffects.h
+new file mode 100644
+index 0000000..a80b95d
+--- /dev/null
++++ b/src/engine/dsp/StepFxEffects.h
+@@ -0,0 +1,48 @@
++#pragma once
++
++#include <array>
++#include <memory>
++
++#include <juce_core/juce_core.h>
++
++/** The effects StepFX brings along. All knobs run from 0 to 1. */
++namespace stepfx
++{
++constexpr int kKnobs = 8;
++
++struct Cue
++{
++    double beatsPerSecond = 2;
++    bool trigger = false;          // a step begins with this stretch
++};
++
++class Effect
++{
++public:
++    virtual ~Effect() = default;
++    virtual void prepare(double sampleRate, int maxBlock) = 0;
++    virtual void reset() = 0;
++    virtual void process(float* l, float* r, int n, const float* knobs, const Cue&) = 0;
++};
++
++struct Knob
++{
++    const char* name = "";         // "" : not there
++    float initial = 0;
++    juce::String (*text)(float) = nullptr;
++};
++
++struct Kind
++{
++    const char* id;
++    const char* name;
++    bool wetOnly;                  // delay and reverb: gives the effect without the sound itself, and goes on ringing
++    bool feeds;                    // has to hear the sound between its steps too
++    float mix;
++    std::array<Knob, kKnobs> knobs;
++    std::unique_ptr<Effect> (*make)();
++};
++
++const std::array<Kind, 8>& kinds();
++const Kind* find(const juce::String& id);
++}
 diff --git a/src/engine/mod/KnobRecorder.cpp b/src/engine/mod/KnobRecorder.cpp
 new file mode 100644
 index 0000000..fe4e2ca
@@ -17375,14 +19400,16 @@ index c14df2e..6449e7a 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..9b1c56d
+index 0000000..e76bc13
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1247 @@
+@@ -0,0 +1,1459 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/DynamicsPlugin.h"
 +#include "../engine/RelayPlugin.h"
++#include "../engine/PresetStore.h"
++#include "../engine/StepFxPlugin.h"
 +
 +#include "../engine/PluginStore.h"
 +
@@ -17679,7 +19706,15 @@ index 0000000..9b1c56d
 +        for (auto* p : host(L).parameters())
 +        {
 +            lua_newtable(L);
-+            put(L, p->getParameterName()); lua_setfield(L, -2, "name");
++            if (auto* fx = dynamic_cast<StepFxPlugin*>(p->getPlugin()))
++            {
++                // Its knobs mean what the effect in the slot makes of them
++                const auto [slot, value] = fx->place(*p);
++                const auto name = fx->knobName(slot, value);
++                put(L, name.isEmpty() ? juce::String("-") : name); lua_setfield(L, -2, "name");
++                put(L, juce::String(slot + 1) + " " + fx->effectName(slot)); lua_setfield(L, -2, "group");
++            }
++            else { put(L, p->getParameterName()); lua_setfield(L, -2, "name"); }
 +            put(L, ScriptHost::symbol(*p)); lua_setfield(L, -2, "id");
 +            if (p->getPlugin() != host(L).plugin_ && p->getPlugin() != nullptr) 
 +            {
@@ -17711,6 +19746,7 @@ index 0000000..9b1c56d
 +    {
 +        auto* p = par(L, 1);
 +        if (p != nullptr) p->setNormalisedParameter(mod::unit(f(L, 2)), juce::sendNotification);
++        if (p != nullptr && p->getPlugin() != nullptr && PresetStore::choosesSounds(ScriptHost::symbol(*p).toLowerCase())) PresetStore::followSoon(*p->getPlugin());
 +        host(L).redraw_ = true;
 +        return 0;
 +    }
@@ -18196,6 +20232,202 @@ index 0000000..9b1c56d
 +    }
 +
 +    // The store
++    // ── Presets of the plugin on show ──
++    static int presetList(lua_State* L) // {{ name, own }}, name of the one loaded last
++    {
++        juce::Array<juce::var> r;
++        auto* p = host(L).plugin_;
++        if (p != nullptr)
++            for (const auto& x : PresetStore().list(*p)) { auto* o = new juce::DynamicObject(); o->setProperty("name", x.name); o->setProperty("own", x.own()); o->setProperty("number", x.number); r.add(juce::var(o)); }
++        push(L, r);
++        put(L, p != nullptr ? PresetStore::current(*p) : juce::String());
++        return 2;
++    }
++    static std::optional<PresetStore::Preset> presetAt(lua_State* L) // name own number
++    {
++        auto* p = host(L).plugin_;
++        if (p == nullptr) return {};
++        const auto name = str(L, 1);
++        const bool own = lua_toboolean(L, 2);
++        const int number = static_cast<int>(luaL_optinteger(L, 3, -1));
++        for (const auto& x : PresetStore().list(*p)) if (x.own() == own && (own ? x.name == name : x.number == number)) return x;
++        return {};
++    }
++    static int presetLoad(lua_State* L)
++    {
++        const auto x = presetAt(L);
++        auto* p = host(L).plugin_;
++        const bool ok = x && PresetStore().load(*p, *x, p->getUndoManager());
++        ++host(L).epoch_;
++        lua_pushboolean(L, ok);
++        return 1;
++    }
++    static int presetSave(lua_State* L) { auto* p = host(L).plugin_; lua_pushboolean(L, p != nullptr && PresetStore().save(*p, str(L, 1))); return 1; }
++    static int presetRemove(lua_State* L) { const auto x = presetAt(L); lua_pushboolean(L, x && PresetStore().remove(*x)); return 1; }
++    static int presetRename(lua_State* L) // name, new name
++    {
++        auto* p = host(L).plugin_;
++        bool ok = false;
++        if (p != nullptr) for (const auto& x : PresetStore().list(*p)) if (x.own() && x.name == str(L, 1)) { ok = PresetStore().rename(*p, x, str(L, 2)); break; }
++        lua_pushboolean(L, ok);
++        return 1;
++    }
++
++    // ── StepFX: slots, steps and knobs count from 1; see page_stepfx.lua ──
++    static StepFxPlugin* fx(lua_State* L) { return dynamic_cast<StepFxPlugin*>(host(L).plugin_); }
++    static int slotAt(lua_State* L, int i) { return std::clamp(static_cast<int>(luaL_checkinteger(L, i)), 1, stepfx::kSlots) - 1; }
++    static int stepAt(lua_State* L, int i) { return std::clamp(static_cast<int>(luaL_checkinteger(L, i)), 1, stepfx::kMaxSteps) - 1; }
++    static int fxSlots(lua_State* L) // what all eight are and do
++    {
++        lua_newtable(L);
++        auto* p = fx(L);
++        if (p == nullptr) return 1;
++        for (int s = 0; s < stepfx::kSlots; ++s)
++        {
++            const auto& t = p->pattern(s);
++            lua_newtable(L);
++            put(L, p->effectId(s)); lua_setfield(L, -2, "id");
++            put(L, p->effectName(s)); lua_setfield(L, -2, "name");
++            put(L, p->problem(s)); lua_setfield(L, -2, "problem");
++            const auto number = [L](const char* k, double v) { lua_pushnumber(L, v); lua_setfield(L, -2, k); };
++            const auto whole = [L](const char* k, int v) { lua_pushinteger(L, v); lua_setfield(L, -2, k); };
++            whole("mode", static_cast<int>(t.mode)); whole("grid", t.metre.grid + 1); whole("tuplet", t.metre.tuplet + 1); whole("steps", t.metre.steps); whole("speed", t.metre.speed + 1);
++            number("gate", t.gate); number("beats", t.metre.beats() / t.metre.factor()); whole("at", p->running(s).step + 1);
++            lua_pushboolean(L, t.ring); lua_setfield(L, -2, "ring");
++            lua_pushboolean(L, p->running(s).open); lua_setfield(L, -2, "open");
++            lua_newtable(L); for (int i = 0; i < t.metre.steps; ++i) { lua_pushboolean(L, t.steps[static_cast<size_t>(i)].on); lua_rawseti(L, -2, i + 1); } lua_setfield(L, -2, "on");
++            lua_newtable(L); for (int i = 0; i < t.metre.steps; ++i) { lua_pushboolean(L, t.steps[static_cast<size_t>(i)].locked()); lua_rawseti(L, -2, i + 1); } lua_setfield(L, -2, "locked");
++            lua_newtable(L); for (int i = 0; i < t.metre.steps; ++i) { lua_pushinteger(L, t.steps[static_cast<size_t>(i)].trig.hits()); lua_rawseti(L, -2, i + 1); } lua_setfield(L, -2, "hits");
++            lua_newtable(L); for (int i = 0; i < t.metre.steps; ++i) { lua_pushinteger(L, t.steps[static_cast<size_t>(i)].trig.chance + 1); lua_rawseti(L, -2, i + 1); } lua_setfield(L, -2, "chance");
++            lua_rawseti(L, -2, s + 1);
++        }
++        return 1;
++    }
++    static int fxLists(lua_State* L)
++    {
++        juce::Array<juce::var> grids, tuplets, speeds, chances;
++        for (const int n : Metre::kGrids) grids.add("1/" + juce::String(n));
++        for (const auto& t : Metre::kTuplets) tuplets.add(t.label);
++        for (const auto& s : Metre::kSpeeds) speeds.add(s.label);
++        for (const auto& c : steptrig::kChances) chances.add(c.label);
++        push(L, grids); push(L, tuplets); push(L, speeds); push(L, chances);
++        return 4;
++    }
++    static int fxSet(lua_State* L) // slot key value
++    {
++        auto* p = fx(L);
++        if (p == nullptr) return 0;
++        const int s = slotAt(L, 1);
++        const juce::String key(luaL_checkstring(L, 2));
++        const double v = luaL_checknumber(L, 3);
++        const int n = juce::roundToInt(v);
++        auto t = p->pattern(s);
++        if (key == "mode") t.mode = static_cast<stepfx::Pattern::Mode>(std::clamp(n, 0, 2));
++        else if (key == "grid") t.metre.grid = n - 1;
++        else if (key == "tuplet") t.metre.tuplet = n - 1;
++        else if (key == "steps") t.metre.steps = std::clamp(n, 1, stepfx::kMaxSteps);
++        else if (key == "speed") t.metre.speed = n - 1;
++        else if (key == "gate") t.gate = std::clamp(static_cast<float>(v), 0.05f, 1.0f);
++        else if (key == "ring") t.ring = n != 0;
++        else return luaL_error(L, "a slot has no %s", key.toRawUTF8());
++        t.metre = t.metre.valid();
++        p->setPattern(s, t);
++        return 0;
++    }
++    static int fxStep(lua_State* L) // slot step key value : "on", "chance", "ratchet" (both count from 1)
++    {
++        auto* p = fx(L);
++        if (p == nullptr) return 0;
++        const int s = slotAt(L, 1), i = stepAt(L, 2);
++        const juce::String key(luaL_checkstring(L, 3));
++        const int n = static_cast<int>(luaL_checknumber(L, 4));
++        auto t = p->pattern(s);
++        auto& x = t.steps[static_cast<size_t>(i)];
++        if (key == "on")
++        {
++            if (n == 0) x = {}; else x.on = true;                  // out with everything that was on it
++            if (n != 0 && t.mode == stepfx::Pattern::Mode::Off) t.mode = stepfx::Pattern::Mode::Steps;
++        }
++        else if (key == "chance") x.trig.chance = std::clamp(n - 1, 0, static_cast<int>(steptrig::kChances.size()) - 1);
++        else if (key == "ratchet") x.trig.ratchet = std::clamp(n - 1, 0, static_cast<int>(steptrig::kRatchets.size()) - 1);
++        p->setPattern(s, t);
++        return 0;
++    }
++    static int fxLock(lua_State* L) // slot step knob [delta] : value there or nil
++    {
++        auto* p = fx(L);
++        if (p == nullptr) return 0;
++        const int s = slotAt(L, 1), i = stepAt(L, 2);
++        const auto k = static_cast<size_t>(std::clamp(static_cast<int>(luaL_checkinteger(L, 3)), 1, stepfx::kValues) - 1);
++        const float now = p->pattern(s).steps[static_cast<size_t>(i)].lock[k];
++        if (lua_gettop(L) >= 4)
++        {
++            auto t = p->pattern(s);
++            auto& x = t.steps[static_cast<size_t>(i)];
++            x.lock[k] = std::clamp((std::isnan(now) ? p->parameter(s, static_cast<int>(k))->getCurrentBaseValue() : now) + f(L, 4), 0.0f, 1.0f);
++            x.on = true;
++            if (t.mode == stepfx::Pattern::Mode::Off) t.mode = stepfx::Pattern::Mode::Steps;
++            p->setPattern(s, t);
++            lua_pushnumber(L, x.lock[k]);
++            return 1;
++        }
++        if (std::isnan(now)) return 0;
++        lua_pushnumber(L, now);
++        return 1;
++    }
++    static int fxKnob(lua_State* L) // slot knob [value] : name, text, value heard now
++    {
++        auto* p = fx(L);
++        if (p == nullptr) return 0;
++        const int s = slotAt(L, 1), k = std::clamp(static_cast<int>(luaL_checkinteger(L, 2)), 1, stepfx::kValues) - 1;
++        const float base = p->parameter(s, k)->getCurrentValue();
++        put(L, p->knobName(s, k));
++        put(L, p->knobText(s, k, lua_isnumber(L, 3) ? f(L, 3) : base));
++        lua_pushnumber(L, p->running(s).step >= 0 && host(L).links_.playing && host(L).links_.playing() ? p->running(s).heard[static_cast<size_t>(k)].load() : base);
++        return 3;
++    }
++    static int fxEffects(lua_State* L) // what can be loaded: id, name
++    {
++        juce::Array<juce::var> r;
++        const auto add = [&r](const juce::String& id, const juce::String& name, bool own) { auto* o = new juce::DynamicObject(); o->setProperty("id", id); o->setProperty("name", name); o->setProperty("own", own); r.add(juce::var(o)); };
++        for (auto& k : stepfx::kinds()) add(k.id, k.name, true);
++        // Installed ones that are light enough for eight at a time
++        static const juce::StringArray fitting { "Airwindows TapeDelay2", "BBD Delay", "Beet Repeat", "Belt", "Double Tap", "Forgetful", "Junologue Chorus", "Lozzy", "Magneto", "MooniVibe", "Munchi Delay", "Octaver",
++            "Orbit Rooms", "Pingpong", "Punch-In FX", "Ruminant", "Sidecar Phaser", "Smack", "Stereoid", "Structor", "TapeDelay", "Vocoder", "Wayward" };
++        juce::StringArray seen;
++        if (auto* p = host(L).plugin_)
++        {
++            auto all = p->engine.getPluginManager().knownPluginList.getTypes();
++            std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.name.compareIgnoreCase(b.name) < 0; });
++            for (auto& d : all) if (fitting.contains(d.name) && ! seen.contains(d.name)) { seen.add(d.name); add(d.createIdentifierString(), d.name, false); }
++        }
++        push(L, r);
++        return 1;
++    }
++    static int fxLoad(lua_State* L) // slot id [main ids]
++    {
++        auto* p = fx(L);
++        if (p == nullptr) return 0;
++        const int s = slotAt(L, 1);
++        p->setEffect(s, str(L, 2));
++        if (lua_isstring(L, 3)) p->chooseByName(s, juce::StringArray::fromTokens(str(L, 3), " ", {}));
++        ++host(L).epoch_;
++        put(L, p->problem(s));
++        return 1;
++    }
++    static int fxSwap(lua_State* L) { if (auto* p = fx(L)) { p->swap(slotAt(L, 1), slotAt(L, 2)); ++host(L).epoch_; } return 0; }
++    static int fxChoose(lua_State* L) // slot knob delta : another parameter of an installed plugin for this knob
++    {
++        auto* p = fx(L);
++        if (p == nullptr) return 0;
++        const int s = slotAt(L, 1), k = std::clamp(static_cast<int>(luaL_checkinteger(L, 2)), 1, stepfx::kKnobs) - 1;
++        const auto c = p->choice(s, k);
++        if (c.count == 0) return 0;
++        p->choose(s, k, std::clamp(c.parameter + static_cast<int>(luaL_checkinteger(L, 3)), 0, c.count - 1));
++        ++host(L).epoch_;
++        return 0;
++    }
++
 +    static void push(lua_State* L, const juce::var& v)
 +    {
 +        if (v.isBool()) lua_pushboolean(L, static_cast<bool>(v));
@@ -18247,6 +20479,11 @@ index 0000000..9b1c56d
 +        luaL_newlib(L, midi); lua_setglobal(L, "midi");
 +        const luaL_Reg dynamics[] { { "now", dynamicsNow }, { "curve", dynamicsCurve }, { nullptr, nullptr } };
 +        luaL_newlib(L, dynamics); lua_setglobal(L, "dynamics");
++        static const luaL_Reg stepfx[] { { "slots", fxSlots }, { "lists", fxLists }, { "set", fxSet }, { "step", fxStep }, { "lock", fxLock }, { "knob", fxKnob }, { "effects", fxEffects }, { "load", fxLoad },
++                                         { "swap", fxSwap }, { "choose", fxChoose }, { nullptr, nullptr } };
++        luaL_newlib(L, stepfx); lua_setglobal(L, "stepfx");
++        static const luaL_Reg presets[] { { "list", presetList }, { "load", presetLoad }, { "save", presetSave }, { "remove", presetRemove }, { "rename", presetRename }, { nullptr, nullptr } };
++        luaL_newlib(L, presets); lua_setglobal(L, "presets");
 +        const luaL_Reg store[] { { "ready", storeReady }, { "state", storeState }, { "plugins", storePlugins }, { "revision", storeRevision }, { "run", storeRun }, { nullptr, nullptr } };
 +        luaL_newlib(L, store); lua_setglobal(L, "store");
 +        const luaL_Reg bluetooth[] { { "state", btState }, { "run", btRun }, { nullptr, nullptr } };
@@ -47808,12 +50045,13 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..2428670 100644
+index 8e77905..7773a6e 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
-@@ -1,11 +1,14 @@
+@@ -1,11 +1,15 @@
  #include "UiHost.h"
 +#include "../devices/BluetoothMidi.h"
++#include "../engine/StepFxPlugin.h"
 +#include "../engine/MidiClock.h"
 +#include "remote/RemoteControl.h"
 +#include "../control/WebController.h"
@@ -47827,7 +50065,7 @@ index 8e77905..2428670 100644
  #include "../engine/MidiConstants.h"
  #include "../engine/SamplerInstrument.h"
  #include "../engine/SamplePreviewPlayer.h"
-@@ -18,20 +21,23 @@
+@@ -18,20 +22,23 @@
  #include "components/OptionDialogComponent.h"
  #include "widget/ChannelDetailsWidget.h"
  #include "widget/EqualiserWidget.h"
@@ -47852,7 +50090,7 @@ index 8e77905..2428670 100644
  #include "widget/PadOverviewWidget.h"
  #include "widget/PatternWidget.h"
  #include "widget/AudioEditorWidget.h"
-@@ -149,9 +155,9 @@ UiHost::UiHost()
+@@ -149,9 +156,9 @@ UiHost::UiHost()
    inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "pattern",
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
@@ -47864,7 +50102,7 @@ index 8e77905..2428670 100644
            event.consumed = true;
        });
  
-@@ -176,7 +182,7 @@ UiHost::UiHost()
+@@ -176,7 +183,7 @@ UiHost::UiHost()
                    auto* targetList = resolvePluginList(safeThis->audio, *locator);
                    if (targetList == nullptr)
                        return;
@@ -47873,7 +50111,7 @@ index 8e77905..2428670 100644
                    safeThis->audio.getUndoManager().beginNewTransaction();
                    safeThis->audio.getUndoManager().perform(
                        new InsertEffectPluginCommand(safeThis->audio, *targetList, desc, insertAt));
-@@ -217,29 +223,56 @@ UiHost::UiHost()
+@@ -217,29 +224,56 @@ UiHost::UiHost()
                    const auto* owner = equaliser->getOwnerTrack();
                    const juce::String channelName = owner != nullptr ? owner->getName()
                                                                       : juce::String("Master");
@@ -47936,7 +50174,7 @@ index 8e77905..2428670 100644
                    initialChannel = track->itemID;
                exitKeyboardMode();
            }
-@@ -262,13 +295,7 @@ UiHost::UiHost()
+@@ -262,13 +296,7 @@ UiHost::UiHost()
            }
            if (keyboardModeActive_)
            {
@@ -47951,7 +50189,7 @@ index 8e77905..2428670 100644
            }
            windowManager_.dismissAllDialogs();
            openSamplingWorkflow();
-@@ -389,11 +416,6 @@ UiHost::UiHost()
+@@ -389,11 +417,6 @@ UiHost::UiHost()
            if (keyboardModeActive_)
            {
                pw->navigateChannel(dir);
@@ -47963,7 +50201,7 @@ index 8e77905..2428670 100644
                updateKeyboardWidget();
                windowManager_.refreshBars();
                event.consumed = true;
-@@ -533,38 +555,15 @@ UiHost::UiHost()
+@@ -533,38 +556,25 @@ UiHost::UiHost()
            event.consumed = true;
        });
  
@@ -47984,9 +50222,12 @@ index 8e77905..2428670 100644
 -          else
 -              toggleArp();
 -          updateArpLed();
--          event.consumed = true;
--      });
--
++          if (event.isShift()) toggleArp();
++          else if (scripts_ != nullptr && scriptPage() != nullptr && scripts_->view() == "arp") closeScripts();
++          else openScripts("arp");
+           event.consumed = true;
+       });
+ 
 -  // plugin: toggles the PluginEditorWidget on the Left panel for the
 -  // currently-active keyboard-bank plugin. libmk3 calls the button "plugin"
 -  // (see external/mk3/mk3_input_map.c) — the "pluginInstance" name used in
@@ -47995,19 +50236,22 @@ index 8e77905..2428670 100644
 -  control.setButtonBrightness("plugin", HardwareConstants::kLedDim);
 -  inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "",
 -      "plugin",
--      [this](InputEvent& event) {
++  control.setButtonActive("performFxSelect", true);
++  inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "performFxSelect",
+       [this](InputEvent& event) {
 -          if (! event.isPressed()) return;
 -          togglePluginEditor();
 -          control.setButtonBrightness("plugin",
 -              pluginEditorOpen_ ? HardwareConstants::kLedMedium
 -                                : HardwareConstants::kLedDim);
-+          if (event.isShift()) toggleArp();
-+          else if (scripts_ != nullptr && scriptPage() != nullptr && scripts_->view() == "arp") closeScripts();
-+          else openScripts("arp");
++          if (!event.metadata.contains("pressed") || !static_cast<bool>(event.metadata["pressed"])) return;
++          auto* shown = scripts_ != nullptr && scriptPage() != nullptr && scripts_->view() == "plugin" ? dynamic_cast<StepFxPlugin*>(scriptPlugin()) : nullptr;
++          if (shown != nullptr && (shown->getOwnerTrack() == nullptr) == event.isShift()) closeScripts();
++          else openStepFx(event.isShift());
            event.consumed = true;
        });
  
-@@ -580,6 +579,9 @@ UiHost::UiHost()
+@@ -580,6 +590,9 @@ UiHost::UiHost()
            const int padIndex = event.padIndex();
            if (padIndex < 0) return;
            const bool pressed = event.isPressed();
@@ -48017,7 +50261,7 @@ index 8e77905..2428670 100644
            const bool shift = event.isShift();
            if (padIndex >= HardwareConstants::kPadCount)
                return;
-@@ -596,33 +598,34 @@ UiHost::UiHost()
+@@ -596,33 +609,34 @@ UiHost::UiHost()
  
                if (padIndex >= 12)
                {
@@ -48063,7 +50307,7 @@ index 8e77905..2428670 100644
                            + stepLabel + "  (" + rangeLabel + ")");
                }
                return;
-@@ -633,23 +636,26 @@ UiHost::UiHost()
+@@ -633,23 +647,26 @@ UiHost::UiHost()
                return;
            }
  
@@ -48100,7 +50344,7 @@ index 8e77905..2428670 100644
            if (! pressed && pitch < 0)
            {
                event.consumed = true;
-@@ -693,27 +699,10 @@ UiHost::UiHost()
+@@ -693,27 +710,10 @@ UiHost::UiHost()
            if (pressed)
                keyboardHeldPitches_[static_cast<size_t>(padIndex)] = pitch;
  
@@ -48132,7 +50376,7 @@ index 8e77905..2428670 100644
  
            if (keyboardWidgetPtr_ != nullptr)
                keyboardWidgetPtr_->setPadFlashed(padIndex, pressed, velocity);
-@@ -722,39 +711,30 @@ UiHost::UiHost()
+@@ -722,39 +722,30 @@ UiHost::UiHost()
            // when recordArmed + transport is playing. Press captures the
            // start beat + pitch + velocity; release computes the length
            // and commits the note. Skipped during count-in (no capture
@@ -48183,7 +50427,7 @@ index 8e77905..2428670 100644
                    {
                        double length = beatInClip - pending.startBeat;
                        if (length <= 0)
-@@ -786,24 +766,12 @@ UiHost::UiHost()
+@@ -786,24 +777,12 @@ UiHost::UiHost()
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
  
@@ -48214,7 +50458,7 @@ index 8e77905..2428670 100644
            event.consumed = true;
        });
  
-@@ -865,6 +833,12 @@ UiHost::UiHost()
+@@ -865,6 +844,12 @@ UiHost::UiHost()
            {
                auto dialog = std::make_unique<SettingsDialog>();
                dialog->setDismissCallback([this]() { windowManager_.dismissDialog(); });
@@ -48227,7 +50471,7 @@ index 8e77905..2428670 100644
                windowManager_.showDialog(std::move(dialog));
            }
            event.consumed = true;
-@@ -895,7 +869,7 @@ UiHost::UiHost()
+@@ -895,7 +880,7 @@ UiHost::UiHost()
                if (padIndex >= 0 && padIndex < static_cast<int>(snapshots.size()))
                {
                    pads.selectPad(snapshots[static_cast<size_t>(padIndex)].id);
@@ -48236,7 +50480,7 @@ index 8e77905..2428670 100644
                }
                event.consumed = true;
                return;
-@@ -951,8 +925,8 @@ UiHost::UiHost()
+@@ -951,8 +936,8 @@ UiHost::UiHost()
            // the transport reports playing but we must not capture yet.
            if (audio.isRecordArmed() && audio.isPlaying() && !audio.isCountingIn())
            {
@@ -48247,7 +50491,7 @@ index 8e77905..2428670 100644
                int stepIndex = static_cast<int>(std::round(playhead)) % stepCount;
                if (stepIndex < 0) stepIndex += stepCount;
                const int patternIndex = pads.getActivePatternIndex();
-@@ -961,6 +935,7 @@ UiHost::UiHost()
+@@ -961,6 +946,7 @@ UiHost::UiHost()
                                     juce::jlimit(midi::kVelocityLiveMin, midi::kVelocityMax, static_cast<int>(velocity * 127.0f)));
            }
  
@@ -48255,7 +50499,7 @@ index 8e77905..2428670 100644
            pads.trigger(padIndex, velocity);
            event.consumed = true;
        });
-@@ -983,10 +958,7 @@ UiHost::UiHost()
+@@ -983,10 +969,7 @@ UiHost::UiHost()
            auto& pads = audio.getSampler();
  
            if (!padIndex.has_value())
@@ -48266,7 +50510,7 @@ index 8e77905..2428670 100644
  
            const int index = *padIndex;
            auto snapshots = pads.getPadsSnapshot(
-@@ -995,39 +967,12 @@ UiHost::UiHost()
+@@ -995,39 +978,12 @@ UiHost::UiHost()
                return;
  
            pads.selectPad(snapshots[static_cast<size_t>(index)].id);
@@ -48307,7 +50551,7 @@ index 8e77905..2428670 100644
  
    // Default bindings for transport control
    auto bindTransportActions = [this]() {
-@@ -1356,11 +1301,21 @@ UiHost::UiHost()
+@@ -1356,11 +1312,21 @@ UiHost::UiHost()
    control.setButtonActive("tapMetro", true);
    control.endLedBatch();
  
@@ -48329,7 +50573,7 @@ index 8e77905..2428670 100644
    setWantsKeyboardFocus(true);
    grabKeyboardFocus();
  }
-@@ -1368,6 +1323,11 @@ UiHost::UiHost()
+@@ -1368,6 +1334,11 @@ UiHost::UiHost()
  UiHost::~UiHost()
  {
    audio.removeListener(this);
@@ -48341,7 +50585,7 @@ index 8e77905..2428670 100644
  
    // 1. Stop the display/bar refresh timer first. After this point no more
    //    display frames or LED writes originate from the message thread.
-@@ -1376,6 +1336,8 @@ UiHost::~UiHost()
+@@ -1376,6 +1347,8 @@ UiHost::~UiHost()
    // 2. Detach input sources so nothing can post events into a dying host.
    keyboardInput.stop();
    midiInput.stop();
@@ -48350,7 +50594,7 @@ index 8e77905..2428670 100644
  
    // 3. Clear the MK3 displays to black — visible shutdown signal, bounded
    //    by libusb's two bulk-transfer timeouts (~2 s worst case). LEDs stay in
-@@ -1392,6 +1354,9 @@ UiHost::~UiHost()
+@@ -1392,6 +1365,9 @@ UiHost::~UiHost()
  
  void UiHost::editAboutToBeReplaced()
  {
@@ -48360,7 +50604,7 @@ index 8e77905..2428670 100644
    windowManager_.notifyEditAboutToBeReplaced();
    notifyStashedWidgets(true);
  }
-@@ -1399,17 +1364,26 @@ void UiHost::editAboutToBeReplaced()
+@@ -1399,17 +1375,26 @@ void UiHost::editAboutToBeReplaced()
  void UiHost::editReplaced()
  {
    windowManager_.notifyEditReplaced();
@@ -48387,7 +50631,7 @@ index 8e77905..2428670 100644
  }
  
  void UiHost::notifyStashedWidgets(bool beforeReplacement)
-@@ -1425,7 +1399,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
+@@ -1425,7 +1410,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
        audioRecorderStashLeft_.get(),
        audioRecorderStashRight_.get(),
        sliceDetailsStashRight_.get(),
@@ -48398,7 +50642,7 @@ index 8e77905..2428670 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,6 +1450,75 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,8 +1461,78 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
@@ -48473,8 +50717,11 @@ index 8e77905..2428670 100644
 +
  void UiHost::timerCallback()
  {
++    DataPaths::keepHome();
      const double callbackStarted = performanceLoggingEnabled_
-@@ -1528,6 +1573,9 @@ void UiHost::timerCallback()
+         ? juce::Time::getMillisecondCounterHiRes() : 0.0;
+     double updateFinished = callbackStarted;
+@@ -1528,6 +1585,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -48484,7 +50731,7 @@ index 8e77905..2428670 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -1643,7 +1691,7 @@ void UiHost::showSampleBrowser()
+@@ -1643,7 +1703,7 @@ void UiHost::showSampleBrowser()
      sampleBrowser_->setSelectLabels("Load", "Open");
      sampleBrowser_->setPathDisplayName("samples");
      sampleBrowser_->setDefaultRootDirectory(DataPaths::getSamplesDir());
@@ -48493,7 +50740,7 @@ index 8e77905..2428670 100644
      sampleBrowser_->setOnBrowseModeChanged([this](SampleBrowserComponent::BrowseMode mode)
      {
          audio.getUiState().setProperty(
-@@ -1665,15 +1713,11 @@ void UiHost::showSampleBrowser()
+@@ -1665,15 +1725,11 @@ void UiHost::showSampleBrowser()
          {
              if (safeThis == nullptr)
                  return;
@@ -48514,7 +50761,7 @@ index 8e77905..2428670 100644
          });
      });
      sampleBrowser_->setOnCancel([safeThis]() mutable
-@@ -1715,8 +1759,31 @@ void UiHost::showSampleBrowser()
+@@ -1715,8 +1771,31 @@ void UiHost::showSampleBrowser()
                                             : SampleBrowserComponent::BrowseMode::Folders);
      sampleBrowser_->setSampleIndex(sampleIndexer_->snapshot());
      sampleBrowser_->setScanning(sampleIndexer_->isScanning());
@@ -48546,7 +50793,7 @@ index 8e77905..2428670 100644
  }
  
  void UiHost::hideSampleBrowser()
-@@ -1724,14 +1791,20 @@ void UiHost::hideSampleBrowser()
+@@ -1724,14 +1803,20 @@ void UiHost::hideSampleBrowser()
      if (sampleBrowser_ == nullptr)
          return;
  
@@ -48567,7 +50814,7 @@ index 8e77905..2428670 100644
      grabKeyboardFocus();
  }
  
-@@ -1980,9 +2053,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
+@@ -1980,9 +2065,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
      details->setOnSetInstrumentRequested([this](int padIndex) {
          showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
              [this, padIndex](const juce::PluginDescription& desc) {
@@ -48579,7 +50826,7 @@ index 8e77905..2428670 100644
              });
      });
      details->setOnClearInstrumentRequested([this](int padIndex) {
-@@ -2163,6 +2235,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2163,6 +2247,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
          return;
      }
  
@@ -48587,7 +50834,7 @@ index 8e77905..2428670 100644
      showSampleBrowser();
  
      // Override the file-chosen callback to load onto the specific pad
-@@ -2187,9 +2260,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2187,9 +2272,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
                                 : juce::String("Could not add layer"));
                      return;
                  }
@@ -48599,7 +50846,7 @@ index 8e77905..2428670 100644
                  safeThis->windowManager_.showToast(DisplaySide::Left, ToastKind::Success,
                      "Pad " + juce::String(padId + 1) + ": "
                          + file.getFileNameWithoutExtension());
-@@ -2283,6 +2355,7 @@ void UiHost::openFilePreviewOnRight()
+@@ -2283,6 +2367,7 @@ void UiHost::openFilePreviewOnRight()
      rawPreview->setOnRenameRequested([browser](const juce::File& file) {
          browser->beginRename(file);
      });
@@ -48607,7 +50854,7 @@ index 8e77905..2428670 100644
      rawPreview->setOnDeleteRequested([this, browser](const juce::File& file) {
          pushDeleteConfirm(file, browser);
      });
-@@ -2318,7 +2391,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
+@@ -2318,7 +2403,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
  {
      showOptionDialog(
          "Load Project",
@@ -48616,7 +50863,7 @@ index 8e77905..2428670 100644
          {
              OptionDialogComponent::Button{
                  .label = "Load",
-@@ -2381,6 +2454,7 @@ void UiHost::dismissFileDialog()
+@@ -2381,6 +2466,7 @@ void UiHost::dismissFileDialog()
  std::unique_ptr<PatternWidget> UiHost::createPatternWidget()
  {
      auto widget = std::make_unique<PatternWidget>();
@@ -48624,7 +50871,7 @@ index 8e77905..2428670 100644
      widget->setOnPianoRollRequested(
          [this]() { openPianoRollForSelectedChannel(); });
      return widget;
-@@ -2396,27 +2470,11 @@ void UiHost::openPianoRollForSelectedChannel()
+@@ -2396,27 +2482,11 @@ void UiHost::openPianoRollForSelectedChannel()
      if (pattern == nullptr)
          return;
  
@@ -48657,7 +50904,7 @@ index 8e77905..2428670 100644
  
      if (midiClip == nullptr)
          return;
-@@ -2443,65 +2501,30 @@ void UiHost::enterKeyboardMode()
+@@ -2443,65 +2513,30 @@ void UiHost::enterKeyboardMode()
      keyboardModeActive_ = true;
      updateKeyboardLed();
  
@@ -48689,7 +50936,20 @@ index 8e77905..2428670 100644
 -        showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
 -            [this, &bank](const juce::PluginDescription& desc) {
 -                const bool ok = bank.loadInstrument(desc);
--                updateKeyboardWidget();
++    keyboardWidgetPtr_->setOnPrevSound([this]() { audio.getFocus().step(-1); updateKeyboardWidget(); });
++    keyboardWidgetPtr_->setOnNextSound([this]() { audio.getFocus().step(1); updateKeyboardWidget(); });
++    keyboardWidgetPtr_->setOnBrowse([this]() { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<UiHost>(this)] { if (safe != nullptr) safe->openBrowser(); }); });
++    keyboardWidgetPtr_->setOnClear([this]()
++    {
++        auto& focus = audio.getFocus();
++        if (focus.isEmpty()) return;
++        windowManager_.showDialog(std::make_unique<ConfirmDialog>(
++            juce::String("Clear Pad"), "Take " + focus.name() + " off pad " + focus.place() + "?", juce::String("Clear"),
++            [this]()
++            {
++                audio.getUndoManager().beginNewTransaction("Clear pad");
++                audio.getFocus().clear();
+                 updateKeyboardWidget();
 -                windowManager_.showToast(DisplaySide::Right,
 -                    ok ? ToastKind::Success : ToastKind::Warning,
 -                    ok ? ("Loaded: " + desc.name)
@@ -48716,20 +50976,7 @@ index 8e77905..2428670 100644
 -            juce::String("Delete"),
 -            [this, &bank, name]() {
 -                bank.deleteActiveSlot();
-+    keyboardWidgetPtr_->setOnPrevSound([this]() { audio.getFocus().step(-1); updateKeyboardWidget(); });
-+    keyboardWidgetPtr_->setOnNextSound([this]() { audio.getFocus().step(1); updateKeyboardWidget(); });
-+    keyboardWidgetPtr_->setOnBrowse([this]() { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<UiHost>(this)] { if (safe != nullptr) safe->openBrowser(); }); });
-+    keyboardWidgetPtr_->setOnClear([this]()
-+    {
-+        auto& focus = audio.getFocus();
-+        if (focus.isEmpty()) return;
-+        windowManager_.showDialog(std::make_unique<ConfirmDialog>(
-+            juce::String("Clear Pad"), "Take " + focus.name() + " off pad " + focus.place() + "?", juce::String("Clear"),
-+            [this]()
-+            {
-+                audio.getUndoManager().beginNewTransaction("Clear pad");
-+                audio.getFocus().clear();
-                 updateKeyboardWidget();
+-                updateKeyboardWidget();
 -                windowManager_.showToast(DisplaySide::Right,
 -                    ToastKind::Info,
 -                    name.isNotEmpty() ? ("Deleted: " + name)
@@ -48740,7 +50987,7 @@ index 8e77905..2428670 100644
      });
  
      windowManager_.open(std::move(widget), DisplaySide::Right);
-@@ -2516,20 +2539,13 @@ void UiHost::exitKeyboardMode()
+@@ -2516,20 +2551,13 @@ void UiHost::exitKeyboardMode()
      updateKeyboardLed();
      updateFixedVelocityLed();
  
@@ -48765,7 +51012,7 @@ index 8e77905..2428670 100644
          pitch = -1;
          keyboardPendingRec_[i].active = false;
      }
-@@ -2554,33 +2570,67 @@ void UiHost::emergencyPanic()
+@@ -2554,33 +2582,67 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -48848,7 +51095,7 @@ index 8e77905..2428670 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2648,8 @@ void UiHost::updateModeLeds()
+@@ -2598,7 +2660,8 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -48858,7 +51105,7 @@ index 8e77905..2428670 100644
                           + (stepModeActive ? "step" : "no-step");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2668,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2680,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -48867,7 +51114,7 @@ index 8e77905..2428670 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2688,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2700,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -48875,7 +51122,7 @@ index 8e77905..2428670 100644
      control.endLedBatch();
  }
  
-@@ -2658,38 +2710,14 @@ juce::String UiHost::describeCurrentPadSource() const
+@@ -2658,38 +2722,14 @@ juce::String UiHost::describeCurrentPadSource() const
      // Legacy helper — the widget now reads slot info directly from the bank
      // via updateKeyboardWidget. Kept for other call sites that may still
      // want a source label.
@@ -48918,7 +51165,7 @@ index 8e77905..2428670 100644
  }
  
  void UiHost::togglePluginEditor()
-@@ -2703,18 +2731,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2743,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -48939,7 +51186,7 @@ index 8e77905..2428670 100644
          return;
      }
  
-@@ -2753,6 +2774,12 @@ public:
+@@ -2753,6 +2786,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -48953,7 +51200,7 @@ index 8e77905..2428670 100644
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..b06c44d 100644
+index 5b64b5f..ad06d41 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
 @@ -2,13 +2,17 @@
@@ -49004,7 +51251,7 @@ index 5b64b5f..b06c44d 100644
    std::unique_ptr<Widget> keyboardStashRight_;
  
    // Pending MIDI-record state per pad: when a key is pressed in keyboard
-@@ -103,6 +116,52 @@ private:
+@@ -103,6 +116,53 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -49031,6 +51278,7 @@ index 5b64b5f..b06c44d 100644
 +  void openScripts(const juce::String& view);
 +  void openRelay();
 +  void openDynamics(te::PluginList&);
++  void openStepFx(bool master);
 +  void showInScripts(te::Plugin&);
 +  void storeUpdate(bool changed);
 +  void closeScripts();
@@ -49057,7 +51305,7 @@ index 5b64b5f..b06c44d 100644
    juce::String lastModeLedSignature_;
    int modeLedRefreshTicks_ { 0 };
    juce::String describeCurrentPadSource() const;
-@@ -116,8 +175,6 @@ private:
+@@ -116,8 +176,6 @@ private:
  
    // Arpeggiator controls wired to the noteRepeatArp button.
    void toggleArp();
@@ -49066,7 +51314,7 @@ index 5b64b5f..b06c44d 100644
  
    // Piano-roll toggle: navPush in keyboard mode opens the piano roll for
    // the selected instrument channel; navPush again closes it.
-@@ -182,6 +239,14 @@ private:
+@@ -182,6 +240,14 @@ private:
    // and later Browser presses cannot dereference a stale component.
    juce::Component::SafePointer<SampleBrowserComponent> sampleBrowser_;
    std::unique_ptr<Widget> sampleBrowserStashLeft_;
@@ -49083,10 +51331,10 @@ index 5b64b5f..b06c44d 100644
    juce::Image frameBuffer_;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..df8e94f
+index 0000000..6225b0e
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,756 @@
+@@ -0,0 +1,783 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -49100,6 +51348,7 @@ index 0000000..df8e94f
 +#include "../engine/ChannelInsertUtils.h"
 +#include "../engine/KeyboardInstrumentBank.h"
 +#include "../engine/DynamicsPlugin.h"
++#include "../engine/StepFxPlugin.h"
 +#include "../engine/RelayPlugin.h"
 +#include "../engine/commands/InsertBuiltInPluginCommand.h"
 +#include "../engine/commands/InsertEffectPluginCommand.h"
@@ -49382,9 +51631,9 @@ index 0000000..df8e94f
 +    if (sendOnShow() != nullptr) return r;
 +    if (auto* track = audio.getFocus().track()) // the sampler itself has its own page
 +        for (auto* p : track->pluginList.getPlugins())
-+            if (p != nullptr && hasControls(*p) && (p == audio.getFocus().instrument() || dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr)) r.addIfNotAlreadyThere(p);
++            if (p != nullptr && hasControls(*p) && (p == audio.getFocus().instrument() || dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr || dynamic_cast<StepFxPlugin*>(p) != nullptr)) r.addIfNotAlreadyThere(p);
 +    for (auto* p : edit->getMasterPluginList().getPlugins())
-+        if (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr) r.addIfNotAlreadyThere(p);
++        if (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr || dynamic_cast<StepFxPlugin*>(p) != nullptr) r.addIfNotAlreadyThere(p);
 +    return r;
 +}
 +
@@ -49475,6 +51724,10 @@ index 0000000..df8e94f
 +    links.knownRevision = [this] { return audio.getEngine().getPluginManager().knownPluginList.getNumTypes(); };
 +    store_ = std::make_unique<PluginStore>([this](bool changed) { storeUpdate(changed); });
 +    links.store = store_.get();
++    // Plugins from before there were lists of presets: their names are read once, in the background
++    if (store_->available() && PluginStore::defaultProgram().loadFileAsString().contains("cmd == \"names\""))
++        for (const auto& b : juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".lv2").findChildFiles(juce::File::findDirectories, false, "schwung-*.lv2"))
++            if (b.getChildFile("module").isDirectory() && !b.getChildFile("presets.txt").exists()) { store_->run("names"); break; }
 +    bluetooth_ = std::make_unique<BluetoothMidi>([this] { if (scripts_ != nullptr) scripts_->refresh(); });
 +    bluetooth_->start();
 +    links.bluetooth = bluetooth_.get();
@@ -49502,7 +51755,8 @@ index 0000000..df8e94f
 +            }
 +            if (name == "macroSet" && e.isShift()) { openRelay(); return; }
 +            if (scriptPage() != nullptr) { scripts_->button(name == "macroSet" ? "macro" : name == "channelMidi" ? "channel" : name, e.isShift()); return; }
-+            if (name == "plugin" && (pluginEditorOpen_ || e.isShift())) { togglePluginEditor(); return; }
++            if (name == "plugin" && pluginEditorOpen_) { togglePluginEditor(); return; }
++            if (name == "plugin" && e.isShift() && scriptPlugin() == nullptr) { togglePluginEditor(); return; }
 +            // A pad with nothing but a sample: its own page is the one with the sample
 +            if (name == "plugin" && !audio.getFocus().isEmpty() && !audio.getFocus().hasInstrument()
 +                && sendOnShow() == nullptr && (scriptPlugin() == nullptr || scriptPlugin()->getOwnerTrack() != audio.getFocus().track()))
@@ -49512,7 +51766,7 @@ index 0000000..df8e94f
 +                return;
 +            }
 +            // A MIDI instrument or a microphone has no knobs of its own, what there is to set is where it comes from
-+            openScripts(name == "plugin" && scriptPlugin() == nullptr && audio.getFocus().hasInstrument() && hasNoKnobs(*audio.getFocus().instrument()) ? juce::String("channel") : page);
++            openScripts(name == "plugin" && scriptPlugin() == nullptr && audio.getFocus().hasInstrument() && hasNoKnobs(*audio.getFocus().instrument()) ? juce::String("channel") : name == "plugin" && e.isShift() ? juce::String("presets") : page);
 +        });
 +    }
 +
@@ -49746,6 +52000,26 @@ index 0000000..df8e94f
 +    if (auto* p = DynamicsPlugin::find(list)) showInScripts(*p);
 +}
 +
++/** PERFORM: the StepFX of the chosen pad, put there if it has none yet. With SHIFT the one of the master. */
++void UiHost::openStepFx(bool master)
++{
++    auto* edit = audio.getEdit();
++    auto* track = audio.getFocus().track();
++    if (edit == nullptr || (! master && (track == nullptr || audio.getFocus().isEmpty())))
++    {
++        windowManager_.showToast(DisplaySide::Right, ToastKind::Info, "Pad " + audio.getFocus().place() + " is empty. Put a sample or a synth on it first");
++        return;
++    }
++    auto& list = master ? edit->getMasterPluginList() : track->pluginList;
++    if (StepFxPlugin::find(list) == nullptr)
++    {
++        auto& undo = audio.getUndoManager();
++        undo.beginNewTransaction("Add StepFX");
++        undo.perform(new InsertBuiltInPluginCommand(audio, list, StepFxPlugin::xmlTypeName, ChannelInsertUtils::insertionIndex(list)));
++    }
++    if (auto* p = StepFxPlugin::find(list)) showInScripts(*p);
++}
++
 +/** A plugin of any channel, not only of the one the pads are playing. */
 +void UiHost::showInScripts(te::Plugin& p)
 +{
@@ -49824,6 +52098,7 @@ index 0000000..df8e94f
 +    const auto view = scriptPage() != nullptr ? scripts_->view() : juce::String();
 +    auto light = [this](const char* button, bool on) { control.setButtonBrightness(button, on ? HardwareConstants::kLedBright : HardwareConstants::kLedDim); };
 +    light("plugin", view == "plugin" || pluginEditorOpen_);
++    if (auto* track = audio.getFocus().track()) light("performFxSelect", StepFxPlugin::find(track->pluginList) != nullptr); else light("performFxSelect", false);
 +    light("browserPlugin", view == "store" || sampleBrowser_ != nullptr);
 +    // The arrows around the encoder show where there is a list to walk through
 +    auto* left = windowManager_.getWidget(DisplaySide::Left);
@@ -60042,6 +62317,143 @@ index 8bceabc..a6d80d6 100644
      w.moveSelection(+1);
      EXPECT_EQ(w.getSelectedIndex(), 1);
      w.moveSelection(-1);
+diff --git a/tests/PresetStoreTests.cpp b/tests/PresetStoreTests.cpp
+new file mode 100644
+index 0000000..de69172
+--- /dev/null
++++ b/tests/PresetStoreTests.cpp
+@@ -0,0 +1,131 @@
++#include <gtest/gtest.h>
++
++#include "../src/app/DataPaths.h"
++#include "../src/engine/AudioEngine.h"
++#include "../src/engine/PresetStore.h"
++#include "../src/engine/StepFxPlugin.h"
++#include "harness/EngineHarness.h"
++#include "harness/JuceHarness.h"
++
++using namespace stepfx;
++
++class Presets : public ::testing::Test
++{
++protected:
++    void SetUp() override { harness.createEmptyEdit(); folder.createDirectory(); fx = make(StepFxPlugin::xmlTypeName); }
++    void TearDown() override { fx = nullptr; folder.deleteRecursively(); }
++    te::Plugin::Ptr make(const char* type) { return harness.audio().getEdit()->getPluginCache().createNewPlugin(type, {}); }
++    StepFxPlugin& step() { return dynamic_cast<StepFxPlugin&>(*fx); }
++    juce::StringArray names(te::Plugin& p) { juce::StringArray r; for (auto& x : store.list(p)) if (x.own()) r.add(x.name); return r; }
++    testharness::JuceFrameworkContext juceContext; testharness::EngineHarness harness;
++    juce::File folder = juce::File::createTempFile("presets");
++    PresetStore store { folder };
++    te::Plugin::Ptr fx;
++};
++
++TEST_F(Presets, SavesLoadsAndUndoes)
++{
++    auto& um = harness.audio().getUndoManager();
++    step().parameter(1, 0)->setParameter(0.3f, juce::sendNotificationSync);
++    auto p = step().pattern(1); p.mode = Pattern::Mode::Steps; p.metre.steps = 13; p.steps[4].on = true; p.steps[4].lock[0] = 0.9f; step().setPattern(1, p);
++    ASSERT_TRUE(store.save(*fx, "Thirteen")); EXPECT_EQ(PresetStore::current(*fx), "Thirteen");
++    step().parameter(1, 0)->setParameter(0.8f, juce::sendNotificationSync);
++    p.metre.steps = 5; p.steps[4].on = false; step().setPattern(1, p); step().setEffect(0, "delay");
++    um.beginNewTransaction("Load");
++    ASSERT_TRUE(store.load(*fx, store.list(*fx)[0], &um));
++    EXPECT_NEAR(step().parameter(1, 0)->getCurrentBaseValue(), 0.3f, 1e-4); EXPECT_EQ(step().effectId(0), "drive");
++    EXPECT_EQ(step().pattern(1).metre.steps, 13); EXPECT_TRUE(step().pattern(1).steps[4].on); EXPECT_NEAR(step().pattern(1).steps[4].lock[0], 0.9f, 1e-4);
++    um.undo();
++    EXPECT_NEAR(step().parameter(1, 0)->getCurrentBaseValue(), 0.8f, 1e-4); EXPECT_EQ(step().effectId(0), "delay"); EXPECT_EQ(step().pattern(1).metre.steps, 5);
++}
++
++TEST_F(Presets, RenamesRemovesAndKeepsPluginsApart)
++{
++    ASSERT_TRUE(store.save(*fx, "B")); ASSERT_TRUE(store.save(*fx, "A 10")); ASSERT_TRUE(store.save(*fx, "A 2"));
++    EXPECT_EQ(names(*fx).joinIntoString(","), "A 2,A 10,B");
++    EXPECT_FALSE(store.rename(*fx, store.list(*fx)[0], "B")); // taken
++    EXPECT_FALSE(store.rename(*fx, store.list(*fx)[0], " / "));
++    ASSERT_TRUE(store.rename(*fx, store.list(*fx)[0], "Zed")); EXPECT_EQ(PresetStore::current(*fx), "Zed");
++    ASSERT_TRUE(store.remove(store.list(*fx)[0]));
++    EXPECT_EQ(names(*fx).joinIntoString(","), "B,Zed");
++    auto osc = make(te::FourOscPlugin::xmlTypeName);
++    EXPECT_TRUE(names(*osc).isEmpty());
++    EXPECT_FALSE(store.load(*osc, store.list(*fx)[0], nullptr));
++    EXPECT_FALSE(store.save(*fx, "  "));
++}
++
++TEST_F(Presets, WorksForBuiltInPluginsToo)
++{
++    auto osc = make(te::FourOscPlugin::xmlTypeName);
++    auto q = osc->getAutomatableParameterByID("filterFreq"); ASSERT_NE(q, nullptr);
++    q->setParameter(60.0f, juce::sendNotificationSync); ASSERT_TRUE(store.save(*osc, "Dark"));
++    q->setParameter(100.0f, juce::sendNotificationSync);
++    ASSERT_TRUE(store.load(*osc, store.list(*osc)[0], nullptr));
++    EXPECT_NEAR(q->getCurrentBaseValue(), 60.0f, 1e-3);
++}
++
++TEST_F(Presets, TheReadyOnesSayWhatTheyMean)
++{
++    int factory = 0;
++    for (auto& x : store.list(*fx))
++    {
++        if (x.own()) continue;
++        ++factory;
++        const auto v = StepFxPlugin::preset(x.number);
++        ASSERT_TRUE(store.load(*fx, x, nullptr)) << x.name;
++        EXPECT_EQ(PresetStore::current(*fx), x.name);
++        int on = 0;
++        for (int s = 0; s < kSlots; ++s)
++        {
++            const auto p = step().pattern(s);
++            EXPECT_EQ(p.toString(), v["pt" + juce::String(s + 1)].toString()) << x.name;
++            if (p.mode == Pattern::Mode::Off) continue;
++            ++on;
++            bool any = p.mode == Pattern::Mode::Always;
++            for (int i = 0; i < p.metre.steps; ++i) any = any || p.steps[size_t(i)].on;
++            EXPECT_TRUE(any) << x.name << " " << s;
++        }
++        EXPECT_EQ(on > 0, x.number > 0) << x.name;
++    }
++    EXPECT_EQ(factory, 9);
++}
++
++TEST_F(Presets, ReadsTheNamesOfAModule)
++{
++    folder.getChildFile("presets.txt").replaceWithText("preset\t0\tBrass\npreset\t1\t\npreset\t2\tStrings \nkit\t0\t808\nbroken\n");
++    EXPECT_EQ(PresetStore::namesIn(folder, "preset").joinIntoString(","), "Brass,Preset 2,Strings");
++    EXPECT_EQ(PresetStore::namesIn(folder, "kit").joinIntoString(","), "808");
++    EXPECT_TRUE(PresetStore::namesIn(folder.getChildFile("no"), "kit").isEmpty());
++}
++
++TEST(HomeFolder, StaysAndGetsBackWhatStrayed)
++{
++    const auto home = juce::File::createTempFile("home"); home.createDirectory();
++    const auto before = juce::SystemStats::getEnvironmentVariable("HOME", {});
++    DataPaths::keepHome();
++    ::setenv("HOME", "/nowhere", 1);
++    DataPaths::keepHome();
++    EXPECT_EQ(juce::SystemStats::getEnvironmentVariable("HOME", {}), before);
++
++    ::setenv("HOME", home.getFullPathName().toRawUTF8(), 1);
++    const auto lost = home.getChildFile("Schwung/schwung/helm-config/maschinepi/projects");
++    lost.getChildFile("a.tracktionedit").create(); lost.getChildFile("a.tracktionedit").replaceWithText("one");
++    lost.getChildFile("b.tracktionedit").replaceWithText("two");
++    const auto projects = home.getChildFile("maschinepi/projects"); projects.createDirectory();
++    projects.getChildFile("b.tracktionedit").replaceWithText("other");
++    EXPECT_EQ(DataPaths::bringBack(home.getChildFile("Schwung/schwung")), 2);
++    EXPECT_EQ(DataPaths::bringBack(home.getChildFile("Schwung/schwung")), 0);
++    EXPECT_EQ(projects.getChildFile("a.tracktionedit").loadFileAsString(), "one");
++    EXPECT_EQ(projects.getChildFile("b.tracktionedit").loadFileAsString(), "other");
++    EXPECT_EQ(projects.getChildFile("b (helm).tracktionedit").loadFileAsString(), "two");
++    ::setenv("HOME", before.toRawUTF8(), 1);
++    home.deleteRecursively();
++}
++
++TEST(PresetValues, ComeOutOfTheState)
++{
++    const auto v = PresetStore::valuesIn("<urn:x>\n\tstate:state [\n\t\t<urn:schwung-lv2:values> \"v1 0.5 x -3 1e-05\"\n\t] .");
++    ASSERT_EQ(v.size(), 4); EXPECT_FLOAT_EQ(v[0], 0.5f); EXPECT_TRUE(std::isnan(v[1])); EXPECT_FLOAT_EQ(v[2], -3.0f); EXPECT_FLOAT_EQ(v[3], 1e-5f);
++    EXPECT_TRUE(PresetStore::valuesIn("nothing").isEmpty());
++    EXPECT_TRUE(PresetStore::choosesSounds("p_preset")); EXPECT_TRUE(PresetStore::choosesSounds("syx_bank_index")); EXPECT_FALSE(PresetStore::choosesSounds("p_attack"));
++}
 diff --git a/tests/QaFeatureTests.cpp b/tests/QaFeatureTests.cpp
 index ab362a4..58ee239 100644
 --- a/tests/QaFeatureTests.cpp
@@ -60595,7 +63007,7 @@ index 0000000..e84d152
 +}
 diff --git a/tests/ScriptHostTests.cpp b/tests/ScriptHostTests.cpp
 new file mode 100644
-index 0000000..7a4eba4
+index 0000000..6b8ddd3
 --- /dev/null
 +++ b/tests/ScriptHostTests.cpp
 @@ -0,0 +1,581 @@
@@ -61017,7 +63429,7 @@ index 0000000..7a4eba4
 +        d.shot("look-" + name.retainCharacters("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"));
 +        ++count;
 +    }
-+    EXPECT_EQ(count, 94);
++    EXPECT_EQ(count, 95);
 +    for (auto* view : { "plugin", "lfo", "auto" })
 +    {
 +        d.host->open(view);
@@ -61352,6 +63764,255 @@ index 0000000..6b634ea
 +    EXPECT_EQ(notes[0].velocity, 88);
 +    for (auto* t : te::getAllTracks(*h.audio().getEdit())) EXPECT_NE(t->getName(), "Instruments");
 +    EXPECT_EQ(focus().adoptOldInstruments(), 0);
++}
+diff --git a/tests/StepFxTests.cpp b/tests/StepFxTests.cpp
+new file mode 100644
+index 0000000..8b0c419
+--- /dev/null
++++ b/tests/StepFxTests.cpp
+@@ -0,0 +1,243 @@
++#include <gtest/gtest.h>
++
++#include <functional>
++
++#include "../src/engine/AudioEngine.h"
++#include "../src/engine/SamplerInstrument.h"
++#include "../src/engine/StepFxPlugin.h"
++#include "../src/engine/StepPlayer.h"
++#include "harness/EngineHarness.h"
++#include "harness/JuceHarness.h"
++
++namespace
++{
++using namespace stepfx;
++
++/** Doubles the sound and notes when it was told to begin. */
++struct Probe : Effect
++{
++    std::vector<double> triggers;
++    std::vector<float> seen;
++    long at = 0;
++    void prepare(double, int) override {}
++    void reset() override {}
++    void process(float* l, float* r, int n, const float* k, const Cue& c) override
++    {
++        if (c.trigger) { triggers.push_back(double(at) / 24000); seen.push_back(k[0]); }
++        for (int i = 0; i < n; ++i) { l[i] *= 2; r[i] *= 2; }
++        at += n;
++    }
++};
++
++/** 48 kHz at 120 bpm: 24000 samples are a beat. */
++struct Bench
++{
++    Slot slot; Probe fx; Pattern p; Values base; std::vector<float> out;
++    int block = 311;
++    double beat = 0;
++    Bench() { slot.prepare(48000, 512); base.fill(0.25f); base[kMix] = 1; p.mode = Pattern::Mode::Steps; }
++    void run(double beats, bool feeds = true)
++    {
++        for (int left = static_cast<int>(beats * 24000); left > 0;)
++        {
++            const int n = std::min(block, left);
++            std::vector<float> l(static_cast<size_t>(n), 0.1f), r(l);
++            slot.process(l.data(), r.data(), n, &fx, p, false, feeds, base, beat, 2);
++            out.insert(out.end(), l.begin(), l.end());
++            beat += n / 24000.0; left -= n;
++        }
++    }
++    float at(double b) const { return out[static_cast<size_t>(b * 24000)]; }
++};
++}
++
++TEST(StepFx, OpensOnItsStepsOnly)
++{
++    Bench b;
++    b.p.steps[0].on = b.p.steps[1].on = b.p.steps[4].on = true;
++    b.run(8);
++    for (const double bar : { 0.0, 4.0 })
++    {
++        for (const double x : { 0.1, 0.25, 0.4, 1.1 }) EXPECT_NEAR(b.at(bar + x), 0.2f, 1e-4) << x;
++        for (const double x : { 0.6, 0.9, 1.4, 3.9 }) EXPECT_NEAR(b.at(bar + x), 0.1f, 1e-4) << x;
++    }
++    ASSERT_EQ(b.fx.triggers.size(), 6u);
++    for (size_t i = 0; i < 6; ++i) EXPECT_NEAR(b.fx.triggers[i], (std::array { 0.0, 0.25, 1.0, 4.0, 4.25, 5.0 }[i]), 1e-3);
++}
++
++TEST(StepFx, LengthMetreAndSpeedAreItsOwn)
++{
++    Bench b;
++    b.p.metre = { 2, 0, 5, 7 }; b.p.steps[0].on = true;          // five sixteenths, twice as fast
++    b.run(10);
++    ASSERT_EQ(b.fx.triggers.size(), 16u);
++    for (size_t i = 0; i < 16; ++i) EXPECT_NEAR(b.fx.triggers[i], 0.625 * double(i), 1e-3);
++    Bench t;
++    t.p.metre = { 2, 9, 64, 5 }; for (auto& s : t.p.steps) s.on = true;  // 13 against 8
++    t.run(12);
++    ASSERT_EQ(t.fx.triggers.size(), 78u);
++    EXPECT_NEAR(t.fx.triggers[77], 77 * 2.0 / 13, 1e-3);
++}
++
++TEST(StepFx, GateRatchetChanceAndLocks)
++{
++    Bench b;
++    b.p.gate = 0.5f;
++    b.p.steps[0].on = true; b.p.steps[0].trig.ratchet = 3;       // four
++    b.p.steps[8].on = true; b.p.steps[8].trig.chance = 9;        // every second time round
++    b.p.steps[8].lock[0] = 0.75f;
++    b.run(8);
++    ASSERT_EQ(b.fx.triggers.size(), 9u);
++    EXPECT_NEAR(b.fx.triggers[1], 0.0625, 1e-3);
++    EXPECT_NEAR(b.fx.triggers[8], 6, 1e-3);
++    EXPECT_FLOAT_EQ(b.fx.seen[8], 0.75f); EXPECT_FLOAT_EQ(b.fx.seen[7], 0.25f);
++    EXPECT_NEAR(b.at(6.1), 0.2f, 1e-4); EXPECT_NEAR(b.at(6.2), 0.1f, 1e-4);
++}
++
++TEST(StepFx, NoClicksWhereItOpensAndShuts)
++{
++    Bench b; for (int i = 0; i < 16; i += 2) b.p.steps[size_t(i)].on = true;
++    b.run(4);
++    float most = 0;
++    for (size_t i = 1; i < b.out.size(); ++i) most = std::max(most, std::abs(b.out[i] - b.out[i - 1]));
++    EXPECT_LT(most, 0.002f);
++}
++
++TEST(StepFx, OffAndMixLeaveTheSoundAlone)
++{
++    Bench b; b.p.mode = Pattern::Mode::Off; b.p.steps[0].on = true; b.run(2);
++    for (float x : b.out) ASSERT_FLOAT_EQ(x, 0.1f);
++    Bench m; m.p.mode = Pattern::Mode::Always; m.base[kMix] = 0; m.run(2);
++    EXPECT_NEAR(m.at(1.5), 0.1f, 1e-5);
++}
++
++TEST(StepFx, TextAndBack)
++{
++    Pattern p; p.mode = Pattern::Mode::Steps; p.metre = { 3, 4, 37, 2 }; p.gate = 0.35f; p.ring = true;
++    p.steps[36].on = true; p.steps[36].trig = { 5, 2 }; p.steps[36].lock[8] = 0.123f; p.steps[2].lock[0] = 1;
++    const auto q = Pattern::fromString(p.toString());
++    ASSERT_TRUE(q.has_value());
++    EXPECT_EQ(q->toString(), p.toString());
++    EXPECT_EQ(q->metre, p.metre); EXPECT_TRUE(q->steps[36].on); EXPECT_NEAR(q->steps[36].lock[8], 0.123f, 1e-4); EXPECT_FALSE(q->steps[2].on);
++    EXPECT_FALSE(Pattern::fromString("rubbish").has_value());
++}
++
++TEST(StepFx, OwnEffectsStayCalmWhateverTheKnobsSay)
++{
++    juce::Random rnd(3);
++    for (auto& kind : kinds())
++    {
++        auto fx = kind.make();
++        fx->prepare(48000, 512);
++        float peak = 0; double phase = 0, power = 0; int n = 0;
++        for (int round = 0; round < 60; ++round)
++        {
++            float k[kKnobs + 1];
++            for (auto& x : k) x = round % 4 == 0 ? float(rnd.nextInt(2)) : rnd.nextFloat();
++            for (int b = 0; b < 40; ++b)
++            {
++                const int size = 1 + rnd.nextInt(512);
++                std::vector<float> l(static_cast<size_t>(size)), r(l);
++                for (size_t i = 0; i < l.size(); ++i) { phase += 0.03; l[i] = 0.5f * float(std::sin(phase)); r[i] = 0.5f * (rnd.nextFloat() * 2 - 1); }
++                fx->process(l.data(), r.data(), size, k, { 2, b % 9 == 0 });
++                for (size_t i = 0; i < l.size(); ++i) { ASSERT_TRUE(std::isfinite(l[i]) && std::isfinite(r[i])) << kind.id; peak = std::max({ peak, std::abs(l[i]), std::abs(r[i]) }); power += l[i] * l[i]; ++n; }
++            }
++        }
++        EXPECT_LT(peak, 40.0f) << kind.id;
++        EXPECT_GT(power / n, 1e-6) << kind.id;
++    }
++}
++
++TEST(StepFx, DelayComesBackInTimeAndReverbDiesAway)
++{
++    auto d = find("delay")->make(); d->prepare(48000, 512);
++    float k[9] { 0.46f, 0.5f, 1, 0, 0, 0, 0, 0, 0 };              // an eighth: 12000 samples
++    std::vector<float> all;
++    for (int b = 0; b < 100; ++b)
++    {
++        std::vector<float> l(480, 0.0f), r(l);
++        if (b == 0) l[0] = r[0] = 0.5f;
++        d->process(l.data(), r.data(), 480, k, { 2, false });
++        all.insert(all.end(), l.begin(), l.end());
++    }
++    EXPECT_NEAR(double(std::max_element(all.begin(), all.end()) - all.begin()), 12000, 3);
++
++    auto v = find("reverb")->make(); v->prepare(48000, 512);
++    float q[9] { 0.5f, 0.35f, 0.4f, 0, 0.2f, 0.3f, 0.7f, 0, 0 };  // one second
++    const auto energy = [&](int blocks, float in) { double e = 0; for (int b = 0; b < blocks; ++b) { std::vector<float> l(480, 0.0f), r(l); if (b == 0) l[0] = r[0] = in; v->process(l.data(), r.data(), 480, q, { 2, false }); for (float x : l) e += x * x; } return e; };
++    const double early = energy(50, 1), late = energy(50, 0), end = (energy(200, 0), energy(50, 0));
++    EXPECT_GT(early, late * 5); EXPECT_LT(end, early * 1e-6);
++}
++
++struct StepFxOnATrack : ::testing::Test
++{
++    void SetUp() override
++    {
++        harness.createEmptyEdit();
++        plugin = harness.audio().getEdit()->getPluginCache().createNewPlugin(StepFxPlugin::xmlTypeName, {});
++        fx = dynamic_cast<StepFxPlugin*>(plugin.get());
++        ASSERT_NE(fx, nullptr);
++    }
++    testharness::JuceFrameworkContext juce;
++    testharness::EngineHarness harness;
++    te::Plugin::Ptr plugin;
++    StepFxPlugin* fx = nullptr;
++};
++
++TEST_F(StepFxOnATrack, BringsEightAndKeepsWhatIsChanged)
++{
++    EXPECT_EQ(fx->effectId(0), "drive"); EXPECT_EQ(fx->effectId(7), "reverb");
++    EXPECT_EQ(fx->getNumAutomatableParameters(), 72);
++    EXPECT_EQ(fx->knobName(1, 1), "Cutoff"); EXPECT_EQ(fx->knobName(1, kMix), "Mix");
++    fx->setEffect(0, "delay");
++    auto p = fx->pattern(0); p.mode = Pattern::Mode::Steps; p.steps[3].on = true; p.steps[3].lock[1] = 0.9f; p.metre.steps = 7;
++    fx->setPattern(0, p);
++    fx->parameter(0, 1)->setParameter(0.7f, juce::sendNotificationSync);
++    fx->flushPluginStateToValueTree();
++    auto again = harness.audio().getEdit()->getPluginCache().createNewPlugin(StepFxPlugin::xmlTypeName, {});
++    again->restorePluginStateFromValueTree(fx->state);
++    auto* other = dynamic_cast<StepFxPlugin*>(again.get());
++    EXPECT_EQ(other->effectId(0), "delay"); EXPECT_EQ(other->pattern(0).metre.steps, 7);
++    EXPECT_NEAR(other->pattern(0).steps[3].lock[1], 0.9f, 1e-4);
++    EXPECT_NEAR(other->parameter(0, 1)->getCurrentBaseValue(), 0.7f, 1e-5);
++}
++
++TEST_F(StepFxOnATrack, SwapsAndUndoes)
++{
++    auto& um = harness.audio().getUndoManager();
++    auto p = fx->pattern(0); p.metre.steps = 5; fx->setPattern(0, p);
++    fx->parameter(0, 0)->setParameter(0.9f, juce::sendNotificationSync);
++    um.beginNewTransaction("Swap");
++    fx->swap(0, 6);
++    EXPECT_EQ(fx->effectId(0), "delay"); EXPECT_EQ(fx->effectId(6), "drive");
++    EXPECT_EQ(fx->pattern(6).metre.steps, 5); EXPECT_NEAR(fx->parameter(6, 0)->getCurrentBaseValue(), 0.9f, 1e-5);
++    um.undo();
++    EXPECT_EQ(fx->effectId(0), "drive"); EXPECT_EQ(fx->pattern(0).metre.steps, 5);
++}
++
++TEST_F(StepFxOnATrack, APluginThatIsGoneSaysSo)
++{
++    fx->setEffect(2, "LV2-Nothing-1234-5678");
++    EXPECT_EQ(fx->problem(2), "Not installed");
++    EXPECT_EQ(fx->knobName(2, 0), "");
++}
++
++TEST_F(StepFxOnATrack, CostsLittle)
++{
++    // All eight at once, one second of sound. Printed for comparison, checked only against nonsense.
++    te::PluginInitialisationInfo info { {}, 48000, 128 };
++    fx->baseClassInitialise(info);
++    double all = 0;
++    for (int s = 0; s < 8; ++s)
++    {
++        auto e = kinds()[size_t(s)].make(); e->prepare(48000, 128);
++        float k[9]; for (int i = 0; i < 8; ++i) k[i] = kinds()[size_t(s)].knobs[size_t(i)].initial;
++        juce::Random rnd(1); std::vector<float> l(128), r(128);
++        const auto t0 = juce::Time::getHighResolutionTicks();
++        for (int b = 0; b < 3750; ++b) { for (auto& x : l) x = rnd.nextFloat() - .5f; r = l; e->process(l.data(), r.data(), 128, k, { 2, b % 47 == 0 }); }
++        const double share = juce::Time::highResolutionTicksToSeconds(juce::Time::getHighResolutionTicks() - t0) * 10;
++        std::printf("%-8s %.2f %% of a core here\n", kinds()[size_t(s)].id, share); all += share;
++    }
++    fx->baseClassDeinitialise();
++    EXPECT_LT(all, 60);
 +}
 diff --git a/tests/StepPlayerTests.cpp b/tests/StepPlayerTests.cpp
 new file mode 100644

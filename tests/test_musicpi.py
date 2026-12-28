@@ -31,6 +31,8 @@ owner()
 assert 'Added: syn' in m('source','add',U+'/syn/catalog.json'); m('source','add',U+'/fx/catalog.json'); assert 'evil' not in m('list')
 m('install','303','dexed'); L=H+'/.lv2/'
 assert os.path.exists(L+'schwung-303.lv2/plugin.ttl') and os.path.islink(L+'schwung-dexed.lv2/module/banks') and os.path.isdir(H+'/Schwung/dexed/banks')
+names=open(L+'schwung-dexed.lv2/presets.txt').read().split('\n')[:-1]; assert len(names)>=32 and names[0].startswith('preset\t0\t') and os.path.exists(L+'schwung-303.lv2/presets.txt'),names[:3]
+os.remove(L+'schwung-dexed.lv2/presets.txt'); assert f'{len(names)} preset names' in m('names') and open(L+'schwung-dexed.lv2/presets.txt').read().split('\n')[:-1]==names; assert '0 preset names' in m('names')
 j=json.loads(m('--json','list','installed')); assert [p['id'] for p in j]==['303','dexed'] and not any(p['update'] for p in j)
 assert [p['loads'] for p in j]==[['urn:schwung-lv2:303'],['urn:schwung-lv2:dexed']],j
 # several at once: a bad one does not stop the others, and what was fetched ahead is gone afterwards

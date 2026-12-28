@@ -292,8 +292,9 @@ def install(p):
                             if h.read(4) == b"\x7fELF": os.chmod(f, 0o755)
             if p["format"] == "schwung":
                 with open(os.path.join(new, "module", "SOURCE.txt"), "w") as f: f.write(f"{p['name']} {p['version']} by {p.get('author', '?')}\n{p.get('page', '')}\n{p['url']}\nLicence: {p.get('license', '?')}\n")
-                files[b].append("module/SOURCE.txt"); own_folders(p, new)
+                files[b] += ["module/SOURCE.txt", "presets.txt"]; own_folders(p, new)
             swap(new, place(b), before.get(b))
+            if p["format"] == "schwung": step(id, "Reading presets"); preset_names(place(b))
     if id.startswith("monomodule"): monomachine()
     have = installed(); have[id] = dict(version=p["version"], bundles=bundles(p), files=files, source=p["source"], when=int(time.time())); save(at("installed.json"), have)
 
@@ -330,6 +331,40 @@ def fresh_bridge():
         if b.startswith("schwung-") and os.path.exists(f):
             with open(f, "rb") as x, open(new, "rb") as y: same = x.read() == y.read()
             if not same: shutil.copy2(new, f + ".new"); os.replace(f + ".new", f)
+
+
+def preset_names(bundle):
+    """Goes through the presets of a module once and writes down what they are called, for the list in the DAW. An empty file: it has none."""
+    d, to = os.path.join(bundle, "module"), os.path.join(bundle, "presets.txt"); lines = []
+    keys = [("preset", "preset_count", "preset_name")]
+    def walk(x):
+        for v in x.values() if isinstance(x, dict) else x if isinstance(x, list) else []: walk(v)
+        if isinstance(x, dict) and all(isinstance(x.get(k), str) for k in ("list_param", "count_param", "name_param")):
+            t = (x["list_param"], x["count_param"], x["name_param"])
+            if t not in keys: keys.append(t)
+    with contextlib.suppress(Exception):
+        with open(os.path.join(d, "module.json"), encoding="utf-8") as f: walk(json.load(f))
+        with open(os.path.join(bundle, "dsp_name"), encoding="utf-8") as f: so = f.read().strip()
+        r = subprocess.run([*os.environ.get("SCHWUNG_LV2_RUN", "").split(), os.path.join(HERE, "bin/presetnames"), d, so, *[k for t in keys for k in t]], capture_output=True, timeout=120)
+        rows = [x.split("\t") for x in r.stdout.decode(errors="replace").split("\n") if x.count("\t") == 2]
+        for key, _, _ in keys:
+            mine = [x for x in rows if x[0] == key]
+            # One name for many is not a name but a module that is slow, or shy
+            if len(mine) > 1 and 2 * len({x[2] for x in mine if x[2]}) > len(mine): lines += mine
+    with contextlib.suppress(OSError):
+        with open(to + ".new", "w", encoding="utf-8") as f: f.write("".join("\t".join(x) + "\n" for x in lines))
+        os.replace(to + ".new", to)
+    return len(lines)
+
+
+def missing_names():
+    """For plugins that were installed before there were lists."""
+    n, todo = 0, [f for b in (sorted(os.listdir(LV2)) if os.path.isdir(LV2) else []) for f in [os.path.join(LV2, b)]
+                  if b.startswith("schwung-") and os.path.isdir(os.path.join(f, "module")) and not os.path.exists(os.path.join(f, "presets.txt"))]
+    for i, f in enumerate(todo):
+        if JSON: say(name="Preset names", step="Reading them once", part=i / len(todo))
+        n += preset_names(f)
+    return n
 
 
 def remove(p):
@@ -478,6 +513,9 @@ def main(a):
         import realtime
         try: return realtime.main(rest)
         except realtime.Stop as e: raise Stop(str(e))
+    if cmd == "names":                  # the DAW asks for this by itself
+        with alone(): n = missing_names()
+        say(finished=True, text=f"{n} preset names read."); return 0
     if cmd == "source":
         s = sources()
         first = "--first" in rest; rest = [x for x in rest if x != "--first"]

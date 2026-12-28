@@ -37,6 +37,8 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | SHIFT + PATTERN | **Metre**: Raster, Tuplet, Länge und Tempo je Pad, und wie ein neues Pattern einsetzt (siehe „Polymetrik“) |
 | NOTE RP | **Arp**: Arpeggiator und MIDI-Effekte des Pads. SHIFT + NOTE RP schaltet den Arpeggiator an und aus |
 | PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays |
+| SHIFT + PLUG-IN | **Presets** des Plugins: durchblättern, laden, speichern |
+| PERFORM | **StepFX** auf dem gewählten Pad. SHIFT + PERFORM: auf dem Master |
 | CHANNEL | was in das Pad hineingeht und wohin es geht: MIDI, Audio, Sends, Ausgang |
 
 In älteren Projekten hatten Synths eine eigene Liste. Beim Öffnen ziehen sie mit Noten, Effekten und Automation auf freie Pads um.
@@ -150,6 +152,37 @@ Rechts stehen die MIDI-Effekte vor dem Klang, zuerst die auf diesem Pad, darunte
 
 Bei der Aufnahme landen die gehaltenen Tasten im Pattern, nicht die Noten des Arpeggiators. Er spielt sie dann wieder, und die Einstellungen lassen sich später noch ändern.
 
+## StepFX: acht Effekte mit eigenen Patterns
+**PERFORM** öffnet StepFX auf dem gewählten Pad und legt es beim ersten Mal an, **SHIFT + PERFORM** macht dasselbe auf dem Master. D1 bis D8 sind die acht Slots, der Klang läuft von links nach rechts hindurch. Am Anfang stehen dort Drive, Filter, Bits, Warble, Motion, Repeat, Delay und Reverb, alle aus. Jeder Slot kann auch mehrmals denselben Effekt haben.
+
+Dieselbe D-Taste nochmal wechselt die Ansicht:
+
+| Ansicht | |
+|---|---|
+| **Sound** | die acht Regler des Effekts |
+| **Steps** | 1 Steps (1 bis 64), 2 Grid (bis 1/64), 3 Tuplet (bis 13:8), 4 Speed, 5 Gate, 6 Plays (aus, immer, nach Steps), 7 After it (was nach einem Step mit dem Rest geschieht: abschneiden oder ausklingen), 8 Mix |
+| **Effect** | mit dem Nav-Rad einen anderen Effekt wählen, Nav drücken lädt ihn. Place verschiebt den Slot |
+
+**STEP** macht die Pads zu den Steps des gewählten Slots: antippen setzt oder löscht. **Pad halten und drehen** gibt nur diesem Step einen eigenen Wert (Lock). In der Ansicht Steps stellt dasselbe Chance und Ratchet ein. Mehr als 16 Steps: Pfeiltasten.
+
+Neben den acht eigenen Effekten lassen sich installierte in einen Slot laden, zum Beispiel TapeDelay, Magneto, BBD Delay, Forgetful, Lozzy, Junologue Chorus, Structor oder Vocoder. Acht Regler liegen auf dem Slot, SHIFT + Regler sucht einen anderen Parameter aus. TinyVoice und Tape Echo 2 fehlen mit Absicht: Sie brauchen für einen Slot zu viel Rechenzeit, als normaler Effekt gehen sie weiterhin.
+
+## Presets
+**SHIFT + PLUG-IN** zeigt die Presets des Plugins, das gerade zu sehen ist: die eigenen und die, die es mitbringt. Das geht mit Synths, Effekten und StepFX.
+
+| Bedienung | |
+|---|---|
+| Nav nach links oder rechts | lädt das vorige oder nächste, dabei weiterspielen |
+| Nav-Rad, dann drücken oder D5 | wählen, dann laden |
+| D1 **Own**, D2 **Factory** | nur eigene oder nur mitgelieferte |
+| D3 **Save**, D4 **Save new** | überschreibt das geladene eigene oder legt ein neues an, der Name lässt sich gleich ändern |
+| D6 **Rename**, D7 **Delete** | bei eigenen |
+| D8 **Window** | alle Parameter des Plugins als Liste (früher SHIFT + PLUG-IN) |
+
+Die eigenen liegen als Dateien in `~/maschinepi/presets/NAME DES PLUGINS/` und lassen sich kopieren und sichern. Ein Preset enthält den Klang, nicht die Makros, LFOs und Automationen des Pads. Bei Modulen, die schon installiert waren, liest die DAW die Namen beim ersten Start einmal im Hintergrund. Manche Module nennen keine Namen, dann stehen dort Nummern oder nichts.
+
+**Helm und Vial:** Bis DAW 0.18 haben die beiden den Heimatordner für das ganze Programm verstellt. Was danach gespeichert wurde, landete unter `~/Schwung/schwung/helm-config` oder `vial-config` und war im Load-Dialog nicht zu finden. Das ist behoben, und beim ersten Start kopiert die DAW solche Projekte, Samples und Presets zurück nach `~/maschinepi`.
+
 ## Dynamics: Gate und Kompressor je Kanal
 Im Mixer Kanal wählen, dann D7 **Add Dynamics**. Links die Kennlinie, Pegel und Reduktion, rechts die letzten gut zwei Sekunden: Eingang als Fläche, Ausgang als Linie, Reduktion von oben, geschlossenes Gate unten markiert. D1 und D2 wechseln zwischen Kompressor und Gate. Das Gate ist ab Werk aus (**Gate Range** aufdrehen). **Key Low Cut** nimmt Bass aus der Steuerung. Kein Look-ahead, also keine Latenz. Makros, LFOs, Automation und Locks gehen wie bei jedem Plugin.
 
@@ -203,7 +236,7 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 ## Pflegen
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
-- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.1.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.18.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.2.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.19.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

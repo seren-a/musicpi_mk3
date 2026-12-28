@@ -13,13 +13,17 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
 local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true }
 
 local M = {}
-local function here() return pages[state.view] end
+-- StepFX has a page of its own in place of the plugin page
+local function here()
+  if state.view == "plugin" then local p = kit.plugin(); if p and p.look.page then return pages[p.look.page] end end
+  return pages[state.view]
+end
 local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
 
 function state.go(view)
@@ -106,7 +110,7 @@ function M.button(name, shift)
   elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
   elseif name == "step" then with("step_key")
   elseif name == "plugin" then
-    if shift then pi.command("editor") elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
+    if shift then if state.view == "presets" then state.go("plugin") else state.go("presets") end elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
   elseif name == "arrowLeft" or name == "arrowRight" then
     local d = name == "arrowRight" and 1 or -1
     if shift then pi.next_plugin(d); state.reset(); pi.redraw() else with("arrow", d) end
