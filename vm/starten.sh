@@ -51,9 +51,13 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 [ $bereit = 1 ] || { echo "Die virtuelle Maschine startet nicht:"; tail -5 "$log"; exit 1; }
+# In der VM ist die Seite für den Browser gleich an, am Pi schaltet man sie unter SETTINGS ein
+[ -f "$HOME/maschinepi/browser.txt" ] || { mkdir -p "$HOME/maschinepi"; echo on > "$HOME/maschinepi/browser.txt"; }
 # Ohne Bildschirm starten wie am Pi: die Anzeige kommt über die virtuelle Maschine.
 # Ist DISPLAY leer, nimmt die DAW von selbst :0 und öffnet doch ein Fenster, das die Displays ausbremst. :98 gibt es nicht.
 env -u WAYLAND_DISPLAY DISPLAY=:98 "$daw" >>"$log" 2>&1 & app=$!
+ip=$(hostname -I 2>/dev/null | awk '{print $1}'); web=$(tr -dc 0-9 < "$HOME/maschinepi/browser.txt" 2>/dev/null || true)
+grep -qi off "$HOME/maschinepi/browser.txt" || echo "Im Browser am Mac: http://$ip:${web:-8090}"
 echo "MusicPI läuft. TouchOSC: Host $(hostname -I 2>/dev/null | awk '{print $1}'), Send 9000, Receive 9001"
 echo "Beenden: Fenster schließen oder Strg+C. Protokoll: $log"
 wait -n "$emu" "$app" || true

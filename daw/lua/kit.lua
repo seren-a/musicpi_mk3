@@ -95,14 +95,16 @@ function kit.plugin()
 end
 function kit.look() if kit.dress then return kit.dress end; local p = kit.plugin(); return p and p.look or neutral end
 function kit.family() return identity.families[kit.look().family] or identity.families.studio end
-function kit.name(i) local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
+function kit.name(i) if i < 0 then return "Macro " .. -i end; local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
 -- The same with the plugin in front, where one page speaks for several (Relay)
 function kit.full(i)
+  if i < 0 then return kit.name(i) end
   local p = kit.plugin()
   local q = p and p.params[i]
   return q and (q.group and q.group .. " " .. q.name or q.name) or ""
 end
 function kit.area_of(i)
+  if i < 0 then return "Macros" end
   local p = kit.plugin()
   for _, a in ipairs(p and p.areas or {}) do for _, q in ipairs(a.params) do if q == i then return a.name end end end
   return ""

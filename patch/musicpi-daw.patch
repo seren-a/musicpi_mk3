@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 08a4640..3d1de14 100644
+index 08a4640..d532602 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -110,6 +110,14 @@ file(GLOB_RECURSE SRC_SAMPLES
+@@ -110,6 +110,15 @@ file(GLOB_RECURSE SRC_SAMPLES
    src/samples/*.h
  )
  
@@ -13,11 +13,12 @@ index 08a4640..3d1de14 100644
 +# As C++, so that an error in a script unwinds properly through our own functions
 +set_source_files_properties(${SRC_LUA} PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-w")
 +juce_add_binary_data(maschinepi_lua_pages HEADER_NAME LuaPages.h NAMESPACE LuaPages SOURCES ${LUA_PAGES})
++juce_add_binary_data(maschinepi_web_page HEADER_NAME WebPage.h NAMESPACE WebPage SOURCES web/index.html)
 +
  # Embedded UI assets
  juce_add_binary_data(maschinepi_ui_assets
    HEADER_NAME UiBinaryData.h
-@@ -117,6 +125,8 @@ juce_add_binary_data(maschinepi_ui_assets
+@@ -117,6 +126,8 @@ juce_add_binary_data(maschinepi_ui_assets
    SOURCES
      src/ui/assets/bg-default.png
      src/ui/assets/bg-default2.png
@@ -26,7 +27,7 @@ index 08a4640..3d1de14 100644
  )
  
  # ------------------------ App target (JUCE GUI) ------------------------------
-@@ -148,6 +158,7 @@ target_sources(maschinepi PRIVATE
+@@ -148,6 +159,7 @@ target_sources(maschinepi PRIVATE
    ${SRC_DEVICES}
    ${SRC_UI}
    ${SRC_SAMPLES}
@@ -34,7 +35,7 @@ index 08a4640..3d1de14 100644
  )
  
  target_include_directories(maschinepi PRIVATE
-@@ -196,9 +207,14 @@ target_sources(maschinepi_tests PRIVATE
+@@ -196,9 +208,15 @@ target_sources(maschinepi_tests PRIVATE
    ${TEST_SRC_UI_HW}
    ${TEST_SRC_UI_WIDGET}
    ${TEST_SRC_SAMPLES}
@@ -44,30 +45,33 @@ index 08a4640..3d1de14 100644
    src/ui/UiRefresh.cpp
 +  # Master analysis (used by MasterWidget and EqualiserWidget)
 +  src/ui/analysis/MasterAnalysis.cpp
++  src/ui/analysis/ReferenceCurves.cpp
 +  # Touch remote
 +  src/ui/remote/RemoteControl.cpp
    # AudioEditor operations (used by AudioEditorWidget)
    src/ui/views/operations/SampleRangeOperation.cpp
    src/ui/views/operations/NormalizeOperation.cpp
-@@ -256,6 +272,7 @@ target_link_libraries(maschinepi_tests
+@@ -256,6 +274,8 @@ target_link_libraries(maschinepi_tests
      juce::juce_audio_utils
      juce::juce_audio_formats
      maschinepi_ui_assets
 +    maschinepi_lua_pages
++    maschinepi_web_page
      tracktion_engine
      mk3
      GTest::gtest
-@@ -295,6 +312,7 @@ target_link_libraries(maschinepi
+@@ -295,6 +315,8 @@ target_link_libraries(maschinepi
      juce::juce_audio_devices
      juce::juce_audio_basics
      maschinepi_ui_assets
 +    maschinepi_lua_pages
++    maschinepi_web_page
  )
  
  # Tracktion Engine (hvis slået til)
 diff --git a/lua/e16.lua b/lua/e16.lua
 new file mode 100644
-index 0000000..fe2ba82
+index 0000000..7c8c2c3
 --- /dev/null
 +++ b/lua/e16.lua
 @@ -0,0 +1,194 @@
@@ -143,7 +147,7 @@ index 0000000..fe2ba82
 +    local kind, n = what:match("^(%a+)(%d)$")
 +    n = tonumber(n)
 +    if kind == "macro" then
-+      return { name = require "page_macro".name(n), value = mod.macro(n), text = "M" .. n .. " " .. kit.round(mod.macro(n) * 100), colour = 0xff4f8f, set = function(v) mod.macro(n, v) end, default = 0 }
++      return { name = require "page_macro".name(n), value = mod.macro(n), text = "M" .. n .. " " .. kit.round(mod.macro(n) * 100), colour = 0xff4f8f, set = function(v) require "page_macro".turn(n, v - mod.macro(n)) end, default = 0 }
 +    elseif kind == "lfo" then
 +      local l = mod.lfo(n)
 +      return { name = "LFO " .. n, value = l.depth, text = mod.waves()[l.wave], colour = 0xffb454, set = function(v) l.depth = v; mod.lfo(n, l) end, default = 0 }
@@ -760,10 +764,10 @@ index 0000000..c218061
 +return M
 diff --git a/lua/kit.lua b/lua/kit.lua
 new file mode 100644
-index 0000000..c645c3b
+index 0000000..58f43a2
 --- /dev/null
 +++ b/lua/kit.lua
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,382 @@
 +-- Shared by all pages: the plugin on show, its areas, and things to draw with.
 +-- A display is 480 x 272. Colours are 0xRRGGBB.
 +local identity = require "identity"
@@ -861,14 +865,16 @@ index 0000000..c645c3b
 +end
 +function kit.look() if kit.dress then return kit.dress end; local p = kit.plugin(); return p and p.look or neutral end
 +function kit.family() return identity.families[kit.look().family] or identity.families.studio end
-+function kit.name(i) local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
++function kit.name(i) if i < 0 then return "Macro " .. -i end; local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
 +-- The same with the plugin in front, where one page speaks for several (Relay)
 +function kit.full(i)
++  if i < 0 then return kit.name(i) end
 +  local p = kit.plugin()
 +  local q = p and p.params[i]
 +  return q and (q.group and q.group .. " " .. q.name or q.name) or ""
 +end
 +function kit.area_of(i)
++  if i < 0 then return "Macros" end
 +  local p = kit.plugin()
 +  for _, a in ipairs(p and p.areas or {}) do for _, q in ipairs(a.params) do if q == i then return a.name end end end
 +  return ""
@@ -1825,10 +1831,10 @@ index 0000000..49cfb8e
 +return M
 diff --git a/lua/page_macro.lua b/lua/page_macro.lua
 new file mode 100644
-index 0000000..18bd78a
+index 0000000..27ede4a
 --- /dev/null
 +++ b/lua/page_macro.lua
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,54 @@
 +-- Eight macros to play with. The key above a macro opens its targets.
 +local kit, S = require "kit", require "state"
 +local M = {}
@@ -1838,13 +1844,29 @@ index 0000000..18bd78a
 +end
 +function M.keys() local k = {}; for i = 1, 8 do k[i] = #mod.targets("macro", i) > 0 and "Targets" or "Assign" end; return k end
 +function M.press(i) S.kind, S.slot, S.target = "macro", i, 1; S.go(#mod.targets("macro", i) > 0 and "target" or "map") end
-+function M.touch(i, down) if down then S.slot = i end end
-+function M.knob(i, d) S.slot = i; mod.macro(i, kit.clamp(mod.macro(i) + d)) end
++local fingers = {}
++function M.touch(i, down)
++  if down then S.slot = i end
++  fingers[i] = down or nil
++  if not down then pi.let_go(-i) end
++end
++-- While recording, turning a macro writes a lane of its own (-1 to -8 for macro 1 to 8).
++-- With a lane already there, turning moves all of it.
++function M.turn(i, d)
++  if pi.record(-i, d, fingers[i] == true) then return end
++  local lane = mod.lane(-i)
++  if lane then
++    for _, q in ipairs(lane.points) do q.value = kit.clamp(q.value + d) end
++    mod.lane(-i, lane)
++  else mod.macro(i, kit.clamp(mod.macro(i) + d)) end
++end
++function M.knob(i, d) S.slot = i; M.turn(i, d) end
 +function M.arrow(d) S.slot = (S.slot - 1 + d) % 8 + 1; pi.redraw() end
 +M.wheel = M.arrow
 +function M.draw(side)
 +  local L, c = kit.look(), kit.source_colour("macro")
 +  kit.head(side == 1 and "Macros" or kit.plugin().name, side == 1 and "1 to 4" or "5 to 8", c)
++  if side == 2 and pi.recording() then g.rect(424, 28, 48, 20, 0xe5304a, 3); g.text(448, 43, 13, "REC", 0xffffff, "center", true) end
 +  for k = 1, 4 do
 +    local i, x = (side - 1) * 4 + k, (k - 1) * 120 + 60
 +    local targets, v = mod.targets("macro", i), mod.macro(i)
@@ -1854,6 +1876,7 @@ index 0000000..18bd78a
 +    g.arc(x, 106, 33, -140, 140, L.line, 5)
 +    if #targets > 0 and v > .004 then g.arc(x, 106, 33, -140, kit.dial(v), c, 5) end
 +    g.circle(x, 106, 24, L.high)
++    if mod.lane(-i) then g.circle(x + 44, 84, 9, kit.source_colour("auto")); g.text(x + 44, 88, 12, "A", kit.on_source(), "center", true) end
 +    local x1, y1 = kit.at(x, 106, 8, kit.dial(v)); local x2, y2 = kit.at(x, 106, 22, kit.dial(v)); g.line(x1, y1, x2, y2, L.text, 4)
 +    g.text(x, 155, 16, #targets > 0 and kit.percent(v) or "empty", #targets > 0 and L.text or L.soft, "center", true)
 +    for n = 1, math.min(4, #targets) do
@@ -1868,7 +1891,7 @@ index 0000000..18bd78a
 +return M
 diff --git a/lua/page_map.lua b/lua/page_map.lua
 new file mode 100644
-index 0000000..99740dd
+index 0000000..7055462
 --- /dev/null
 +++ b/lua/page_map.lua
 @@ -0,0 +1,107 @@
@@ -1895,7 +1918,7 @@ index 0000000..99740dd
 +function M.knob(i, d)
 +  if S.kind == "auto" then return end
 +  S.slot = i
-+  if S.kind == "macro" then mod.macro(i, kit.clamp(mod.macro(i) + d)) else local l = mod.lfo(i); l.depth = kit.clamp(l.depth + d); mod.lfo(i, l) end
++  if S.kind == "macro" then require "page_macro".turn(i, d) else local l = mod.lfo(i); l.depth = kit.clamp(l.depth + d); mod.lfo(i, l) end
 +end
 +function M.pad(i)
 +  local p = area().params[i]
@@ -2514,7 +2537,7 @@ index 0000000..11ee351
 +return M
 diff --git a/lua/page_target.lua b/lua/page_target.lua
 new file mode 100644
-index 0000000..0ecf23c
+index 0000000..21dc82f
 --- /dev/null
 +++ b/lua/page_target.lua
 @@ -0,0 +1,90 @@
@@ -2549,7 +2572,7 @@ index 0000000..0ecf23c
 +  local t, n = this()
 +  if not t then return end
 +  if i == 1 then S.target = kit.clamp(S.target + kit.steps("target", d, 20), 1, n); return end
-+  if i == 8 then if S.kind == "macro" then mod.macro(S.slot, kit.clamp(mod.macro(S.slot) + d)) else local l = mod.lfo(S.slot); l.depth = kit.clamp(l.depth + d); mod.lfo(S.slot, l) end; return end
++  if i == 8 then if S.kind == "macro" then require "page_macro".turn(S.slot, d) else local l = mod.lfo(S.slot); l.depth = kit.clamp(l.depth + d); mod.lfo(S.slot, l) end; return end
 +  local f = field(t, i)
 +  if not f then return end
 +  t[f[1]] = kit.clamp(t[f[1]] + d * (f[3] - f[2]), f[2], f[3])
@@ -5302,10 +5325,28 @@ index 4a48714..818e1da 100644
 +    };
  }
 diff --git a/src/control/ControllerHost.cpp b/src/control/ControllerHost.cpp
-index 0f8ef98..b2746c5 100644
+index 0f8ef98..e2755b5 100644
 --- a/src/control/ControllerHost.cpp
 +++ b/src/control/ControllerHost.cpp
-@@ -282,6 +282,17 @@ void ControllerHost::handleTouchstripEvent(const TouchstripEvent& event)
+@@ -11,6 +11,7 @@
+ #include "../engine/AudioEngine.h"
+ #include "Mk3Controller.h"
+ #include "EmulatorController.h"
++#include "WebController.h"
+ #include "HardwareConstants.h"
+ #include "../input/ControllerInputHandler.h"
+ #include "../input/InputManager.h"
+@@ -43,6 +44,9 @@ ControllerHost::ControllerHost(InputManager* inputManager, bool enableHardware)
+     {
+         controllers_.push_back(std::make_unique<Mk3Controller>(*this));
+         controllers_.push_back(std::make_unique<EmulatorController>(*this));
++        auto web = std::make_unique<WebController>(*this);
++        web_ = web.get();
++        controllers_.push_back(std::move(web));
+     }
+     setButtonActive("select", true);
+ }
+@@ -282,6 +286,17 @@ void ControllerHost::handleTouchstripEvent(const TouchstripEvent& event)
          windowManager_->handleTouchstripEvent(event);
  }
  
@@ -5324,18 +5365,37 @@ index 0f8ef98..b2746c5 100644
  {
      if (event.name == "shift")
 diff --git a/src/control/ControllerHost.h b/src/control/ControllerHost.h
-index 6475a21..6312b25 100644
+index 6475a21..c8f18c0 100644
 --- a/src/control/ControllerHost.h
 +++ b/src/control/ControllerHost.h
-@@ -63,6 +63,8 @@ public:
+@@ -18,6 +18,7 @@ class AudioEngine;
+ #include "IController.h"
+ class Mk3Controller;
+ class EmulatorController;
++class WebController;
+ class ControllerInputHandler;
+ class InputManager;
+ class WindowManager;
+@@ -63,6 +64,11 @@ public:
      void handleKnobEvent(const KnobEvent& event);
      void handleStepperEvent(const StepperEvent& event);
      void handleTouchstripEvent(const TouchstripEvent& event);
 +    void handlePointerEvent(const controller_events::PointerEvent& event);
 +    void setPointerAreas(const std::vector<controller_events::PointerArea>& areas);
++
++    /** The Maschine in a browser. Null without hardware (tests). */
++    WebController* getWeb() const noexcept { return web_; }
  
      bool hasController() const noexcept;
      virtual void pushDisplayFrame(int screenIndex, const juce::Image& image);
+@@ -111,6 +117,7 @@ private:
+     std::atomic<bool> macroPressed{false};
+     std::atomic<bool> selectPressed{false};
+     std::vector<std::unique_ptr<IController>> controllers_;
++    WebController* web_{nullptr};
+     AudioEngine* boundAudio{nullptr};
+     ControllerInputHandler* controllerInputHandler{nullptr};
+     InputManager* inputManager{nullptr};
 diff --git a/src/control/EmulatorController.cpp b/src/control/EmulatorController.cpp
 index 7bff81d..cb810b7 100644
 --- a/src/control/EmulatorController.cpp
@@ -5685,6 +5745,587 @@ index 0000000..72631b9
 +    int port_ = 0;
 +    std::mutex lock_;
 +    std::vector<Incoming> queue_;
++};
+diff --git a/src/control/WebController.cpp b/src/control/WebController.cpp
+new file mode 100644
+index 0000000..6014678
+--- /dev/null
++++ b/src/control/WebController.cpp
+@@ -0,0 +1,476 @@
++#include "WebController.h"
++
++#include <arpa/inet.h>
++#include <netinet/in.h>
++#include <netinet/tcp.h>
++#include <poll.h>
++#include <sys/eventfd.h>
++#include <sys/socket.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <array>
++#include <cstring>
++#include <set>
++
++#include <WebPage.h>
++#include <juce_graphics/juce_graphics.h>
++
++#include "../devices/DisplayFrameConversion.h"
++#include "ControllerHost.h"
++#include "OscSocket.h"
++
++extern "C"
++{
++#include "mk3_input_map.h"
++}
++
++namespace
++{
++constexpr size_t kPictureBytes = static_cast<size_t>(WebController::kWidth * WebController::kHeight * 2);
++
++std::array<uint8_t, 20> sha1(const std::string& text)
++{
++    std::vector<uint8_t> m(text.begin(), text.end());
++    const uint64_t bits = m.size() * 8;
++    m.push_back(0x80);
++    while (m.size() % 64 != 56) m.push_back(0);
++    for (int i = 7; i >= 0; --i) m.push_back(static_cast<uint8_t>(bits >> (i * 8)));
++    uint32_t h[5] { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0 };
++    const auto turn = [](uint32_t v, int n) { return (v << n) | (v >> (32 - n)); };
++    for (size_t at = 0; at < m.size(); at += 64)
++    {
++        uint32_t w[80];
++        for (size_t i = 0; i < 16; ++i)
++            w[i] = uint32_t(m[at + i * 4]) << 24 | uint32_t(m[at + i * 4 + 1]) << 16 | uint32_t(m[at + i * 4 + 2]) << 8 | m[at + i * 4 + 3];
++        for (int i = 16; i < 80; ++i) w[i] = turn(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
++        uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
++        for (int i = 0; i < 80; ++i)
++        {
++            const uint32_t f = i < 20 ? ((b & c) | (~b & d)) : i < 40 ? (b ^ c ^ d) : i < 60 ? ((b & c) | (b & d) | (c & d)) : (b ^ c ^ d);
++            const uint32_t k = i < 20 ? 0x5a827999u : i < 40 ? 0x6ed9eba1u : i < 60 ? 0x8f1bbcdcu : 0xca62c1d6u;
++            const uint32_t t = turn(a, 5) + f + e + k + w[i];
++            e = d; d = c; c = turn(b, 30); b = a; a = t;
++        }
++        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
++    }
++    std::array<uint8_t, 20> out {};
++    for (size_t i = 0; i < 20; ++i) out[i] = static_cast<uint8_t>(h[i / 4] >> (24 - 8 * (i % 4)));
++    return out;
++}
++
++bool sendAll(int fd, const void* data, size_t size)
++{
++    auto* p = static_cast<const char*>(data);
++    while (size > 0)
++    {
++        const auto n = ::send(fd, p, size, MSG_NOSIGNAL);   // SO_SNDTIMEO ends this for one that no longer reads
++        if (n <= 0) return false;
++        p += n; size -= static_cast<size_t>(n);
++    }
++    return true;
++}
++
++bool sendFrame(int fd, int opcode, const void* data, size_t size)
++{
++    std::vector<uint8_t> f;
++    f.reserve(size + 10);
++    f.push_back(static_cast<uint8_t>(0x80 | opcode));
++    if (size < 126) f.push_back(static_cast<uint8_t>(size));
++    else if (size < 65536) { f.push_back(126); f.push_back(static_cast<uint8_t>(size >> 8)); f.push_back(static_cast<uint8_t>(size)); }
++    else { f.push_back(127); for (int i = 7; i >= 0; --i) f.push_back(static_cast<uint8_t>(static_cast<uint64_t>(size) >> (i * 8))); }
++    const auto* d = static_cast<const uint8_t*>(data);
++    f.insert(f.end(), d, d + size);
++    return sendAll(fd, f.data(), f.size());
++}
++
++juce::String header(const juce::String& request, const juce::String& name)
++{
++    for (const auto& line : juce::StringArray::fromLines(request))
++        if (line.upToFirstOccurrenceOf(":", false, false).trim().equalsIgnoreCase(name))
++            return line.fromFirstOccurrenceOf(":", false, false).trim();
++    return {};
++}
++
++bool isButton(const std::string& name)
++{
++    for (int i = 0; i < mk3_buttons_count; ++i) if (name == mk3_buttons[i].name) return true;
++    return false;
++}
++
++bool isKnob(const std::string& name)
++{
++    for (int i = 0; i < mk3_knob_names_count; ++i) if (name == mk3_knob_names[i]) return true;
++    return false;
++}
++} // namespace
++
++struct WebController::Client
++{
++    int fd = -1, wake = -1;
++    std::thread thread;
++    std::atomic<bool> done { false };
++    std::string in;
++    std::vector<uint8_t> shown[2];
++    uint32_t version[2] { 0, 0 }, ledVersion = 0;
++    int underway = 0;             // pictures sent, not drawn yet
++    std::set<std::string> buttons;
++    std::set<int> pads;
++    bool strip = false, pointer = false;
++    int pointerScreen = 0;
++    ~Client() { if (fd >= 0) ::close(fd); if (wake >= 0) ::close(wake); }
++    void poke() const { const uint64_t one = 1; juce::ignoreUnused(::write(wake, &one, 8)); }
++};
++
++WebController::WebController(ControllerHost& host) : host_(host), gestures_(host, *this) {}
++WebController::~WebController() { stop(); }
++
++juce::File WebController::settingsFile()
++{
++    return juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("maschinepi/browser.txt");
++}
++
++bool WebController::startAsConfigured()
++{
++    const auto setting = settingsFile().loadFileAsString().trim().toLowerCase();
++    const int port = setting.getIntValue();
++    if (port >= 1024 && port <= 65535) return start(port);
++    return setting == "on" && start(kDefaultPort);
++}
++
++bool WebController::setEnabled(bool on)
++{
++    // A port that is written there stays the one to use
++    static int own = 0;
++    if (const int p = settingsFile().loadFileAsString().trim().getIntValue(); p >= 1024 && p <= 65535) own = p;
++    settingsFile().getParentDirectory().createDirectory();
++    settingsFile().replaceWithText(on ? (own > 0 ? juce::String(own) : juce::String("on")) + "\n" : juce::String("off\n"));
++    stop();
++    return ! on || start(own > 0 ? own : kDefaultPort);
++}
++
++bool WebController::start(int port)
++{
++    stop();
++    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
++    if (fd < 0) return false;
++    const int yes = 1;
++    ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
++    sockaddr_in a {};
++    a.sin_family = AF_INET;
++    a.sin_addr.s_addr = htonl(INADDR_ANY);
++    a.sin_port = htons(static_cast<uint16_t>(port));
++    socklen_t size = sizeof(a);
++    if (::bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0 || ::listen(fd, 8) != 0
++        || ::getsockname(fd, reinterpret_cast<sockaddr*>(&a), &size) != 0)
++    {
++        juce::Logger::writeToLog("[Web] Port " + juce::String(port) + " cannot be used");
++        ::close(fd);
++        return false;
++    }
++    port_ = ntohs(a.sin_port);
++    quit_ = false;
++    listener_ = fd;
++    thread_ = std::thread([this] { listen(); });
++    juce::Logger::writeToLog("[Web] Listening on port " + juce::String(port_));
++    return true;
++}
++
++void WebController::stop()
++{
++    if (listener_ < 0) return;
++    quit_ = true;
++    ::shutdown(listener_, SHUT_RDWR);
++    if (thread_.joinable()) thread_.join();
++    ::close(listener_.exchange(-1));
++    {
++        std::scoped_lock lock(clientsLock_);
++        for (auto& c : clients_) { ::shutdown(c->fd, SHUT_RDWR); c->poke(); }
++    }
++    for (auto& c : clients_) if (c->thread.joinable()) c->thread.join();
++    clients_.clear();
++    port_ = 0;
++}
++
++void WebController::listen()
++{
++    while (! quit_)
++    {
++        {   // those that have left
++            std::scoped_lock lock(clientsLock_);
++            for (auto i = clients_.begin(); i != clients_.end();)
++                if ((*i)->done) { (*i)->thread.join(); i = clients_.erase(i); } else ++i;
++        }
++        pollfd p { listener_, POLLIN, 0 };
++        if (::poll(&p, 1, 1000) <= 0) continue;
++        sockaddr_in from {};
++        socklen_t size = sizeof(from);
++        const int fd = ::accept4(listener_, reinterpret_cast<sockaddr*>(&from), &size, SOCK_CLOEXEC);
++        if (fd < 0) { if (! quit_) juce::Thread::sleep(20); continue; }
++        char ip[INET_ADDRSTRLEN] {};
++        ::inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
++        std::scoped_lock lock(clientsLock_);
++        if (quit_ || ! osc::isLocalAddress(ip) || clients_.size() >= 16) { ::close(fd); continue; }
++        const int yes = 1;
++        const timeval wait { 4, 0 };
++        ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
++        ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
++        ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
++        auto c = std::make_unique<Client>();
++        c->fd = fd;
++        c->wake = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
++        auto* raw = c.get();
++        clients_.push_back(std::move(c));
++        raw->thread = std::thread([this, raw] { serve(*raw); ::shutdown(raw->fd, SHUT_RDWR); raw->done = true; });
++    }
++}
++
++juce::String WebController::acceptKey(const juce::String& key)
++{
++    const auto h = sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toStdString());
++    return juce::Base64::toBase64(h.data(), h.size());
++}
++
++/** A page from the internet must not get in by letting its own name point to this address. */
++bool WebController::isOwnHost(juce::String h)
++{
++    h = h.upToFirstOccurrenceOf(":", false, false).toLowerCase();
++    if (h.isEmpty()) return false;
++    if (h.containsOnly("0123456789.")) return osc::isLocalAddress(h);
++    return h == "localhost" || ! h.containsChar('.') || h.endsWith(".local") || h.endsWith(".fritz.box") || h.endsWith(".lan") || h.endsWith(".home.arpa");
++}
++
++void WebController::serve(Client& c)
++{
++    // The head of the request
++    char b[2048];
++    while (c.in.find("\r\n\r\n") == std::string::npos)
++    {
++        const auto n = ::recv(c.fd, b, sizeof(b), 0);
++        if (n <= 0 || c.in.size() > 16384) return;
++        c.in.append(b, static_cast<size_t>(n));
++    }
++    const auto end = c.in.find("\r\n\r\n") + 4;
++    const auto request = juce::String::fromUTF8(c.in.data(), static_cast<int>(end));
++    c.in.erase(0, end);
++
++    const auto host = header(request, "Host"), origin = header(request, "Origin");
++    const auto answer = [&](const char* status) { const auto s = "HTTP/1.1 " + std::string(status) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"; sendAll(c.fd, s.data(), s.size()); };
++    if (! isOwnHost(host)) return answer("403 Forbidden");
++    const auto path = request.fromFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf(" ", false, false).upToFirstOccurrenceOf("?", false, false);
++    if (! request.startsWith("GET ")) return answer("405 Method Not Allowed");
++    if (path == "/")
++    {
++        const std::string head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-cache\r\nX-Frame-Options: DENY\r\nConnection: close\r\nContent-Length: "
++                               + std::to_string(WebPage::index_htmlSize) + "\r\n\r\n";
++        if (sendAll(c.fd, head.data(), head.size())) sendAll(c.fd, WebPage::index_html, static_cast<size_t>(WebPage::index_htmlSize));
++        return;
++    }
++    const auto key = header(request, "Sec-WebSocket-Key");
++    if (path != "/ws" || key.isEmpty()) return answer("404 Not Found");
++    if (origin.fromFirstOccurrenceOf("://", false, false) != host) return answer("403 Forbidden");
++    if (++numClients_ > kMaxClients) { --numClients_; return answer("503 Service Unavailable"); }
++    const auto ok = ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n").toStdString();
++    if (sendAll(c.fd, ok.data(), ok.size()))
++    {
++        for (auto& s : c.shown) s.assign(kPictureBytes, 0);
++        if (onPicturesNeeded) onPicturesNeeded();
++        talk(c);
++        letGo(c);
++    }
++    --numClients_;
++}
++
++void WebController::talk(Client& c)
++{
++    char b[4096];
++    while (! quit_)
++    {
++        if (! sendNews(c)) return;
++        pollfd p[2] { { c.fd, POLLIN, 0 }, { c.wake, POLLIN, 0 } };
++        const int n = ::poll(p, 2, 10000);
++        if (n < 0 && errno != EINTR) return;
++        if (n == 0 && ! sendFrame(c.fd, 9, "", 0)) return;      // still there?
++        if (p[1].revents) { uint64_t v; juce::ignoreUnused(::read(c.wake, &v, 8)); }
++        if (! p[0].revents) continue;
++        const auto got = ::recv(c.fd, b, sizeof(b), 0);
++        if (got <= 0) return;
++        c.in.append(b, static_cast<size_t>(got));
++        while (c.in.size() >= 6)
++        {
++            const auto at = [&](size_t i) { return static_cast<uint8_t>(c.in[i]); };
++            const int opcode = at(0) & 15;
++            size_t size = at(1) & 127, start = 2;
++            if (! (at(1) & 128) || size == 127 || ! (at(0) & 128)) return;   // nothing we send ourselves is that long or in parts
++            if (size == 126) { if (c.in.size() < 8) break; size = static_cast<size_t>(at(2) << 8 | at(3)); start = 4; }
++            if (size > 1024) return;
++            if (c.in.size() < start + 4 + size) break;
++            std::string text = c.in.substr(start + 4, size);
++            for (size_t i = 0; i < size; ++i) text[i] = static_cast<char>(text[i] ^ c.in[start + i % 4]);
++            c.in.erase(0, start + 4 + size);
++            if (opcode == 8) { sendFrame(c.fd, 8, text.data(), std::min<size_t>(size, 2)); return; }
++            if (opcode == 9) { if (! sendFrame(c.fd, 10, text.data(), std::min<size_t>(size, 125))) return; }
++            else if (opcode == 1) received(c, juce::String::fromUTF8(text.data(), static_cast<int>(size)));
++        }
++    }
++}
++
++/** Messages are words: "b play 1", "p 3 4000", "k k1 -4", "n 1", "s 512", "m kind screen x y amount", "a" once a picture is drawn. */
++void WebController::received(Client& c, const juce::String& message)
++{
++    const auto w = juce::StringArray::fromTokens(message, " ", {});
++    const auto number = [&](int i, int lo, int hi) { return juce::jlimit(lo, hi, w[i].getIntValue()); };
++    const auto name = w[1].toStdString();
++    std::scoped_lock lock(inputLock_);
++    if (w[0] == "a") c.underway = juce::jmax(0, c.underway - 1);
++    else if (w[0] == "b" && isButton(name))
++    {
++        const bool down = w[2] == "1";
++        if (down ? c.buttons.insert(name).second : c.buttons.erase(name) > 0) gestures_.handleButton(name, down);
++    }
++    else if (w[0] == "p")
++    {
++        const int pad = w[1].getIntValue(), pressure = number(2, 0, 0x0ffd);
++        if (pad < 1 || pad > 16) return;
++        if (pressure > 0 ? c.pads.insert(pad).second : c.pads.erase(pad) > 0)
++            gestures_.handlePad(static_cast<uint8_t>(pad - 1), pressure > 0, static_cast<uint16_t>(pressure > 0 ? juce::jmax(0x0101, pressure) : 0));
++    }
++    else if (w[0] == "k" && isKnob(name))
++    {
++        const bool endless = name.size() == 2;
++        const int top = endless ? 1000 : 4096;
++        auto& now = knobs_.try_emplace(name, top / 2).first->second;
++        const int delta = number(2, -400, 400), before = now;
++        now = endless ? (now + delta + top) % top : juce::jlimit(0, top - 1, now + delta);
++        const int real = endless ? delta : now - before;
++        if (real != 0) gestures_.handleKnob(name, static_cast<int16_t>(real), static_cast<uint16_t>(now));
++    }
++    else if (w[0] == "n")
++    {
++        const int d = w[1].getIntValue() < 0 ? -1 : 1;
++        stepper_ = (stepper_ + d + 16) % 16;
++        gestures_.handleStepper(static_cast<int8_t>(d), static_cast<uint8_t>(stepper_));
++    }
++    else if (w[0] == "s")
++    {
++        const int at = number(1, 0, 0x03ff);
++        if (at == 0 && ! c.strip) return;
++        c.strip = at > 0;
++        gestures_.handleTouchstrip(1, at > 0, static_cast<uint16_t>(at));
++    }
++    else if (w[0] == "m" && w.size() >= 6)
++    {
++        controller_events::PointerEvent e;
++        const int kind = number(1, 0, 3);
++        e.kind = static_cast<controller_events::PointerEvent::Kind>(kind);
++        e.screen = number(2, 0, 1); e.x = number(3, -4000, 4000); e.y = number(4, -4000, 4000);
++        e.amount = juce::jlimit(-20.0f, 20.0f, w[5].getFloatValue());
++        if (kind == 0) { c.pointer = true; c.pointerScreen = e.screen; }
++        else if (kind == 2) c.pointer = false;
++        juce::MessageManager::callAsync([weak = juce::WeakReference<ControllerHost>(&host_), e]() mutable
++            { if (auto* h = weak.get()) { e.shift = h->isShiftPressed(); h->handlePointerEvent(e); } });
++    }
++}
++
++/** What somebody held down when the connection went must not hang. */
++void WebController::letGo(Client& c)
++{
++    for (const auto& b : std::set<std::string>(c.buttons)) received(c, "b " + juce::String(b) + " 0");
++    for (int p : std::set<int>(c.pads)) received(c, "p " + juce::String(p) + " 0");
++    if (c.strip) received(c, "s 0");
++    if (c.pointer) received(c, "m 2 " + juce::String(c.pointerScreen) + " 0 0 0");
++}
++
++bool WebController::sendNews(Client& c)
++{
++    juce::String lights;
++    {
++        std::scoped_lock lock(stateLock_);
++        if (c.ledVersion != ledVersion_)
++        {
++            c.ledVersion = ledVersion_;
++            juce::StringArray l, a;
++            for (const auto& [name, value] : leds_) l.add("\"" + juce::String(name) + "\":" + juce::String(value));
++            for (const auto& r : areas_) a.add("[" + juce::String(r.screen) + "," + juce::String(r.x) + "," + juce::String(r.y) + "," + juce::String(r.width) + "," + juce::String(r.height) + "]");
++            lights = "{\"leds\":{" + l.joinIntoString(",") + "},\"areas\":[" + a.joinIntoString(",") + "]}";
++        }
++    }
++    if (lights.isNotEmpty() && ! sendFrame(c.fd, 1, lights.toRawUTF8(), lights.getNumBytesAsUTF8())) return false;
++
++    for (int s = 0; s < 2 && c.underway < 3; ++s)
++    {
++        std::vector<uint8_t> now;
++        {
++            std::scoped_lock lock(stateLock_);
++            if (c.version[s] == pictureVersion_[s]) continue;
++            c.version[s] = pictureVersion_[s];
++            now = picture_[s];
++        }
++        constexpr size_t row = static_cast<size_t>(kWidth * 2);
++        int first = 0, last = kHeight - 1;
++        const auto same = [&](int y) { return std::memcmp(now.data() + static_cast<size_t>(y) * row, c.shown[s].data() + static_cast<size_t>(y) * row, row) == 0; };
++        while (first <= last && same(first)) ++first;
++        while (last > first && same(last)) --last;
++        if (first > last) continue;
++        // Only the difference, which is mostly zeros
++        const size_t from = static_cast<size_t>(first) * row, size = static_cast<size_t>(last - first + 1) * row;
++        for (size_t i = from; i < from + size; ++i) c.shown[s][i] ^= now[i];
++        juce::MemoryOutputStream out;
++        out.writeByte(static_cast<char>(s)); out.writeByte(0);
++        out.writeShortBigEndian(static_cast<short>(first)); out.writeShortBigEndian(static_cast<short>(last - first + 1));
++        { juce::GZIPCompressorOutputStream z(out, 1); z.write(c.shown[s].data() + from, size); }
++        c.shown[s] = std::move(now);
++        ++c.underway;
++        if (! sendFrame(c.fd, 2, out.getData(), out.getDataSize())) return false;
++    }
++    return true;
++}
++
++void WebController::changed()
++{
++    if (numClients_ == 0) return;
++    std::scoped_lock lock(clientsLock_);
++    for (auto& c : clients_) c->poke();
++}
++
++bool WebController::sendDisplayFrame(int screen, const juce::Image& image)
++{
++    if (numClients_ == 0 || screen < 0 || screen > 1 || image.isNull()) return false;
++    const auto fitting = image.getWidth() == kWidth && image.getHeight() == kHeight ? image : image.rescaled(kWidth, kHeight);
++    {
++        std::scoped_lock lock(stateLock_);
++        picture_[screen].resize(kPictureBytes);
++        if (! DisplayFrameConversion::toRgb565BigEndian(fitting, { picture_[screen].data(), kPictureBytes })) return false;
++        ++pictureVersion_[screen];
++    }
++    changed();
++    return true;
++}
++
++bool WebController::setMonoLed(const std::string& name, uint8_t brightness) { return setIndexedLed(name, brightness); }
++
++bool WebController::setIndexedLed(const std::string& name, uint8_t value)
++{
++    {
++        std::scoped_lock lock(stateLock_);
++        auto [i, isNew] = leds_.try_emplace(name, value);
++        if (! isNew && i->second == value) return true;
++        i->second = value;
++        ++ledVersion_;
++    }
++    changed();
++    return true;
++}
++
++void WebController::resetAllLeds()
++{
++    { std::scoped_lock lock(stateLock_); leds_.clear(); ++ledVersion_; }
++    gestures_.invalidateLedOutputCache();
++    changed();
++}
++
++void WebController::setPointerAreas(const std::vector<controller_events::PointerArea>& areas)
++{
++    { std::scoped_lock lock(stateLock_); if (areas_ == areas) return; areas_ = areas; ++ledVersion_; }
++    changed();
++}
+diff --git a/src/control/WebController.h b/src/control/WebController.h
+new file mode 100644
+index 0000000..dcfe349
+--- /dev/null
++++ b/src/control/WebController.h
+@@ -0,0 +1,93 @@
++#pragma once
++
++#include <atomic>
++#include <functional>
++#include <list>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <juce_core/juce_core.h>
++
++#include "ControllerGestureProcessor.h"
++#include "IController.h"
++
++class ControllerHost;
++
++/** The Maschine in a web browser: both displays, keys, pads and knobs, for mouse and touch.
++
++    Speaks HTTP and WebSocket itself and only to addresses of the own network. The page
++    is web/index.html. Pictures are only made while somebody looks, as differences to
++    the one before, and the next one goes out once the browser has drawn the last ones.
++    Works beside a real MK3. ~/maschinepi/browser.txt: "on", "off" or a port number. */
++class WebController final : public IController
++{
++public:
++    static constexpr int kDefaultPort = 8090, kMaxClients = 4, kWidth = 480, kHeight = 272;
++
++    explicit WebController(ControllerHost&);
++    ~WebController() override;
++
++    /** As browser.txt says; off without it. */
++    bool startAsConfigured();
++    bool start(int port);          // 0 takes any free one
++    void stop();
++    /** Also writes browser.txt. */
++    bool setEnabled(bool);
++    bool isRunning() const { return listener_ >= 0; }
++    int port() const { return port_; }
++    int numClients() const { return numClients_; }
++
++    /** Called from another thread when somebody starts looking. */
++    std::function<void()> onPicturesNeeded;
++
++    bool isConnected() const noexcept override { return true; }   // so that the state of the lights is there at once
++    void shutdown() override { stop(); }
++    bool sendDisplayFrame(int screen, const juce::Image&) override;
++    bool clearDisplay(int, uint16_t = 0) override { return true; }
++    void clearAllDisplays() override {}
++    bool setMonoLed(const std::string&, uint8_t) override;
++    bool setIndexedLed(const std::string&, uint8_t) override;
++    void setButtonActive(const std::string& n, bool a) override { gestures_.setButtonActive(n, a); }
++    void setButtonBrightness(const std::string& n, uint8_t b) override { gestures_.setButtonBrightness(n, b); }
++    void resetAllLeds() override;
++    void setPointerAreas(const std::vector<controller_events::PointerArea>&) override;
++
++    // Parts of the protocol, for tests
++    static juce::String acceptKey(const juce::String& key);
++    static bool isOwnHost(juce::String hostHeader);
++
++private:
++    struct Client;
++    void listen();
++    void serve(Client&);
++    void talk(Client&);
++    void received(Client&, const juce::String& message);
++    bool sendNews(Client&);
++    void letGo(Client&);
++    void changed();
++    static juce::File settingsFile();
++
++    ControllerHost& host_;
++    ControllerGestureProcessor gestures_;
++    std::atomic<int> listener_ { -1 }, numClients_ { 0 };
++    std::atomic<bool> quit_ { false };
++    int port_ = 0;
++    std::thread thread_;
++    std::list<std::unique_ptr<Client>> clients_;
++    std::mutex clientsLock_, inputLock_;
++
++    std::mutex stateLock_;         // the following
++    std::vector<uint8_t> picture_[2];
++    uint32_t pictureVersion_[2] { 0, 0 }, ledVersion_ = 1;
++    std::map<std::string, int> leds_;
++    std::vector<controller_events::PointerArea> areas_;
++
++    std::map<std::string, int> knobs_;   // absolute positions, guarded by inputLock_
++    int stepper_ = 0;
++
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WebController)
 +};
 diff --git a/src/devices/BleMidi.cpp b/src/devices/BleMidi.cpp
 new file mode 100644
@@ -12889,15 +13530,16 @@ index 0000000..3ed796c
 +} // namespace masterdsp
 diff --git a/src/engine/mod/KnobRecorder.cpp b/src/engine/mod/KnobRecorder.cpp
 new file mode 100644
-index 0000000..95cd7d3
+index 0000000..fe4e2ca
 --- /dev/null
 +++ b/src/engine/mod/KnobRecorder.cpp
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,110 @@
 +#include "KnobRecorder.h"
 +
 +void KnobRecorder::set(Take& t)
 +{
-+    t.parameter->setNormalisedParameter(t.value, juce::sendNotification);
++    if (t.parameter != nullptr) t.parameter->setNormalisedParameter(t.value, juce::sendNotification);
++    else ModBank::of(*t.plugin, true)->setMacro(t.macro, t.value);
 +}
 +
 +/** Beats go by the clock from the moment the hand touched the knob, so the loop does not matter. */
@@ -12911,28 +13553,35 @@ index 0000000..95cd7d3
 +
 +bool KnobRecorder::turn(te::AutomatableParameter& p, float by, bool held)
 +{
++    auto* plugin = p.getPlugin();
++    return plugin != nullptr && turn(*plugin, &p, -1, by, held);
++}
++
++bool KnobRecorder::turnMacro(te::Plugin& plugin, int index, float by, bool held) { return turn(plugin, nullptr, index, by, held); }
++
++bool KnobRecorder::turn(te::Plugin& plugin, te::AutomatableParameter* p, int macro, float by, bool held)
++{
 +    const auto beat = clock_ ? clock_() : std::nullopt;
 +    if (!beat.has_value()) return false;
-+    auto it = std::find_if(takes_.begin(), takes_.end(), [&](const Take& t) { return t.parameter.get() == &p; });
++    const auto id = p != nullptr ? p->paramID : ModBank::macroId(macro);
++    auto it = std::find_if(takes_.begin(), takes_.end(), [&](const Take& t) { return t.plugin.get() == &plugin && t.id == id; });
 +    if (it == takes_.end())
 +    {
-+        auto* plugin = p.getPlugin();
-+        if (plugin == nullptr) return false;
-+        auto& bank = *ModBank::of(*plugin, true);
-+        if (!bank.laneFor(p.paramID).isValid() && bank.numLanes() >= mod::kMaxLanes) return false;
++        auto& bank = *ModBank::of(plugin, true);
++        if (!bank.laneFor(id).isValid() && bank.numLanes() >= mod::kMaxLanes) return false;
 +        Take t;
-+        t.parameter = &p; t.plugin = plugin;
-+        t.base = ModBank::setValue(p);
-+        if (auto lane = bank.laneFor(p.paramID); lane.isValid())
++        t.parameter = p; t.plugin = &plugin; t.macro = macro; t.id = id;
++        t.base = p != nullptr ? ModBank::setValue(*p) : bank.macro(macro);
++        if (auto lane = bank.laneFor(id); lane.isValid())
 +        {
 +            t.old = ModBank::lane(lane);
-+            t.value = t.old->valueAt(bank.isActive() ? bank.laneBeat(p.paramID) : *beat, t.base);
++            t.value = t.old->valueAt(bank.isActive() ? bank.laneBeat(id) : *beat, t.base);
 +        }
 +        else t.value = t.base;
-+        t.start = bank.isActive() && t.old ? bank.laneBeat(p.paramID) : *beat;
++        t.start = bank.isActive() && t.old ? bank.laneBeat(id) : *beat;
 +        t.pattern = mod::PatternMap::shared().active();
 +        t.startedAt = seconds();
-+        bank.suspendLane(p.paramID, true);
++        bank.suspendLane(id, true);
 +        takes_.push_back(std::move(t));
 +        it = takes_.end() - 1;
 +        sample(*it);
@@ -12941,6 +13590,11 @@ index 0000000..95cd7d3
 +    it->held = held; it->lastMove = seconds();
 +    set(*it); sample(*it);
 +    return true;
++}
++
++void KnobRecorder::letGoMacro(te::Plugin& plugin, int index)
++{
++    for (auto& t : takes_) if (t.plugin.get() == &plugin && t.macro == index) { t.held = false; t.lastMove = -100; }
 +}
 +
 +void KnobRecorder::letGo(te::AutomatableParameter& p)
@@ -12971,9 +13625,9 @@ index 0000000..95cd7d3
 +    while (t.moves.size() > 2 && std::abs(t.moves[t.moves.size() - 2].value - t.moves.back().value) < 1.0e-6f && !t.held && t.lastMove > 0) t.moves.pop_back();
 +    t.plugin->edit.getUndoManager().beginNewTransaction("Recorded knob");
 +    const auto lane = mod::overdub(t.old, t.base, t.moves, length);
-+    bank.suspendLane(t.parameter->paramID, false);
-+    t.parameter->setNormalisedParameter(t.base, juce::sendNotification);
-+    bank.writeLane(t.parameter->paramID, lane, t.pattern);
++    bank.suspendLane(t.id, false);
++    t.value = t.base; set(t);
++    bank.writeLane(t.id, lane, t.pattern);
 +}
 +
 +void KnobRecorder::finish(bool keep)
@@ -12982,7 +13636,7 @@ index 0000000..95cd7d3
 +    takes_.clear();
 +    for (auto& t : all)
 +        if (keep) write(t, length_ ? length_() : 4.0);
-+        else if (auto* bank = ModBank::of(*t.plugin, false)) { bank->suspendLane(t.parameter->paramID, false); }
++        else if (auto* bank = ModBank::of(*t.plugin, false)) { bank->suspendLane(t.id, false); }
 +}
 +
 +std::optional<float> KnobRecorder::held(te::AutomatableParameter& p) const
@@ -12992,10 +13646,10 @@ index 0000000..95cd7d3
 +}
 diff --git a/src/engine/mod/KnobRecorder.h b/src/engine/mod/KnobRecorder.h
 new file mode 100644
-index 0000000..a4ac95d
+index 0000000..67acd96
 --- /dev/null
 +++ b/src/engine/mod/KnobRecorder.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,62 @@
 +#pragma once
 +
 +#include <functional>
@@ -13023,6 +13677,9 @@ index 0000000..a4ac95d
 +        False if nothing is being recorded; the caller then sets the knob as usual. */
 +    bool turn(te::AutomatableParameter&, float by, bool held);
 +    void letGo(te::AutomatableParameter&);
++    /** The same for a macro of a plugin. */
++    bool turnMacro(te::Plugin&, int index, float by, bool held);
++    void letGoMacro(te::Plugin&, int index);
 +    /** Once per frame. */
 +    void tick();
 +    /** Ends all takes; keep = false throws them away. */
@@ -13036,6 +13693,8 @@ index 0000000..a4ac95d
 +    {
 +        te::AutomatableParameter::Ptr parameter;
 +        te::Plugin::Ptr plugin;
++        int macro = -1;           // or a macro instead of a parameter
++        juce::String id;
 +        std::vector<mod::Movement> moves;
 +        std::optional<mod::Lane> old;
 +        float value = 0, base = 0;
@@ -13043,6 +13702,7 @@ index 0000000..a4ac95d
 +        bool held = false;
 +        int pattern = 0;
 +    };
++    bool turn(te::Plugin&, te::AutomatableParameter*, int macro, float by, bool held);
 +    static double seconds() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
 +    static void sample(Take&);
 +    static void set(Take&);
@@ -13054,10 +13714,10 @@ index 0000000..a4ac95d
 +};
 diff --git a/src/engine/mod/ModBank.cpp b/src/engine/mod/ModBank.cpp
 new file mode 100644
-index 0000000..a1643b3
+index 0000000..ae3a1c6
 --- /dev/null
 +++ b/src/engine/mod/ModBank.cpp
-@@ -0,0 +1,703 @@
+@@ -0,0 +1,733 @@
 +#include "ModBank.h"
 +
 +#include "../ChannelInsertUtils.h"
@@ -13285,6 +13945,19 @@ index 0000000..a1643b3
 +
 +void ModBank::setMacro(int index, float v) { source(Source::Macro, index).setProperty(kValue, mod::unit(v), nullptr); }
 +
++int ModBank::macroOf(const juce::String& id)
++{
++    const int i = id.startsWith("macro:") ? id.substring(6).getIntValue() - 1 : -1;
++    return juce::isPositiveAndBelow(i, mod::kNumMacros) ? i : -1;
++}
++
++float ModBank::macroNow(int index) const
++{
++    const auto id = macroId(index);
++    if (suspended_.contains(id) || !laneFor(id).isValid()) return macro(index);
++    return isActive() ? macroShown_[static_cast<size_t>(index)].load(std::memory_order_relaxed) : lane(laneFor(id)).valueAt(laneBeat(id), macro(index));
++}
++
 +mod::Lfo ModBank::lfo(int index) const
 +{
 +    mod::Lfo l;
@@ -13423,7 +14096,7 @@ index 0000000..a1643b3
 +{
 +    auto* p = parameter(id);
 +    if (pattern == kShown) pattern = mod::PatternMap::shared().active();
-+    if (p == nullptr || lanes(pattern).size() >= static_cast<size_t>(mod::kMaxLanes) || laneFor(id, pattern).isValid()) return false;
++    if ((p == nullptr && macroOf(id) < 0) || lanes(pattern).size() >= static_cast<size_t>(mod::kMaxLanes) || laneFor(id, pattern).isValid()) return false;
 +    auto b = bank();
 +    if (!b.isValid())
 +    {
@@ -13436,7 +14109,7 @@ index 0000000..a1643b3
 +    {
 +        mod::Point q;
 +        q.beat = i;
-+        q.value = setValue(*p);
++        q.value = p != nullptr ? setValue(*p) : macro(macroOf(id));
 +        l.points.push_back(q);
 +    }
 +    juce::ValueTree t(kLane);
@@ -13564,6 +14237,14 @@ index 0000000..a1643b3
 +            if (suspended_.contains(t[kParam].toString())) continue;
 +            const int pattern = patternOf(t);
 +            if (pattern < kEveryPattern) continue;
++            if (const int m = macroOf(t[kParam].toString()); m >= 0)
++            {
++                auto it = std::find_if(next->macros.begin(), next->macros.end(), [m](const auto& l) { return l.index == m; });
++                if (it == next->macros.end()) it = next->macros.insert(it, { m, {}, {} });
++                if (pattern == kEveryPattern) it->lane = lane(t);
++                else it->byPattern.emplace_back(pattern, lane(t));
++                continue;
++            }
 +            if (auto* r = route(t[kParam].toString()))
 +            {
 +                if (pattern == kEveryPattern) r->lane = lane(t);
@@ -13619,6 +14300,15 @@ index 0000000..a1643b3
 +    for (auto& p : released) p->updateToFollowCurve({}); // back to where the knob stands
 +}
 +
++/** The lane that counts at this moment, and where in it. Audio thread, lock_ held. */
++template <typename T> std::pair<const mod::Lane*, double> ModBank::sounding(const T& r) const
++{
++    for (int i = 0; i < numSounding_ && !r.byPattern.empty(); ++i)
++        for (const auto& [pattern, its] : r.byPattern)
++            if (pattern == sounding_[static_cast<size_t>(i)].pattern) return { &its, sounding_[static_cast<size_t>(i)].beat };
++    return { r.lane ? &*r.lane : nullptr, laneBeats_ };
++}
++
 +void ModBank::beginBlock(const te::PluginRenderContext& pc, double sampleRate)
 +{
 +    gate_.process(pc);
@@ -13668,7 +14358,12 @@ index 0000000..a1643b3
 +    const auto glide = static_cast<float>(1.0 - std::exp(-seconds / 0.015));
 +    for (size_t i = 0; i < macroNow_.size(); ++i)
 +    {
-+        const float wanted = macros_[i].load(std::memory_order_relaxed);
++        float wanted = macros_[i].load(std::memory_order_relaxed);
++        if (program_ != nullptr)
++            for (const auto& m : program_->macros)
++                if (m.index == static_cast<int>(i))
++                    if (const auto [lane, at] = sounding(m); lane != nullptr) wanted = lane->valueAt(at, wanted);
++        macroShown_[i].store(wanted, std::memory_order_relaxed);
 +        macroNow_[i] += (wanted - macroNow_[i]) * glide;
 +        if (std::abs(wanted - macroNow_[i]) < 1.0e-4f) macroNow_[i] = wanted;
 +    }
@@ -13720,12 +14415,7 @@ index 0000000..a1643b3
 +        if (r.parameter != &p) continue;
 +        float value = p.valueRange.convertTo0to1(p.getValueRange().clipValue(base)), move = 0;
 +        bool replaced = false;
-+        const mod::Lane* lane = r.lane ? &*r.lane : nullptr;
-+        double at = laneBeats_;
-+        bool found = r.byPattern.empty();
-+        for (int i = 0; i < numSounding_ && !found; ++i)
-+            for (const auto& [pattern, its] : r.byPattern)
-+                if (pattern == sounding_[static_cast<size_t>(i)].pattern) { lane = &its; at = sounding_[static_cast<size_t>(i)].beat; found = true; break; }
++        const auto [lane, at] = sounding(r);
 +        if (lane != nullptr) { value = lane->valueAt(at, value); replaced = true; }
 +        for (const auto& a : r.assignments) // macros come first in the list order; the last fixed one wins
 +        {
@@ -13756,17 +14446,17 @@ index 0000000..a1643b3
 +        {
 +            if (t == leaveOut || t[kParam].toString() != id) continue;
 +            const auto m = mapping(t);
-+            if (m.fixed) value = m.apply(macro(i), false);
-+            else move += m.apply(macro(i), false);
++            if (m.fixed) value = m.apply(macroNow(i), false);
++            else move += m.apply(macroNow(i), false);
 +        }
 +    return mod::unit(mod::unit(value) + move);
 +}
 diff --git a/src/engine/mod/ModBank.h b/src/engine/mod/ModBank.h
 new file mode 100644
-index 0000000..5f8705c
+index 0000000..a1283bd
 --- /dev/null
 +++ b/src/engine/mod/ModBank.h
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,159 @@
 +#pragma once
 +
 +#include <atomic>
@@ -13820,6 +14510,12 @@ index 0000000..5f8705c
 +
 +    float macro(int index) const { return macros_[static_cast<size_t>(index)].load(std::memory_order_relaxed); }
 +    void setMacro(int index, float);
++    /** A lane can also move a macro; it is then kept under this name instead of a parameter's. */
++    static juce::String macroId(int index) { return "macro:" + juce::String(index + 1); }
++    /** -1 if it is not the name of a macro. */
++    static int macroOf(const juce::String& id);
++    /** Where the macro is right now: its lane's value if there is one. */
++    float macroNow(int index) const;
 +    mod::Lfo lfo(int index) const;
 +    void setLfo(int index, const mod::Lfo&);
 +
@@ -13870,7 +14566,9 @@ index 0000000..5f8705c
 +
 +    struct Assignment { Source source; int index; mod::Mapping map; };
 +    struct Routing { te::AutomatableParameter* parameter; std::vector<Assignment> assignments; std::optional<mod::Lane> lane; std::vector<std::pair<int, mod::Lane>> byPattern; };
-+    struct Program { std::vector<Routing> routes; std::array<mod::Lfo, mod::kNumLfos> lfos; };
++    struct MacroLane { int index; std::optional<mod::Lane> lane; std::vector<std::pair<int, mod::Lane>> byPattern; };
++    struct Program { std::vector<Routing> routes; std::array<mod::Lfo, mod::kNumLfos> lfos; std::vector<MacroLane> macros; };
++    template <typename T> std::pair<const mod::Lane*, double> sounding(const T&) const;
 +
 +    juce::UndoManager* undo() const { return &plugin_.edit.getUndoManager(); }
 +    std::vector<juce::ValueTree> lanes(int pattern = kShown) const;
@@ -13909,7 +14607,7 @@ index 0000000..5f8705c
 +    steptrig::Gate gate_;                 // for melodies; the pads have one in their round robin
 +
 +    std::atomic<bool> active_ { false };
-+    std::array<std::atomic<float>, mod::kNumMacros> macros_ {};
++    std::array<std::atomic<float>, mod::kNumMacros> macros_ {}, macroShown_ {};
 +    std::array<std::atomic<double>, mod::kNumLfos> lfoPosition_ {};
 +    std::array<std::atomic<float>, mod::kNumLfos> lfoOutput_ {};
 +    std::atomic<double> laneBeatShown_ { 0 }, patternBeatShown_ { 0 };
@@ -14656,10 +15354,10 @@ index c14df2e..6449e7a 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..48d33e5
+index 0000000..eb81fff
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1205 @@
+@@ -0,0 +1,1232 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/DynamicsPlugin.h"
@@ -14748,6 +15446,21 @@ index 0000000..48d33e5
 +        return h.bank_ != nullptr;
 +    }
 +    static te::AutomatableParameter* par(lua_State* L, int i) { return host(L).parameter(static_cast<int>(luaL_checkinteger(L, i)) - 1); }
++    // Lanes belong to a parameter, or to a macro: that is then -1 to -8
++    static int macroAt(lua_State* L, int i) { const auto v = luaL_checkinteger(L, i); return v < 0 && v >= -mod::kNumMacros ? static_cast<int>(-v) - 1 : -1; }
++    static juce::String laneKey(lua_State* L, int i)
++    {
++        if (const int m = macroAt(L, i); m >= 0) return ModBank::macroId(m);
++        auto* p = par(L, i);
++        return p != nullptr ? host(L).key(*p) : juce::String();
++    }
++    /** As the scripts count, 0 if unknown. */
++    static int laneIndex(lua_State* L, const juce::ValueTree& t)
++    {
++        const auto id = t[ModBank::kParam].toString();
++        const int m = ModBank::macroOf(id);
++        return m >= 0 ? -1 - m : host(L).indexOf(id) + 1;
++    }
 +    static ModBank::Source kind(lua_State* L, int i)
 +    {
 +        const auto s = str(L, i);
@@ -14961,8 +15674,8 @@ index 0000000..48d33e5
 +        }
 +        return 1;
 +    }
-+    static int base(lua_State* L) { auto* p = par(L, 1); lua_pushnumber(L, p != nullptr ? ModBank::setValue(*p) : 0.0f); return 1; }
-+    static int live(lua_State* L) { auto* p = par(L, 1); lua_pushnumber(L, p != nullptr ? ModBank::liveValue(*p) : 0.0f); return 1; }
++    static int base(lua_State* L) { if (const int m = macroAt(L, 1); m >= 0) { lua_pushnumber(L, hasBank(L) ? bank(L, false).macro(m) : 0.0f); return 1; } auto* p = par(L, 1); lua_pushnumber(L, p != nullptr ? ModBank::setValue(*p) : 0.0f); return 1; }
++    static int live(lua_State* L) { if (const int m = macroAt(L, 1); m >= 0) { lua_pushnumber(L, hasBank(L) ? bank(L, false).macroNow(m) : 0.0f); return 1; } auto* p = par(L, 1); lua_pushnumber(L, p != nullptr ? ModBank::liveValue(*p) : 0.0f); return 1; }
 +    static int rest(lua_State* L) // param [kind index] : value without the LFOs and without one source
 +    {
 +        auto* p = par(L, 1);
@@ -14982,6 +15695,11 @@ index 0000000..48d33e5
 +    }
 +    static int value(lua_State* L) // param [position] : text
 +    {
++        if (const int m = macroAt(L, 1); m >= 0)
++        {
++            put(L, juce::String(juce::roundToInt(100.0f * mod::unit(f(L, 2, hasBank(L) ? bank(L, false).macroNow(m) : 0.0f)))) + " %");
++            return 1;
++        }
 +        auto* p = par(L, 1);
 +        if (p == nullptr) { lua_pushstring(L, ""); return 1; }
 +        const float v = p->valueRange.convertFrom0to1(mod::unit(f(L, 2, ModBank::liveValue(*p))));
@@ -15041,7 +15759,7 @@ index 0000000..48d33e5
 +    {
 +        const int i = slot(L, 1, mod::kNumMacros);
 +        if (!lua_isnoneornil(L, 2)) { bank(L, true).setMacro(i, f(L, 2)); host(L).redraw_ = true; }
-+        lua_pushnumber(L, hasBank(L) ? bank(L, false).macro(i) : 0.0f);
++        lua_pushnumber(L, hasBank(L) ? bank(L, false).macroNow(i) : 0.0f);
 +        return 1;
 +    }
 +    static int lfo(lua_State* L)
@@ -15095,33 +15813,33 @@ index 0000000..48d33e5
 +        lua_newtable(L);
 +        if (!hasBank(L)) return 1;
 +        for (int i = 0, k = 0; i < bank(L, false).numLanes(); ++i)
-+            if (const int p = host(L).indexOf(bank(L, false).laneTree(i)[ModBank::kParam].toString()); p >= 0)
++            if (const int p = laneIndex(L, bank(L, false).laneTree(i)); p != 0)
 +            {
-+                lua_pushinteger(L, p + 1);
++                lua_pushinteger(L, p);
 +                lua_rawseti(L, -2, ++k);
 +            }
 +        return 1;
 +    }
 +    static int lane(lua_State* L) // param [lane | true to add | false to remove] : lane or nil
 +    {
-+        auto* p = par(L, 1);
-+        if (p == nullptr) return 0;
++        const auto key = laneKey(L, 1);
++        if (key.isEmpty()) return 0;
 +        const int argument = lua_type(L, 2);
 +        if (argument == LUA_TTABLE)
 +        {
 +            const auto l = readLane(L, 2);
-+            bank(L, true).setLane(bank(L, true).laneFor(host(L).key(*p)), l);
++            bank(L, true).setLane(bank(L, true).laneFor(key), l);
 +        }
-+        else if (argument == LUA_TBOOLEAN && lua_toboolean(L, 2)) bank(L, true).addLane(host(L).key(*p));
++        else if (argument == LUA_TBOOLEAN && lua_toboolean(L, 2)) bank(L, true).addLane(key);
 +        else if (argument == LUA_TBOOLEAN && hasBank(L))
 +        {
 +            auto& b = bank(L, false);
 +            for (int i = b.numLanes(); --i >= 0;)
-+                if (b.laneTree(i)[ModBank::kParam].toString() == host(L).key(*p)) { b.removeLane(i); break; }
++                if (b.laneTree(i)[ModBank::kParam].toString() == key) { b.removeLane(i); break; }
 +        }
 +        if (argument != LUA_TNONE) host(L).redraw_ = true;
 +        if (!hasBank(L)) return 0;
-+        const auto t = bank(L, false).laneFor(host(L).key(*p));
++        const auto t = bank(L, false).laneFor(key);
 +        if (!t.isValid()) return 0;
 +        pushLane(L, ModBank::lane(t));
 +        lua_pushboolean(L, ModBank::patternOf(t) == ModBank::kEveryPattern); lua_setfield(L, -2, "all");
@@ -15129,7 +15847,7 @@ index 0000000..48d33e5
 +    }
 +    static int laneAll(lua_State* L) // param on : the lane counts for all patterns, or only for this one
 +    {
-+        if (auto* p = par(L, 1); p != nullptr && hasBank(L)) bank(L, false).setEveryPattern(host(L).key(*p), lua_toboolean(L, 2));
++        if (const auto key = laneKey(L, 1); key.isNotEmpty() && hasBank(L)) bank(L, false).setEveryPattern(key, lua_toboolean(L, 2));
 +        host(L).redraw_ = true;
 +        return 0;
 +    }
@@ -15164,7 +15882,7 @@ index 0000000..48d33e5
 +        }
 +        return 1;
 +    }
-+    static int beat(lua_State* L) { lua_pushnumber(L, hasBank(L) ? bank(L, false).laneBeat(lua_isnoneornil(L, 1) || par(L, 1) == nullptr ? juce::String() : host(L).key(*par(L, 1))) : 0.0); return 1; }
++    static int beat(lua_State* L) { lua_pushnumber(L, hasBank(L) ? bank(L, false).laneBeat(lua_isnoneornil(L, 1) ? juce::String() : laneKey(L, 1)) : 0.0); return 1; }
 +    static int revision(lua_State* L) { lua_pushinteger(L, hasBank(L) ? bank(L, false).revision() : 0); return 1; }
 +
 +    // ── Around it ──
@@ -15207,12 +15925,19 @@ index 0000000..48d33e5
 +    // ── Recording and step locks ──
 +    static int record(lua_State* L) // param by held : true if it goes into the recording
 +    {
++        if (const int m = macroAt(L, 1); m >= 0)
++        {
++            auto& h = host(L);
++            lua_pushboolean(L, h.plugin_ != nullptr && h.recorder_.turnMacro(*h.plugin_, m, f(L, 2), lua_toboolean(L, 3)));
++            h.redraw_ = true;
++            return 1;
++        }
 +        auto* p = par(L, 1);
 +        lua_pushboolean(L, p != nullptr && host(L).recorder_.turn(*p, f(L, 2), lua_toboolean(L, 3)));
 +        host(L).redraw_ = true;
 +        return 1;
 +    }
-+    static int letGo(lua_State* L) { if (auto* p = par(L, 1)) host(L).recorder_.letGo(*p); return 0; }
++    static int letGo(lua_State* L) { if (const int m = macroAt(L, 1); m >= 0) { if (auto* own = host(L).plugin_) host(L).recorder_.letGoMacro(*own, m); return 0; } if (auto* p = par(L, 1)) host(L).recorder_.letGo(*p); return 0; }
 +    static int pattern(lua_State* L) { lua_pushinteger(L, mod::PatternMap::shared().active() + 1); return 1; }
 +    static int recording(lua_State* L) { lua_pushboolean(L, host(L).recorder_.recording()); return 1; }
 +    static int steps(lua_State* L) // { count, per_bar, now, on = { ... } }
@@ -15290,13 +16015,13 @@ index 0000000..48d33e5
 +        {
 +            const auto t = bank(L, false).laneTree(i);
 +            const auto l = ModBank::lane(t);
-+            const int index = host(L).indexOf(t[ModBank::kParam].toString());
-+            if (index < 0) continue;
++            const int index = laneIndex(L, t);
++            if (index == 0) continue;
 +            const auto at = std::find_if(l.points.begin(), l.points.end(), [&](const auto& q) { return std::abs(q.beat - beat) < mod::kMinGap * 0.5; });
 +            if (at == l.points.end() || (at == l.points.begin() && l.points.size() == 1)) continue;
 +            // A way back is a point as well, but no lock
 +            if (std::abs(at->value - l.valueAt(beat - 1.0e-6 + (beat < 1.0e-6 ? l.length : 0.0), at->value)) < 0.002f) continue;
-+            lua_pushinteger(L, index + 1); lua_rawseti(L, -2, ++n);
++            lua_pushinteger(L, index); lua_rawseti(L, -2, ++n);
 +        }
 +        return 1;
 +    }
@@ -45043,18 +45768,19 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..3018b19 100644
+index 8e77905..68ac8cb 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,8 @@
  #include "UiHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/MidiClock.h"
 +#include "remote/RemoteControl.h"
++#include "../control/WebController.h"
  
  #include <cmath>
  
-@@ -18,6 +21,7 @@
+@@ -18,6 +22,7 @@
  #include "components/OptionDialogComponent.h"
  #include "widget/ChannelDetailsWidget.h"
  #include "widget/EqualiserWidget.h"
@@ -45062,7 +45788,7 @@ index 8e77905..3018b19 100644
  #include "widget/MixerWidget.h"
  #include "widget/PluginBrowserWidget.h"
  #include "widget/ArpDialog.h"
-@@ -27,11 +31,14 @@
+@@ -27,11 +32,14 @@
  #include "widget/KeyboardWidget.h"
  #include "widget/PianoRollWidget.h"
  #include "../engine/KeyboardInstrumentBank.h"
@@ -45077,7 +45803,7 @@ index 8e77905..3018b19 100644
  #include "widget/PadOverviewWidget.h"
  #include "widget/PatternWidget.h"
  #include "widget/AudioEditorWidget.h"
-@@ -149,7 +156,6 @@ UiHost::UiHost()
+@@ -149,7 +157,6 @@ UiHost::UiHost()
    inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "pattern",
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
@@ -45085,7 +45811,7 @@ index 8e77905..3018b19 100644
            windowManager_.dismissAllDialogs();
            windowManager_.open(createPatternWidget(), DisplaySide::Left);
            event.consumed = true;
-@@ -176,7 +182,7 @@ UiHost::UiHost()
+@@ -176,7 +183,7 @@ UiHost::UiHost()
                    auto* targetList = resolvePluginList(safeThis->audio, *locator);
                    if (targetList == nullptr)
                        return;
@@ -45094,7 +45820,7 @@ index 8e77905..3018b19 100644
                    safeThis->audio.getUndoManager().beginNewTransaction();
                    safeThis->audio.getUndoManager().perform(
                        new InsertEffectPluginCommand(safeThis->audio, *targetList, desc, insertAt));
-@@ -217,29 +223,56 @@ UiHost::UiHost()
+@@ -217,29 +224,56 @@ UiHost::UiHost()
                    const auto* owner = equaliser->getOwnerTrack();
                    const juce::String channelName = owner != nullptr ? owner->getName()
                                                                       : juce::String("Master");
@@ -45157,7 +45883,7 @@ index 8e77905..3018b19 100644
                    initialChannel = track->itemID;
                exitKeyboardMode();
            }
-@@ -262,13 +295,7 @@ UiHost::UiHost()
+@@ -262,13 +296,7 @@ UiHost::UiHost()
            }
            if (keyboardModeActive_)
            {
@@ -45172,7 +45898,7 @@ index 8e77905..3018b19 100644
            }
            windowManager_.dismissAllDialogs();
            openSamplingWorkflow();
-@@ -389,11 +416,6 @@ UiHost::UiHost()
+@@ -389,11 +417,6 @@ UiHost::UiHost()
            if (keyboardModeActive_)
            {
                pw->navigateChannel(dir);
@@ -45184,7 +45910,7 @@ index 8e77905..3018b19 100644
                updateKeyboardWidget();
                windowManager_.refreshBars();
                event.consumed = true;
-@@ -551,23 +573,6 @@ UiHost::UiHost()
+@@ -551,23 +574,6 @@ UiHost::UiHost()
            event.consumed = true;
        });
  
@@ -45208,7 +45934,7 @@ index 8e77905..3018b19 100644
    // View-priority pad handler: while keyboard mode is active, pad events
    // become note on/off on the selected pad's track (or base-pitch shifts
    // when Shift is held on pads 13..16). Consuming the event here keeps the
-@@ -580,6 +585,9 @@ UiHost::UiHost()
+@@ -580,6 +586,9 @@ UiHost::UiHost()
            const int padIndex = event.padIndex();
            if (padIndex < 0) return;
            const bool pressed = event.isPressed();
@@ -45218,7 +45944,7 @@ index 8e77905..3018b19 100644
            const bool shift = event.isShift();
            if (padIndex >= HardwareConstants::kPadCount)
                return;
-@@ -596,33 +604,34 @@ UiHost::UiHost()
+@@ -596,33 +605,34 @@ UiHost::UiHost()
  
                if (padIndex >= 12)
                {
@@ -45264,7 +45990,7 @@ index 8e77905..3018b19 100644
                            + stepLabel + "  (" + rangeLabel + ")");
                }
                return;
-@@ -633,23 +642,26 @@ UiHost::UiHost()
+@@ -633,23 +643,26 @@ UiHost::UiHost()
                return;
            }
  
@@ -45301,7 +46027,7 @@ index 8e77905..3018b19 100644
            if (! pressed && pitch < 0)
            {
                event.consumed = true;
-@@ -730,7 +742,7 @@ UiHost::UiHost()
+@@ -730,7 +743,7 @@ UiHost::UiHost()
                && !arp.isActive())
            {
                auto* edit = audio.getEdit();
@@ -45310,7 +46036,7 @@ index 8e77905..3018b19 100644
  
                if (mc != nullptr && edit != nullptr)
                {
-@@ -786,24 +798,12 @@ UiHost::UiHost()
+@@ -786,24 +799,12 @@ UiHost::UiHost()
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
  
@@ -45341,15 +46067,20 @@ index 8e77905..3018b19 100644
            event.consumed = true;
        });
  
-@@ -865,6 +865,7 @@ UiHost::UiHost()
+@@ -865,6 +866,12 @@ UiHost::UiHost()
            {
                auto dialog = std::make_unique<SettingsDialog>();
                dialog->setDismissCallback([this]() { windowManager_.dismissDialog(); });
 +              dialog->onBluetooth = [this]() { juce::MessageManager::callAsync([this] { windowManager_.dismissDialog(); openScripts("bluetooth"); }); };
++              if (auto* web = control.getWeb())
++              {
++                  dialog->browserStatus = [web] { return web->isRunning() ? juce::String(web->port()) : juce::String("off"); };
++                  dialog->onBrowser = [web] { web->setEnabled(! web->isRunning()); };
++              }
                windowManager_.showDialog(std::move(dialog));
            }
            event.consumed = true;
-@@ -895,7 +896,7 @@ UiHost::UiHost()
+@@ -895,7 +902,7 @@ UiHost::UiHost()
                if (padIndex >= 0 && padIndex < static_cast<int>(snapshots.size()))
                {
                    pads.selectPad(snapshots[static_cast<size_t>(padIndex)].id);
@@ -45358,7 +46089,7 @@ index 8e77905..3018b19 100644
                }
                event.consumed = true;
                return;
-@@ -961,6 +962,7 @@ UiHost::UiHost()
+@@ -961,6 +968,7 @@ UiHost::UiHost()
                                     juce::jlimit(midi::kVelocityLiveMin, midi::kVelocityMax, static_cast<int>(velocity * 127.0f)));
            }
  
@@ -45366,7 +46097,7 @@ index 8e77905..3018b19 100644
            pads.trigger(padIndex, velocity);
            event.consumed = true;
        });
-@@ -983,10 +985,7 @@ UiHost::UiHost()
+@@ -983,10 +991,7 @@ UiHost::UiHost()
            auto& pads = audio.getSampler();
  
            if (!padIndex.has_value())
@@ -45377,7 +46108,7 @@ index 8e77905..3018b19 100644
  
            const int index = *padIndex;
            auto snapshots = pads.getPadsSnapshot(
-@@ -995,7 +994,7 @@ UiHost::UiHost()
+@@ -995,7 +1000,7 @@ UiHost::UiHost()
                return;
  
            pads.selectPad(snapshots[static_cast<size_t>(index)].id);
@@ -45386,7 +46117,7 @@ index 8e77905..3018b19 100644
        });
    });
  
-@@ -1009,7 +1008,7 @@ UiHost::UiHost()
+@@ -1009,7 +1014,7 @@ UiHost::UiHost()
                return;
  
            auto* edit = audio.getEdit();
@@ -45395,7 +46126,7 @@ index 8e77905..3018b19 100644
            if (edit == nullptr || mc == nullptr)
                return;
  
-@@ -1356,11 +1355,16 @@ UiHost::UiHost()
+@@ -1356,11 +1361,21 @@ UiHost::UiHost()
    control.setButtonActive("tapMetro", true);
    control.endLedBatch();
  
@@ -45406,13 +46137,18 @@ index 8e77905..3018b19 100644
  
    startTimerHz(60);
  
++  if (auto* web = control.getWeb())
++  {
++      web->onPicturesNeeded = [this] { displayDirtyMask_.fetch_or(3u, std::memory_order_release); };
++      web->startAsConfigured();
++  }
 +  remote_ = std::make_unique<RemoteControl>(audio);
 +  remote_->start();
 +
    setWantsKeyboardFocus(true);
    grabKeyboardFocus();
  }
-@@ -1368,6 +1372,11 @@ UiHost::UiHost()
+@@ -1368,6 +1383,11 @@ UiHost::UiHost()
  UiHost::~UiHost()
  {
    audio.removeListener(this);
@@ -45424,7 +46160,7 @@ index 8e77905..3018b19 100644
  
    // 1. Stop the display/bar refresh timer first. After this point no more
    //    display frames or LED writes originate from the message thread.
-@@ -1376,6 +1385,8 @@ UiHost::~UiHost()
+@@ -1376,6 +1396,8 @@ UiHost::~UiHost()
    // 2. Detach input sources so nothing can post events into a dying host.
    keyboardInput.stop();
    midiInput.stop();
@@ -45433,7 +46169,7 @@ index 8e77905..3018b19 100644
  
    // 3. Clear the MK3 displays to black — visible shutdown signal, bounded
    //    by libusb's two bulk-transfer timeouts (~2 s worst case). LEDs stay in
-@@ -1392,6 +1403,9 @@ UiHost::~UiHost()
+@@ -1392,6 +1414,9 @@ UiHost::~UiHost()
  
  void UiHost::editAboutToBeReplaced()
  {
@@ -45443,7 +46179,7 @@ index 8e77905..3018b19 100644
    windowManager_.notifyEditAboutToBeReplaced();
    notifyStashedWidgets(true);
  }
-@@ -1399,17 +1413,26 @@ void UiHost::editAboutToBeReplaced()
+@@ -1399,17 +1424,26 @@ void UiHost::editAboutToBeReplaced()
  void UiHost::editReplaced()
  {
    windowManager_.notifyEditReplaced();
@@ -45470,7 +46206,7 @@ index 8e77905..3018b19 100644
  }
  
  void UiHost::notifyStashedWidgets(bool beforeReplacement)
-@@ -1425,7 +1448,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
+@@ -1425,7 +1459,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
        audioRecorderStashLeft_.get(),
        audioRecorderStashRight_.get(),
        sliceDetailsStashRight_.get(),
@@ -45481,7 +46217,7 @@ index 8e77905..3018b19 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,6 +1499,73 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,6 +1510,73 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
@@ -45555,7 +46291,7 @@ index 8e77905..3018b19 100644
  void UiHost::timerCallback()
  {
      const double callbackStarted = performanceLoggingEnabled_
-@@ -1528,6 +1620,9 @@ void UiHost::timerCallback()
+@@ -1528,6 +1631,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -45565,7 +46301,7 @@ index 8e77905..3018b19 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -1643,7 +1738,7 @@ void UiHost::showSampleBrowser()
+@@ -1643,7 +1749,7 @@ void UiHost::showSampleBrowser()
      sampleBrowser_->setSelectLabels("Load", "Open");
      sampleBrowser_->setPathDisplayName("samples");
      sampleBrowser_->setDefaultRootDirectory(DataPaths::getSamplesDir());
@@ -45574,7 +46310,7 @@ index 8e77905..3018b19 100644
      sampleBrowser_->setOnBrowseModeChanged([this](SampleBrowserComponent::BrowseMode mode)
      {
          audio.getUiState().setProperty(
-@@ -1665,15 +1760,11 @@ void UiHost::showSampleBrowser()
+@@ -1665,15 +1771,11 @@ void UiHost::showSampleBrowser()
          {
              if (safeThis == nullptr)
                  return;
@@ -45595,7 +46331,7 @@ index 8e77905..3018b19 100644
          });
      });
      sampleBrowser_->setOnCancel([safeThis]() mutable
-@@ -1715,8 +1806,31 @@ void UiHost::showSampleBrowser()
+@@ -1715,8 +1817,31 @@ void UiHost::showSampleBrowser()
                                             : SampleBrowserComponent::BrowseMode::Folders);
      sampleBrowser_->setSampleIndex(sampleIndexer_->snapshot());
      sampleBrowser_->setScanning(sampleIndexer_->isScanning());
@@ -45627,7 +46363,7 @@ index 8e77905..3018b19 100644
  }
  
  void UiHost::hideSampleBrowser()
-@@ -1724,14 +1838,20 @@ void UiHost::hideSampleBrowser()
+@@ -1724,14 +1849,20 @@ void UiHost::hideSampleBrowser()
      if (sampleBrowser_ == nullptr)
          return;
  
@@ -45648,7 +46384,7 @@ index 8e77905..3018b19 100644
      grabKeyboardFocus();
  }
  
-@@ -1980,9 +2100,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
+@@ -1980,9 +2111,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
      details->setOnSetInstrumentRequested([this](int padIndex) {
          showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
              [this, padIndex](const juce::PluginDescription& desc) {
@@ -45660,7 +46396,7 @@ index 8e77905..3018b19 100644
              });
      });
      details->setOnClearInstrumentRequested([this](int padIndex) {
-@@ -2163,6 +2282,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2163,6 +2293,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
          return;
      }
  
@@ -45668,7 +46404,7 @@ index 8e77905..3018b19 100644
      showSampleBrowser();
  
      // Override the file-chosen callback to load onto the specific pad
-@@ -2187,9 +2307,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2187,9 +2318,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
                                 : juce::String("Could not add layer"));
                      return;
                  }
@@ -45680,7 +46416,7 @@ index 8e77905..3018b19 100644
                  safeThis->windowManager_.showToast(DisplaySide::Left, ToastKind::Success,
                      "Pad " + juce::String(padId + 1) + ": "
                          + file.getFileNameWithoutExtension());
-@@ -2283,6 +2402,7 @@ void UiHost::openFilePreviewOnRight()
+@@ -2283,6 +2413,7 @@ void UiHost::openFilePreviewOnRight()
      rawPreview->setOnRenameRequested([browser](const juce::File& file) {
          browser->beginRename(file);
      });
@@ -45688,7 +46424,7 @@ index 8e77905..3018b19 100644
      rawPreview->setOnDeleteRequested([this, browser](const juce::File& file) {
          pushDeleteConfirm(file, browser);
      });
-@@ -2318,7 +2438,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
+@@ -2318,7 +2449,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
  {
      showOptionDialog(
          "Load Project",
@@ -45697,7 +46433,7 @@ index 8e77905..3018b19 100644
          {
              OptionDialogComponent::Button{
                  .label = "Load",
-@@ -2396,27 +2516,11 @@ void UiHost::openPianoRollForSelectedChannel()
+@@ -2396,27 +2527,11 @@ void UiHost::openPianoRollForSelectedChannel()
      if (pattern == nullptr)
          return;
  
@@ -45730,7 +46466,7 @@ index 8e77905..3018b19 100644
  
      if (midiClip == nullptr)
          return;
-@@ -2443,65 +2547,30 @@ void UiHost::enterKeyboardMode()
+@@ -2443,65 +2558,30 @@ void UiHost::enterKeyboardMode()
      keyboardModeActive_ = true;
      updateKeyboardLed();
  
@@ -45813,7 +46549,7 @@ index 8e77905..3018b19 100644
      });
  
      windowManager_.open(std::move(widget), DisplaySide::Right);
-@@ -2516,20 +2585,14 @@ void UiHost::exitKeyboardMode()
+@@ -2516,20 +2596,14 @@ void UiHost::exitKeyboardMode()
      updateKeyboardLed();
      updateFixedVelocityLed();
  
@@ -45838,7 +46574,7 @@ index 8e77905..3018b19 100644
          pitch = -1;
          keyboardPendingRec_[i].active = false;
      }
-@@ -2554,33 +2617,67 @@ void UiHost::emergencyPanic()
+@@ -2554,33 +2628,67 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -45921,7 +46657,7 @@ index 8e77905..3018b19 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2695,8 @@ void UiHost::updateModeLeds()
+@@ -2598,7 +2706,8 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -45931,7 +46667,7 @@ index 8e77905..3018b19 100644
                           + (stepModeActive ? "step" : "no-step");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2715,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2726,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -45940,7 +46676,7 @@ index 8e77905..3018b19 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2735,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2746,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -45948,7 +46684,7 @@ index 8e77905..3018b19 100644
      control.endLedBatch();
  }
  
-@@ -2658,7 +2757,7 @@ juce::String UiHost::describeCurrentPadSource() const
+@@ -2658,7 +2768,7 @@ juce::String UiHost::describeCurrentPadSource() const
      // Legacy helper — the widget now reads slot info directly from the bank
      // via updateKeyboardWidget. Kept for other call sites that may still
      // want a source label.
@@ -45957,7 +46693,7 @@ index 8e77905..3018b19 100644
  }
  
  void UiHost::toggleArp()
-@@ -2703,18 +2802,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2813,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -45978,7 +46714,7 @@ index 8e77905..3018b19 100644
          return;
      }
  
-@@ -2753,6 +2845,12 @@ public:
+@@ -2753,6 +2856,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -46692,16 +47428,16 @@ index 0000000..9627264
 +}
 diff --git a/src/ui/analysis/MasterAnalysis.cpp b/src/ui/analysis/MasterAnalysis.cpp
 new file mode 100644
-index 0000000..dd3c8c2
+index 0000000..ecda9de
 --- /dev/null
 +++ b/src/ui/analysis/MasterAnalysis.cpp
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,193 @@
 +#include "MasterAnalysis.h"
 +
 +SpectrumEngine::SpectrumEngine()
 +    : window_(kSize), workL_(2 * kSize), workR_(2 * kSize)
 +{
-+    level.fill(kFloor); peak.fill(kFloor); pan.fill(0.0f);
++    now.fill(kFloor); level.fill(kFloor); peak.fill(kFloor); pan.fill(0.0f);
 +    for (int i = 0; i < kSize; ++i)
 +        window_[static_cast<size_t>(i)] = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * static_cast<float>(i) / kSize);
 +}
@@ -46748,12 +47484,20 @@ index 0000000..dd3c8c2
 +        }
 +        const float db = juce::Decibels::gainToDecibels(std::sqrt(0.5f * (l * l + r * r)) * scale, kFloor);
 +        const auto s = static_cast<size_t>(b);
++        now[s] = db;
 +        level[s] = db >= level[s] ? level[s] + (db - level[s]) * 0.7f
 +                                  : juce::jmax(db, level[s] - fall * seconds);
 +        peak[s] = juce::jmax(level[s], peak[s] - 3.0f * seconds);
 +        const float sum = l + r;
 +        const float position = sum > 1.0e-5f ? (r - l) / sum : 0.0f;
 +        pan[s] += (position - pan[s]) * 0.25f;
++    }
++    if (*std::max_element(now.begin(), now.end()) < -70.0f) return;   // pauses do not count
++    const float part = 1.0f - std::exp(-seconds / 10.0f);
++    for (size_t s = 0; s < now.size(); ++s)
++    {
++        const float power = std::pow(10.0f, now[s] / 10.0f);
++        average[s] = average[s] <= 0 ? power : average[s] + (power - average[s]) * part;
 +    }
 +}
 +
@@ -46883,10 +47627,10 @@ index 0000000..dd3c8c2
 +}
 diff --git a/src/ui/analysis/MasterAnalysis.h b/src/ui/analysis/MasterAnalysis.h
 new file mode 100644
-index 0000000..405f891
+index 0000000..2c349a4
 --- /dev/null
 +++ b/src/ui/analysis/MasterAnalysis.h
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,93 @@
 +#pragma once
 +
 +#include <array>
@@ -46915,6 +47659,7 @@ index 0000000..405f891
 +    static float tilt(float band, float dbPerOctave) { return dbPerOctave * std::log2(frequency(band) / 1000.0f); }
 +
 +    std::array<float, kBands> level, peak, pan; // dBFS, dBFS, -1 (L) … 1 (R)
++    std::array<float, kBands> now, average {};  // dBFS of the last picture alone; mean power of the last ten seconds with sound
 +
 +private:
 +    static constexpr int kOrder = 13, kSize = 1 << kOrder;
@@ -46978,6 +47723,174 @@ index 0000000..405f891
 +    int columnCount_ = 0, hopCount_ = 0;
 +    std::array<float, 2> split_ {};
 +    double cross_ = 0, powerL_ = 0, powerR_ = 0;
++};
+diff --git a/src/ui/analysis/ReferenceCurves.cpp b/src/ui/analysis/ReferenceCurves.cpp
+new file mode 100644
+index 0000000..c029777
+--- /dev/null
++++ b/src/ui/analysis/ReferenceCurves.cpp
+@@ -0,0 +1,113 @@
++#include "ReferenceCurves.h"
++
++#include <juce_audio_formats/juce_audio_formats.h>
++
++namespace { constexpr int kFixed = 2; constexpr auto kSnapshot = "snapshot.txt"; }
++
++ReferenceCurves::ReferenceCurves(juce::File folder) : folder_(std::move(folder)) { refresh(); }
++ReferenceCurves::~ReferenceCurves() { shared_->stop = true; }
++
++void ReferenceCurves::refresh()
++{
++    folder_.createDirectory();
++    songs_ = folder_.findChildFiles(juce::File::findFiles, false, "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
++    songs_.sort();
++    names_ = { "Slope 4.5 dB", "Snapshot" };
++    for (const auto& f : songs_) names_.add(f.getFileNameWithoutExtension());
++}
++
++std::optional<ReferenceCurves::Curve> ReferenceCurves::get(int index)
++{
++    if (index == 0)
++    {
++        Curve c;
++        for (size_t b = 0; b < c.size(); ++b) c[b] = -20.0f - SpectrumEngine::tilt(static_cast<float>(b), 4.5f);
++        return c;
++    }
++    if (index == 1)
++    {
++        const auto words = juce::StringArray::fromTokens(folder_.getChildFile(kSnapshot).loadFileAsString(), " \n", {});
++        Curve c;
++        if (words.size() < static_cast<int>(c.size())) return {};
++        for (size_t b = 0; b < c.size(); ++b) c[b] = juce::jlimit(SpectrumEngine::kFloor, 20.0f, words[static_cast<int>(b)].getFloatValue());
++        return c;
++    }
++    if (! juce::isPositiveAndBelow(index - kFixed, songs_.size())) return {};
++    const auto song = songs_[index - kFixed];
++    const auto key = song.getFullPathName() + juce::String(song.getLastModificationTime().toMilliseconds());
++    {
++        std::scoped_lock l(shared_->lock);
++        if (auto it = shared_->done.find(key); it != shared_->done.end()) return it->second;
++    }
++    if (! shared_->busy.exchange(true))
++        juce::Thread::launch(juce::Thread::Priority::low, [s = shared_, song, key]
++        {
++            auto c = measure(song, s->stop);
++            { std::scoped_lock l(s->lock); s->done[key] = c; }
++            s->busy = false;
++        });
++    return {};
++}
++
++void ReferenceCurves::takeSnapshot(const Curve& power)
++{
++    juce::StringArray words;
++    for (float v : toDecibels(power)) words.add(juce::String(v, 2));
++    folder_.getChildFile(kSnapshot).replaceWithText(words.joinIntoString(" ") + "\n");
++}
++
++std::optional<ReferenceCurves::Curve> ReferenceCurves::measure(const juce::File& file, const std::atomic<bool>& stop)
++{
++    juce::AudioFormatManager formats;
++    formats.registerBasicFormats();
++    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
++    if (reader == nullptr || reader->sampleRate < 8000 || reader->lengthInSamples < 8192) return {};
++    // One look every half second, at most 1200 of them
++    const auto hop = std::max<juce::int64>(static_cast<juce::int64>(reader->sampleRate / 2), reader->lengthInSamples / 1200);
++    SpectrumEngine engine;
++    juce::AudioBuffer<float> b(2, 8192);
++    std::array<double, SpectrumEngine::kBands> sum {};
++    int n = 0;
++    for (juce::int64 at = 0; at + 8192 <= reader->lengthInSamples; at += hop)
++    {
++        if (stop) return {};
++        reader->read(&b, 0, 8192, at, true, true);
++        if (b.getMagnitude(0, 8192) < 0.001f) continue;
++        engine.push(b.getReadPointer(0), b.getReadPointer(reader->numChannels > 1 ? 1 : 0), 8192);
++        engine.update(reader->sampleRate, 1.0f, 1000.0f);
++        for (size_t i = 0; i < sum.size(); ++i) sum[i] += std::pow(10.0, engine.now[i] / 10.0);
++        ++n;
++    }
++    if (n == 0) return {};
++    Curve c;
++    for (size_t i = 0; i < c.size(); ++i) c[i] = static_cast<float>(sum[i] / n);
++    return toDecibels(c);
++}
++
++ReferenceCurves::Curve ReferenceCurves::toDecibels(const Curve& power)
++{
++    Curve c;
++    for (size_t i = 0; i < c.size(); ++i) c[i] = 10.0f * std::log10(std::max(power[i], 1.0e-12f));
++    return c;
++}
++
++ReferenceCurves::Curve ReferenceCurves::smooth(const Curve& in)
++{
++    Curve out;
++    constexpr int half = 4;
++    for (int i = 0; i < SpectrumEngine::kBands; ++i)
++    {
++        float sum = 0; int n = 0;
++        for (int k = std::max(0, i - half); k <= std::min(SpectrumEngine::kBands - 1, i + half); ++k, ++n) sum += in[static_cast<size_t>(k)];
++        out[static_cast<size_t>(i)] = sum / static_cast<float>(n);
++    }
++    return out;
++}
++
++float ReferenceCurves::match(const Curve& a, const Curve& b)
++{
++    float sum = 0; int n = 0;
++    for (size_t i = 0; i < a.size(); ++i)
++        if (const float f = SpectrumEngine::frequency(static_cast<float>(i)); f >= 80 && f <= 10000 && a[i] > -100 && b[i] > -100) { sum += a[i] - b[i]; ++n; }
++    return n > 0 ? sum / static_cast<float>(n) : 0.0f;
++}
+diff --git a/src/ui/analysis/ReferenceCurves.h b/src/ui/analysis/ReferenceCurves.h
+new file mode 100644
+index 0000000..e04d8e9
+--- /dev/null
++++ b/src/ui/analysis/ReferenceCurves.h
+@@ -0,0 +1,43 @@
++#pragma once
++
++#include <atomic>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <optional>
++
++#include "MasterAnalysis.h"
++
++/** Spectra to compare the own mix with: a plain slope, a snapshot of the own
++    mix, and the mean of every song in ~/maschinepi/references. */
++class ReferenceCurves
++{
++public:
++    using Curve = std::array<float, SpectrumEngine::kBands>;   // dB per band, as SpectrumEngine counts
++
++    explicit ReferenceCurves(juce::File folder);
++    ~ReferenceCurves();
++
++    /** Looks at the folder again. "Slope 4.5 dB" and "Snapshot" come first. */
++    void refresh();
++    const juce::StringArray& names() const { return names_; }
++    /** Empty as long as there is none; a song is measured on a thread of its own the first time. */
++    std::optional<Curve> get(int index);
++    bool busy() const { return shared_->busy; }
++    void takeSnapshot(const Curve& power);
++
++    /** Mean spectrum of a song; empty if it cannot be read or is silent. */
++    static std::optional<Curve> measure(const juce::File&, const std::atomic<bool>& stop);
++    static Curve toDecibels(const Curve& power);
++    /** A third of an octave wide, so that single notes do not matter. */
++    static Curve smooth(const Curve&);
++    /** What to add to b so that both are equally loud between 80 Hz and 10 kHz. */
++    static float match(const Curve& a, const Curve& b);
++
++private:
++    struct Shared { std::mutex lock; std::map<juce::String, std::optional<Curve>> done; std::atomic<bool> busy { false }, stop { false }; };
++    juce::File folder_;
++    juce::StringArray names_;
++    juce::Array<juce::File> songs_;
++    std::shared_ptr<Shared> shared_ { std::make_shared<Shared>() };
 +};
 diff --git a/src/ui/assets/ChakraPetch-500.ttf b/src/ui/assets/ChakraPetch-500.ttf
 new file mode 100644
@@ -50201,11 +51114,13 @@ index 75149e9..35c7d4e 100644
  };
 diff --git a/src/ui/widget/MasterWidget.cpp b/src/ui/widget/MasterWidget.cpp
 new file mode 100644
-index 0000000..e4e26bb
+index 0000000..836dfe4
 --- /dev/null
 +++ b/src/ui/widget/MasterWidget.cpp
-@@ -0,0 +1,1138 @@
+@@ -0,0 +1,1204 @@
 +#include "MasterWidget.h"
++
++#include "../../app/DataPaths.h"
 +
 +#include "../../engine/AudioEngine.h"
 +#include "../../engine/ChannelInsertUtils.h"
@@ -50274,7 +51189,7 @@ index 0000000..e4e26bb
 +}
 +
 +MasterWidget::MasterWidget()
-+    : wave_(MasterAnalysis::kWaveSize), sonogram_(juce::Image::RGB, 480, 200, true)
++    : references_(DataPaths::getRoot().getChildFile("references")), wave_(MasterAnalysis::kWaveSize), sonogram_(juce::Image::RGB, 480, 200, true)
 +{
 +    level_.fill(-120); peak_.fill(-120);
 +    sonogram_.clear(sonogram_.getBounds(), UiTheme::kMeterBackground);
@@ -50313,6 +51228,9 @@ index 0000000..e4e26bb
 +    get("waveStyle", waveStyle_, 3); get("waveZoom", waveZoom_, 5); get("stereoStyle", stereoStyle_, 2);
 +    get("scale", scale_, MasterAnalysis::kNumScales); get("mode", mode_, MasterAnalysis::kNumModes);
 +    get("target", target_, static_cast<int>(kTargets.size())); get("wide", wide_, 4);
++    references_.refresh();
++    get("reference", reference_, references_.names().size()); get("referenceOn", referenceOn_, 2);
++    get("referenceStyle", referenceStyle_, 2); get("referenceShift", referenceShift_, 49);
 +    saveSettings();
 +}
 +
@@ -50322,7 +51240,8 @@ index 0000000..e4e26bb
 +    for (auto [id, v] : { std::pair { "tab", static_cast<int>(tab_) }, { "view", static_cast<int>(view_) }, { "range", range_ },
 +                          { "slope", slope_ }, { "speed", speed_ }, { "length", length_ }, { "waveStyle", waveStyle_ },
 +                          { "waveZoom", waveZoom_ }, { "stereoStyle", stereoStyle_ }, { "scale", scale_ }, { "mode", mode_ },
-+                          { "target", target_ }, { "wide", wide_ } })
++                          { "target", target_ }, { "wide", wide_ }, { "reference", reference_ }, { "referenceOn", referenceOn_ },
++                          { "referenceStyle", referenceStyle_ }, { "referenceShift", referenceShift_ } })
 +        s.setProperty(id, v, nullptr);
 +    analysis_->spectrumFall = kFalls[static_cast<size_t>(speed_)];
 +    analysis_->wideSeconds = kWide[static_cast<size_t>(wide_)];
@@ -50367,13 +51286,14 @@ index 0000000..e4e26bb
 +    {
 +        case Tab::Analyzer:
 +        {
-+            static constexpr std::array<const char*, 4> names { "Spectrum", "Sonogram", "Wave", "Stereo" };
 +            return {
-+                make("view", names[static_cast<size_t>(view_)], true, [this] {
-+                    view_ = static_cast<View>((static_cast<int>(view_) + 1) % static_cast<int>(View::kNumViews)); saveSettings(); repaint(); }),
-+                make("freeze", "Freeze", frozen_, [this] { frozen_ = !frozen_; repaint(); }),
++                make("reference", "Reference", comparing(), [this] {
++                    referenceOn_ = comparing() ? 0 : 1; view_ = View::Spectrum; references_.refresh();
++                    reference_ = juce::jlimit(0, references_.names().size() - 1, reference_); listKnob_ = -1; saveSettings(); repaint(); }),
++                comparing() ? make("snapshot", "Take snapshot", false, [this] { references_.takeSnapshot(average_); reference_ = 1; saveSettings(); repaint(); })
++                            : make("freeze", "Freeze", frozen_, [this] { frozen_ = !frozen_; repaint(); }),
 +                make("mode", MasterAnalysis::modeName(mode_), false, [this] { mode_ = (mode_ + 1) % MasterAnalysis::kNumModes; saveSettings(); repaint(); }),
-+                make("reset", "Reset", false, [this] { analysis_->reset(); repaint(); }) };
++                make("reset", "Reset", false, [this] { analysis_->reset(); { const juce::ScopedLock sl(analysis_->lock); analysis_->spectrum.average.fill(0); } repaint(); }) };
 +        }
 +        case Tab::Multiband:
 +        {
@@ -50462,6 +51382,15 @@ index 0000000..e4e26bb
 +            return choice("View", { "Spectrum", "Sonogram", "Wave", "Stereo" }, static_cast<int>(view_), [this](int v) { view_ = static_cast<View>(v); });
 +        if (k < 4)
 +        {
++            if (comparing())
++            {
++                std::vector<juce::String> names, shifts;
++                for (const auto& n : references_.names()) names.push_back(n);
++                for (int i = 0; i < 49; ++i) shifts.push_back((i > 24 ? "+" : "") + juce::String((i - 24) * 0.5f, 1) + " dB");
++                return k == 1 ? choice("Reference", names, reference_, pick(reference_))
++                     : k == 2 ? choice("Shift", shifts, referenceShift_, pick(referenceShift_))
++                              : choice("Show", { "Curve", "Difference" }, referenceStyle_, pick(referenceStyle_));
++            }
 +            if (view_ == View::Wave)
 +                return k == 1 ? choice("Length", { "1/4 bar", "1/2 bar", "1 bar", "2 bars", "4 bars", "8 bars" }, length_, pick(length_))
 +                     : k == 2 ? choice("Style", { "Frequency", "Plain", "Left / Right" }, waveStyle_, pick(waveStyle_))
@@ -50602,7 +51531,7 @@ index 0000000..e4e26bb
 +    if (!frozen_ || tab_ != Tab::Analyzer)
 +    {
 +        const juce::ScopedLock sl(analysis_->lock);
-+        level_ = analysis_->spectrum.level; peak_ = analysis_->spectrum.peak; pan_ = analysis_->spectrum.pan;
++        level_ = analysis_->spectrum.level; peak_ = analysis_->spectrum.peak; pan_ = analysis_->spectrum.pan; average_ = analysis_->spectrum.average;
 +        scope_ = analysis_->scope; scopeWrite_ = analysis_->scopeWrite;
 +        if (tab_ == Tab::Analyzer && view_ == View::Wave) { wave_ = analysis_->wave; waveCount_ = analysis_->waveCount; }
 +    }
@@ -50676,7 +51605,7 @@ index 0000000..e4e26bb
 +        {
 +            static constexpr std::array<const char*, 4> names { "Spectrum", "Sonogram", "Wave", "Stereo" };
 +            header(g, area, juce::String("Master  ") + names[static_cast<size_t>(view_)], frozen_ ? "Frozen" : juce::String(), main());
-+            if (view_ == View::Spectrum) { surface(g, area); paintSpectrum(g, area, 1.0f, true); }
++            if (view_ == View::Spectrum) { surface(g, area); if (! comparing() || referenceStyle_ == 0) paintSpectrum(g, area, 1.0f, true); if (comparing()) paintReference(g, area); }
 +            else if (view_ == View::Sonogram) paintSonogram(g, area);
 +            else if (view_ == View::Wave) paintWave(g, area);
 +            else paintStereo(g, area);
@@ -50725,6 +51654,56 @@ index 0000000..e4e26bb
 +    g.fillPath(fill);
 +    g.setColour(main().withAlpha(opacity)); g.strokePath(line, juce::PathStrokeType(1.6f));
 +    if (labels) { g.setColour(hue(2).withAlpha(0.55f)); g.strokePath(trace(peak_), juce::PathStrokeType(1.0f)); }
++}
++
++/** The own mix of the last seconds against the reference, both equally loud and
++    smoothed. As curves in the analyzer, or as what there is too much and too little of. */
++void MasterWidget::paintReference(juce::Graphics& g, Rect r)
++{
++    using R = ReferenceCurves;
++    const bool difference = referenceStyle_ == 1;
++    if (difference) frequencyGrid(g, r, true);
++    const auto say = [&](const juce::String& s) { font(g, UiTheme::Fonts::kBody); g.setColour(text(0.8f)); g.drawFittedText(s, r.toNearestInt().reduced(30, 0), juce::Justification::centred, 3); };
++    const auto theirs = references_.get(reference_);
++    if (! theirs) return say(references_.busy() ? "Measuring " + references_.names()[reference_] : reference_ == 1 ? juce::String("No snapshot yet. D6 takes one of what has been playing") : juce::String("This file cannot be read"));
++    const bool heard = *std::max_element(average_.begin(), average_.end()) > 0;
++    if (! heard) return say("Press PLAY to compare");
++    const auto own = R::smooth(R::toDecibels(average_)), other = R::smooth(*theirs);
++    const float add = R::match(own, other) + static_cast<float>(referenceShift_ - 24) * 0.5f;
++
++    const auto path = [&](const std::function<float(size_t)>& y)
++    {
++        juce::Path p;
++        for (size_t b = 0; b < own.size(); ++b)
++        {
++            const float x = r.getX() + r.getWidth() * static_cast<float>(b) / (SpectrumEngine::kBands - 1), at = juce::jlimit(r.getY(), r.getBottom(), y(b));
++            if (b == 0) p.startNewSubPath(x, at); else p.lineTo(x, at);
++        }
++        return p;
++    };
++    if (! difference)
++    {
++        const float range = static_cast<float>(kRanges[static_cast<size_t>(range_)]), slope = kSlopes[static_cast<size_t>(slope_)];
++        const auto y = [&](float db, size_t b) { return r.getY() - (db + SpectrumEngine::tilt(static_cast<float>(b), slope)) / range * r.getHeight(); };
++        g.setColour(text(0.95f)); g.strokePath(path([&](size_t b) { return y(own[b], b); }), juce::PathStrokeType(1.6f));
++        juce::Path dashed;
++        const float dashes[] { 5.0f, 3.0f };
++        juce::PathStrokeType(2.2f).createDashedStroke(dashed, path([&](size_t b) { return y(other[b] + add, b); }), dashes, 2);
++        g.setColour(hue(2).brighter(0.5f)); g.fillPath(dashed);
++        return;
++    }
++    const float mid = r.getCentreY(), perDb = r.getHeight() / 24.0f;
++    for (int db = -9; db <= 9; db += 3)
++    {
++        g.setColour(text(db == 0 ? 0.6f : 0.08f)); g.fillRect(r.getX(), mid - static_cast<float>(db) * perDb, r.getWidth(), 1.0f);
++        font(g, UiTheme::Fonts::kSmallLabel); g.setColour(text(0.5f));
++        if (db != 0) write(g, (db > 0 ? "+" : "") + juce::String(db), { r.getRight() - 30, mid - static_cast<float>(db) * perDb - 11, 27, 11 }, juce::Justification::right);
++    }
++    auto line = path([&](size_t b) { return own[b] < -100 ? mid : mid - (own[b] - other[b] - add) * perDb; });
++    auto fill = line;
++    fill.lineTo(r.getRight(), mid); fill.lineTo(r.getX(), mid); fill.closeSubPath();
++    g.setColour(hot().withAlpha(0.45f)); g.fillPath(fill);
++    g.setColour(main()); g.strokePath(line, juce::PathStrokeType(2.0f));
 +}
 +
 +void MasterWidget::paintSonogram(juce::Graphics& g, Rect r)
@@ -51345,10 +52324,10 @@ index 0000000..e4e26bb
 +}
 diff --git a/src/ui/widget/MasterWidget.h b/src/ui/widget/MasterWidget.h
 new file mode 100644
-index 0000000..c754f91
+index 0000000..63efc5d
 --- /dev/null
 +++ b/src/ui/widget/MasterWidget.h
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,116 @@
 +#pragma once
 +
 +#include <deque>
@@ -51357,6 +52336,7 @@ index 0000000..c754f91
 +#include <tracktion_engine/tracktion_engine.h>
 +
 +#include "../analysis/MasterAnalysis.h"
++#include "../analysis/ReferenceCurves.h"
 +#include "../components/mixer/ChannelDescriptor.h"
 +#include "Widget.h"
 +
@@ -51400,6 +52380,7 @@ index 0000000..c754f91
 +
 +    void header(juce::Graphics&, Rect& area, const juce::String& title, const juce::String& right, juce::Colour);
 +    void paintSpectrum(juce::Graphics&, Rect, float opacity, bool labels);
++    void paintReference(juce::Graphics&, Rect);
 +    void paintSonogram(juce::Graphics&, Rect);
 +    void paintWave(juce::Graphics&, Rect);
 +    void paintStereo(juce::Graphics&, Rect);
@@ -51436,6 +52417,10 @@ index 0000000..c754f91
 +
 +    int range_ { 2 }, slope_ { 2 }, speed_ { 1 }, length_ { 2 }, waveStyle_ { 0 }, waveZoom_ { 0 }, stereoStyle_ { 0 };
 +    int scale_ { 0 }, mode_ { MasterAnalysis::Peak }, target_ { 2 }, wide_ { 1 };
++    int reference_ { 0 }, referenceOn_ { 0 }, referenceStyle_ { 0 }, referenceShift_ { 24 };   // half dB, 24 is none
++    bool comparing() const { return tab_ == Tab::Analyzer && view_ == View::Spectrum && referenceOn_ != 0; }
++    ReferenceCurves references_;
++    ReferenceCurves::Curve average_ {};
 +    int band_ { 0 };
 +    bool bypassed_ { false };
 +    std::array<float, 3> beforeBypass_ { 1, 1, 1 };
@@ -52979,7 +53964,7 @@ index 0000000..fc7f39e
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ScriptPage)
 +};
 diff --git a/src/ui/widget/SettingsDialog.cpp b/src/ui/widget/SettingsDialog.cpp
-index 9dcdb0a..fca7a0b 100644
+index 9dcdb0a..ec337f0 100644
 --- a/src/ui/widget/SettingsDialog.cpp
 +++ b/src/ui/widget/SettingsDialog.cpp
 @@ -1,6 +1,7 @@
@@ -53011,7 +53996,7 @@ index 9dcdb0a..fca7a0b 100644
      int storedMeterSkew = settings.getProperty("meterSkewCentreDb", -12);
      for (int i = 0; i < static_cast<int>(kMeterSkewPresets.size()); ++i)
      {
-@@ -52,17 +58,31 @@ void SettingsDialog::onActivated(int panelOffset)
+@@ -52,17 +58,38 @@ void SettingsDialog::onActivated(int panelOffset)
  
  void SettingsDialog::onDeactivated()
  {
@@ -53025,7 +54010,7 @@ index 9dcdb0a..fca7a0b 100644
  {
 -    // Claim all knobs (no option buttons needed — no tabs)
 -    return { "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8" };
-+    return { "d1", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8" };
++    return { "d1", "d2", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8" };
  }
  
 -std::vector<Option> SettingsDialog::getOptions(int /*page*/)
@@ -53041,13 +54026,20 @@ index 9dcdb0a..fca7a0b 100644
 +        .state = onBluetooth ? OptionState::Enabled : OptionState::Empty,
 +        .onInvoke = [this]() { if (onBluetooth) onBluetooth(); }
 +    };
-+    for (size_t i = 1; i < options.size(); ++i)
++    const bool browser = browserStatus && browserStatus() != "off";
++    options[1] = Option{
++        .id = "settings.browser",
++        .label = browser ? "Browser off" : "Browser on",
++        .state = onBrowser ? OptionState::Enabled : OptionState::Empty,
++        .onInvoke = [this]() { if (onBrowser) onBrowser(); repaint(); }
++    };
++    for (size_t i = 2; i < options.size(); ++i)
 +        options[i] = Option{ .id = "settings.empty" + juce::String(static_cast<int>(i)), .label = "", .state = OptionState::Empty };
 +    return options;
  }
  
  std::vector<Knob> SettingsDialog::getKnobs(int /*page*/)
-@@ -105,6 +125,16 @@ void SettingsDialog::handleKnob(int rawIndex, int16_t delta, uint16_t /*absolute
+@@ -105,6 +132,16 @@ void SettingsDialog::handleKnob(int rawIndex, int16_t delta, uint16_t /*absolute
              repaint();
          }
      }
@@ -53064,7 +54056,7 @@ index 9dcdb0a..fca7a0b 100644
      else if (rawIndex == 4)
      {
          int newIndex = juce::jlimit(0, static_cast<int>(kMeterSkewPresets.size()) - 1,
-@@ -128,6 +158,7 @@ void SettingsDialog::handleButton(const controller_events::ButtonEvent& e)
+@@ -128,6 +165,7 @@ void SettingsDialog::handleButton(const controller_events::ButtonEvent& e)
          applyBlockSize();
          applyRefreshRate();
          applyMeterSkew();
@@ -53072,7 +54064,7 @@ index 9dcdb0a..fca7a0b 100644
      }
  }
  
-@@ -141,6 +172,7 @@ void SettingsDialog::paintPage(juce::Graphics& g, int /*page*/, juce::Rectangle<
+@@ -141,6 +179,7 @@ void SettingsDialog::paintPage(juce::Graphics& g, int /*page*/, juce::Rectangle<
      g.setColour(UiTheme::kDialogPanel);
      g.fillRect(bounds);
  
@@ -53080,7 +54072,7 @@ index 9dcdb0a..fca7a0b 100644
      auto leftPanel = bounds.removeFromLeft(UiTheme::kPanelWidth);
      auto rightPanel = bounds;
  
-@@ -158,11 +190,11 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
+@@ -158,11 +197,11 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
      g.fillRect(titleBar.removeFromLeft(UiTheme::kAccentWidth));
  
      auto titleInner = titleBar.reduced(8, 0);
@@ -53094,7 +54086,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kOptionLabel)));
      g.drawText("Version: 0.1.0", titleInner, juce::Justification::centredRight);
  
-@@ -176,7 +208,7 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
+@@ -176,7 +215,7 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
  
      // "Audio & Timing" section label
      auto sectionLabel = knobBar.removeFromTop(12);
@@ -53103,7 +54095,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kSmallLabel)));
      g.drawText("Audio & Timing", sectionLabel.reduced(8, 0), juce::Justification::centredLeft);
  
-@@ -187,8 +219,7 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
+@@ -187,8 +226,7 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
      int refreshRate = kRefreshRates[static_cast<size_t>(refreshRateIndex_)];
      juce::String refreshValue = juce::String(refreshRate) + "hz";
  
@@ -53113,7 +54105,7 @@ index 9dcdb0a..fca7a0b 100644
      constexpr int kSlotWidth = 120;
      auto leftSlot = knobBar.removeFromLeft(kSlotWidth);
      auto rightSlot = knobBar.removeFromLeft(kSlotWidth);
-@@ -200,15 +231,18 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
+@@ -200,15 +238,18 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
  
      paintKnobSlot(g, leftSlot, "Buffer", bufferValue);
      paintKnobSlot(g, rightSlot, "Display Refresh Rate", refreshValue);
@@ -53134,7 +54126,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kOptionLabel)));
  
      auto drawBullet = [&](const juce::String& text) {
-@@ -217,18 +251,28 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
+@@ -217,18 +258,30 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
                     line.withTrimmedLeft(8), juce::Justification::centredLeft);
      };
  
@@ -53148,6 +54140,8 @@ index 9dcdb0a..fca7a0b 100644
 +    for (const auto& a : juce::IPAddress::getAllAddresses(false))
 +        if (a != juce::IPAddress::local()) { address = a.toString(); break; }
 +    drawBullet("Network: " + address);
++    const auto browser = browserStatus ? browserStatus() : juce::String("off");
++    drawBullet("Browser: " + (browser == "off" ? juce::String("off") : address.containsOnly("0123456789.") ? "http://" + address + ":" + browser : "on, but no connection"));
 +    const auto home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
 +    drawBullet("Free disk space: " + juce::String(static_cast<double>(home.getBytesFreeOnVolume()) / 1e9, 1) + " GB");
 +    const auto memory = [text = juce::File("/proc/meminfo").loadFileAsString()](const char* key)
@@ -53169,7 +54163,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kOptionLabel)));
      g.drawText("To reboot system hold down shift and press STOP 7 times",
                 content.removeFromTop(16), juce::Justification::centredLeft);
-@@ -244,7 +288,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
+@@ -244,7 +297,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
      g.fillRect(titleBar.removeFromLeft(UiTheme::kAccentWidth));
  
      auto titleInner = titleBar.reduced(8, 0);
@@ -53178,7 +54172,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBody, juce::Font::bold)));
      g.drawText("Settings > User", titleInner, juce::Justification::centredLeft);
  
-@@ -257,7 +301,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
+@@ -257,7 +310,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
                 static_cast<float>(knobBar.getRight()), static_cast<float>(knobBar.getY()), 1.0f);
  
      auto sectionLabel = knobBar.removeFromTop(12);
@@ -53187,7 +54181,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kSmallLabel)));
      g.drawText("User Preferences", sectionLabel.reduced(8, 0), juce::Justification::centredLeft);
  
-@@ -279,11 +323,11 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
+@@ -279,11 +332,11 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
  
      juce::String username = juce::SystemStats::getLogonName();
  
@@ -53201,7 +54195,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kOptionLabel)));
  
      auto line1 = content.removeFromTop(16);
-@@ -304,11 +348,11 @@ void SettingsDialog::paintKnobSlot(juce::Graphics& g, juce::Rectangle<int> bound
+@@ -304,11 +357,11 @@ void SettingsDialog::paintKnobSlot(juce::Graphics& g, juce::Rectangle<int> bound
  {
      auto inner = bounds.reduced(8, 2);
  
@@ -53215,7 +54209,7 @@ index 9dcdb0a..fca7a0b 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBody, juce::Font::bold)));
      g.drawText(value, inner, juce::Justification::centredLeft);
  }
-@@ -322,6 +366,8 @@ void SettingsDialog::applyBlockSize()
+@@ -322,6 +375,8 @@ void SettingsDialog::applyBlockSize()
  {
      int blockSize = kBlockSizes[static_cast<size_t>(blockSizeIndex_)];
      auto settings = engine().getSettingsState();
@@ -53224,7 +54218,7 @@ index 9dcdb0a..fca7a0b 100644
      settings.setProperty("audioBlockSize", blockSize, nullptr);
      engine().setBufferSize(blockSize);
  }
-@@ -333,6 +379,13 @@ void SettingsDialog::applyRefreshRate()
+@@ -333,6 +388,13 @@ void SettingsDialog::applyRefreshRate()
      settings.setProperty("refreshRate", rate, nullptr);
  }
  
@@ -53239,18 +54233,20 @@ index 9dcdb0a..fca7a0b 100644
  {
      int centreDb = kMeterSkewPresets[static_cast<size_t>(meterSkewIndex_)];
 diff --git a/src/ui/widget/SettingsDialog.h b/src/ui/widget/SettingsDialog.h
-index a7ff1ad..f9245f5 100644
+index a7ff1ad..dfebdab 100644
 --- a/src/ui/widget/SettingsDialog.h
 +++ b/src/ui/widget/SettingsDialog.h
-@@ -23,6 +23,7 @@ public:
+@@ -23,6 +23,9 @@ public:
      void handleButton(const controller_events::ButtonEvent& e) override;
  
      void setDismissCallback(std::function<void()> callback);
-+    std::function<void()> onBluetooth;   // the key above the left display
++    std::function<void()> onBluetooth;   // the keys above the left display
++    std::function<void()> onBrowser;     // switches the page for the browser on and off
++    std::function<juce::String()> browserStatus;   // "off", or its port
  
      int getBlockSizeIndex() const { return blockSizeIndex_; }
      int getRefreshRateIndex() const { return refreshRateIndex_; }
-@@ -32,6 +33,7 @@ private:
+@@ -32,6 +35,7 @@ private:
      void applyBlockSize();
      void applyRefreshRate();
      void applyMeterSkew();
@@ -53258,7 +54254,7 @@ index a7ff1ad..f9245f5 100644
  
      void paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> bounds);
      void paintUserPanel(juce::Graphics& g, juce::Rectangle<int> bounds);
-@@ -40,6 +42,8 @@ private:
+@@ -40,6 +44,8 @@ private:
  
      int blockSizeIndex_ = 0;
      int refreshRateIndex_ = 2;
@@ -54359,10 +55355,10 @@ index be82e46..7bef78e 100644
  {
 diff --git a/tests/KnobRecorderTests.cpp b/tests/KnobRecorderTests.cpp
 new file mode 100644
-index 0000000..5e9b0d0
+index 0000000..530437c
 --- /dev/null
 +++ b/tests/KnobRecorderTests.cpp
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,150 @@
 +#include <gtest/gtest.h>
 +
 +#include "../src/engine/AudioEngine.h"
@@ -54464,6 +55460,54 @@ index 0000000..5e9b0d0
 +    EXPECT_EQ(mods->numLanes(), 0);
 +    harness.audio().getUndoManager().redo();
 +    EXPECT_EQ(mods->numLanes(), 1);
++}
++
++TEST(KnobRecorder, AMacroCanBeRecordedToo)
++{
++    testharness::EngineHarness harness;
++    harness.createEmptyEdit();
++    auto& keyboard = harness.audio().getKeyboardBank();
++    ASSERT_TRUE(keyboard.loadInstrument(te::PluginManager::createBuiltInPluginDescription<te::FourOscPlugin>(true)));
++    auto& plugin = *keyboard.getPlugin();
++    auto* p = plugin.getAutomatableParameters()[2];
++    auto& bank = *ModBank::of(plugin, true);
++    bank.setMacro(1, 0.2f);
++    ASSERT_TRUE(bank.addTarget(ModBank::Source::Macro, 1, p->paramID, { .fixed = true }));
++
++    std::optional<double> beat;
++    KnobRecorder r([&] { return beat; }, [] { return 4.0; });
++    EXPECT_FALSE(r.turnMacro(plugin, 1, 0.1f, true));
++    beat = 0;
++    const double begin = juce::Time::getMillisecondCounterHiRes();
++    const auto now = [&] { return (juce::Time::getMillisecondCounterHiRes() - begin) * 0.001 * 2.0; };
++    while (now() < 1.0) { beat = now(); r.turnMacro(plugin, 1, 0.005f, true); r.tick(); juce::Thread::sleep(8); }
++    const float top = bank.macro(1);
++    EXPECT_GT(top, 0.4f);
++    r.letGoMacro(plugin, 1); r.tick();
++    EXPECT_FALSE(r.busy());
++    ASSERT_EQ(bank.numLanes(), 1);
++    EXPECT_NEAR(bank.macro(1), 0.2f, 0.001f);
++    const auto id = ModBank::macroId(1);
++    const auto lane = ModBank::lane(bank.laneFor(id));
++    EXPECT_NEAR(lane.valueAt(0.02, 0), 0.2f, 0.05f); EXPECT_NEAR(lane.valueAt(1.5, 0), top, 0.03f);
++
++    // Heard: the target follows the lane, and so does the display
++    juce::AudioBuffer<float> audio(2, 512); 
++    te::MidiMessageArray midi;
++    const auto play = [&](double seconds)
++    {
++        te::PluginRenderContext pc(&audio, juce::AudioChannelSet::stereo(), 0, 512, &midi, 0.0,
++                                   { tracktion::TimePosition::fromSeconds(seconds), tracktion::TimeDuration::fromSeconds(512 / 44100.0) }, true, false, false, true);
++        bank.beginBlock(pc, 44100);
++        float base = 0, modifier = 0;
++        bank.process(*p, base, modifier);
++        return p->valueRange.convertTo0to1(base);
++    };
++    float v = 0;
++    for (int i = 0; i < 90; ++i) v = play(i * 512 / 44100.0);
++    EXPECT_NEAR(v, top, 0.05f); EXPECT_NEAR(bank.macroNow(1), top, 0.03f);
++    harness.audio().getUndoManager().undo();
++    EXPECT_EQ(bank.numLanes(), 0);
 +}
 diff --git a/tests/MasterChainPluginTests.cpp b/tests/MasterChainPluginTests.cpp
 new file mode 100644
@@ -55820,6 +56864,56 @@ index ab362a4..58ee239 100644
      ASSERT_NE(slot, nullptr);
      int archivedPatternOneNotes = -1;
      slot->patternBank.readPattern(1, [&](const tracktion::engine::MidiList& list)
+diff --git a/tests/ReferenceCurvesTests.cpp b/tests/ReferenceCurvesTests.cpp
+new file mode 100644
+index 0000000..9381df1
+--- /dev/null
++++ b/tests/ReferenceCurvesTests.cpp
+@@ -0,0 +1,44 @@
++#include <gtest/gtest.h>
++
++#include <juce_audio_formats/juce_audio_formats.h>
++
++#include "../src/ui/analysis/ReferenceCurves.h"
++
++TEST(ReferenceCurves, MeasuresASongAndMatchesItsLoudness)
++{
++    const auto folder = juce::File::createTempFile("references");
++    folder.createDirectory();
++    const auto song = folder.getChildFile("My Song.wav");
++    {   // noise, louder below 1 kHz
++        juce::AudioBuffer<float> b(2, 48000 * 4);
++        juce::Random r(1);
++        float low = 0;
++        for (int i = 0; i < b.getNumSamples(); ++i)
++        {
++            const float n = r.nextFloat() * 2 - 1;
++            low += (n - low) * 0.12f;
++            for (int c = 0; c < 2; ++c) b.setSample(c, i, 0.1f * n + 0.6f * low);
++        }
++        juce::WavAudioFormat wav;
++        std::unique_ptr<juce::AudioFormatWriter> w(wav.createWriterFor(new juce::FileOutputStream(song), 48000, 2, 24, {}, 0));
++        ASSERT_NE(w, nullptr);
++        w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples());
++    }
++    ReferenceCurves refs(folder);
++    ASSERT_EQ(refs.names(), (juce::StringArray { "Slope 4.5 dB", "Snapshot", "My Song" }));
++    EXPECT_FALSE(refs.get(1).has_value());
++    std::optional<ReferenceCurves::Curve> c;
++    for (int i = 0; i < 400 && ! (c = refs.get(2)).has_value(); ++i) juce::Thread::sleep(20);
++    ASSERT_TRUE(c.has_value());
++    EXPECT_GT((*c)[80], (*c)[230] + 1.0f);     // 200 Hz against 15 kHz
++    auto louder = *c;
++    for (auto& v : louder) v += 7;
++    EXPECT_NEAR(ReferenceCurves::match(louder, *c), 7.0f, 0.01f);
++
++    ReferenceCurves::Curve power;
++    power.fill(0.01f);
++    refs.takeSnapshot(power);
++    ASSERT_TRUE(refs.get(1).has_value());
++    EXPECT_NEAR((*refs.get(1))[100], -20.0f, 0.02f);
++    folder.deleteRecursively();
++}
 diff --git a/tests/RelayTests.cpp b/tests/RelayTests.cpp
 new file mode 100644
 index 0000000..4fbb5e0
@@ -57253,6 +58347,101 @@ index 0000000..a75c627
 +        player.reset();
 +    }
 +}
+diff --git a/tests/WebControllerTests.cpp b/tests/WebControllerTests.cpp
+new file mode 100644
+index 0000000..5e3ab32
+--- /dev/null
++++ b/tests/WebControllerTests.cpp
+@@ -0,0 +1,89 @@
++#include <gtest/gtest.h>
++
++#include "../src/control/ControllerHost.h"
++#include "../src/control/WebController.h"
++#include "../src/input/InputManager.h"
++#include "harness/JuceHarness.h"
++
++#include <juce_graphics/juce_graphics.h>
++
++TEST(WebController, AcceptKeyIsTheOneFromTheStandard)
++{
++    EXPECT_EQ(WebController::acceptKey("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
++}
++
++TEST(WebController, OnlyNamesOfTheOwnNetworkGetIn)
++{
++    for (auto h : { "192.168.2.20:8090", "10.0.0.5", "localhost:8090", "musicpi.local", "raspberrypi:8090" }) EXPECT_TRUE(WebController::isOwnHost(h)) << h;
++    for (auto h : { "", "evil.com:8090", "8.8.8.8", "192.168.2.20.evil.com" }) EXPECT_FALSE(WebController::isOwnHost(h)) << h;
++}
++
++namespace
++{
++juce::String ask(int port, const juce::String& text, juce::StreamingSocket& s, int bytes = 4000)
++{
++    if (! s.connect("127.0.0.1", port, 2000)) return {};
++    s.write(text.toRawUTF8(), static_cast<int>(text.getNumBytesAsUTF8()));
++    juce::MemoryBlock b;
++    char c[4096];
++    while (static_cast<int>(b.getSize()) < bytes && s.waitUntilReady(true, 1000) == 1)
++    {
++        const int n = s.read(c, sizeof(c), false);
++        if (n <= 0) break;
++        b.append(c, static_cast<size_t>(n));
++    }
++    return juce::String::fromUTF8(static_cast<const char*>(b.getData()), static_cast<int>(b.getSize()));
++}
++}
++
++TEST(WebController, ServesThePageAndSendsLightsAndPictures)
++{
++    testharness::JuceFrameworkContext juceContext;
++    InputManager input;
++    ControllerHost host(&input, false);
++    WebController web(host);
++    ASSERT_TRUE(web.start(0));
++    const int port = web.port();
++    {
++        juce::StreamingSocket s;
++        const auto page = ask(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", s, 100000);
++        EXPECT_TRUE(page.startsWith("HTTP/1.1 200")); EXPECT_TRUE(page.contains("</html>"));
++    }
++    const juce::String upgrade = "GET /ws HTTP/1.1\r\nHost: localhost\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: ";
++    {   // a page from somewhere else
++        juce::StreamingSocket s;
++        EXPECT_TRUE(ask(port, upgrade + "http://evil.com\r\n\r\n", s, 20).startsWith("HTTP/1.1 403"));
++    }
++    std::atomic<int> wanted { 0 };
++    web.onPicturesNeeded = [&] { ++wanted; };
++    web.setIndexedLed("p3", 17);
++    juce::StreamingSocket s;
++    const auto hello = ask(port, upgrade + "http://localhost\r\n\r\n", s, 170);
++    EXPECT_TRUE(hello.startsWith("HTTP/1.1 101"));
++    EXPECT_TRUE(hello.contains("\"p3\":17"));
++    EXPECT_EQ(wanted.load(), 1);
++    EXPECT_EQ(web.numClients(), 1);
++
++    juce::Image im(juce::Image::RGB, WebController::kWidth, WebController::kHeight, true);
++    im.setPixelAt(10, 5, juce::Colours::white);
++    EXPECT_TRUE(web.sendDisplayFrame(1, im));
++    uint8_t b[256];
++    ASSERT_EQ(s.waitUntilReady(true, 2000), 1);
++    const int n = s.read(b, sizeof(b), false);
++    ASSERT_GT(n, 8);
++    EXPECT_EQ(b[0], 0x82);          // binary, in one piece
++    ASSERT_LT(b[1], 126);           // one row, nearly all zeros
++    EXPECT_EQ(b[2], 1);             // right display
++    EXPECT_EQ(b[4] << 8 | b[5], 5); // from row 5
++    EXPECT_EQ(b[6] << 8 | b[7], 1); // one row
++    juce::MemoryInputStream in(b + 8, static_cast<size_t>(b[1] - 6), false);
++    juce::GZIPDecompressorInputStream z(in);
++    juce::MemoryBlock row; z.readIntoMemoryBlock(row);
++    ASSERT_EQ(row.getSize(), 960u);
++    EXPECT_EQ(static_cast<uint8_t>(row[20]), 0xff);
++    EXPECT_EQ(static_cast<uint8_t>(row[22]), 0);
++
++    web.stop();
++    EXPECT_EQ(web.numClients(), 0);
++    EXPECT_FALSE(web.isRunning());
++}
 diff --git a/tests/harness/EngineHarness.cpp b/tests/harness/EngineHarness.cpp
 index fc50e76..f3c33ad 100644
 --- a/tests/harness/EngineHarness.cpp
@@ -58251,3 +59440,170 @@ index 0000000..77e2230
 +t9SymbolsOff = 83596a
 +t9NumbersOn = f7a8c0
 +t9NumbersOff = 75505e
+diff --git a/web/index.html b/web/index.html
+new file mode 100644
+index 0000000..52b12ec
+--- /dev/null
++++ b/web/index.html
+@@ -0,0 +1,161 @@
++<!DOCTYPE html>
++<html lang="en"><head><meta charset="UTF-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<title>MusicPI</title>
++<style>
++:root{--bg:#120a12;--key:#2b1a29;--line:#4a2f45;--text:#f3dbe8;--dim:#a5849a;--pink:#e07fbd;--hot:#ff4f8f;--rose:#ffcfe0}
++*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
++html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:600 13px system-ui,sans-serif;overscroll-behavior:none}
++header{height:34px;display:flex;align-items:center;gap:8px;padding:0 10px}
++header span{color:var(--dim);margin-right:auto} header span.on{color:var(--pink)}
++header button{font:inherit;color:var(--text);background:var(--key);border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer}
++header button[aria-pressed=true]{background:var(--pink);color:#1d0d18}
++main{position:absolute;inset:34px 0 0 0;overflow:hidden}
++#stage{position:absolute;transform-origin:0 0;touch-action:none}
++#stage>*{position:absolute}
++canvas{background:#000;border-radius:3px;cursor:crosshair;touch-action:none}
++.key,.pad{display:flex;align-items:center;justify-content:center;background:var(--key);border:1px solid var(--line);border-radius:4px;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden}
++.pad{border-radius:8px;font-size:17px;align-items:flex-end;justify-content:flex-start;padding:5px 8px}
++.held{outline:2px solid var(--rose);outline-offset:-2px}
++.knob{border-radius:50%;background:#1d121c;border:2px solid var(--line);cursor:ns-resize}
++.knob i{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:var(--rose)}
++.name{color:var(--dim);font-size:11px;text-align:center}
++.strip{border-radius:4px;background:var(--key);border:1px solid var(--line);cursor:ew-resize;display:flex;gap:1px;padding:1px}
++.strip i{flex:1;border-radius:1px;pointer-events:none}
++.nav{border-radius:50%;background:#1d121c;border:2px solid var(--line);cursor:pointer}
++.nav b{position:absolute;font-size:11px;color:var(--dim);transform:translate(-50%,-50%);pointer-events:none}
++#off{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#120a12d9;font-size:17px;text-align:center;padding:20px}
++</style></head><body>
++<header><span id="state">Connecting</span><button id="small">Displays only</button><button id="full">Full screen</button></header>
++<main><div id="stage"></div><div id="off">Waiting for MusicPI</div></main>
++<script>
++"use strict";
++const W=480,H=272,$=i=>document.getElementById(i),stage=$('stage');
++const LABEL={channelMidi:'CHANNEL',plugin:'PLUG-IN',arranger:'ARRANGER',mixer:'MIXER',browserPlugin:'BROWSER',sampling:'SAMPLE',arrowLeft:'\u25c0',arrowRight:'\u25b6',fileSave:'FILE',settings:'SETTINGS',auto:'AUTO',macroSet:'MACRO',fixedVel:'FIX VEL',padMode:'PAD MODE',keyboard:'KEYS',chords:'CHORDS',step:'STEP',volume:'VOLUME',noteRepeatArp:'NOTE RP',swing:'SWING',lock:'LOCK',tempo:'TEMPO',pitch:'PITCH',mod:'MOD',performFxSelect:'PERFORM',notes:'NOTES',scene:'SCENE',pattern:'PATTERN',events:'EVENTS',variationNavigate:'VAR/NAV',duplicateDouble:'DUP',select:'SELECT',solo:'SOLO',muteChoke:'MUTE',restartLoop:'RESTART',eraseReplace:'ERASE',tapMetro:'TAP',followGrid:'FOLLOW',play:'\u25b6 PLAY',recCountIn:'\u25cf REC',stop:'\u25a0 STOP',shift:'SHIFT',g1:'A',g2:'B',g3:'C',g4:'D',g5:'E',g6:'F',g7:'G',g8:'H',masterVolume:'MASTER',headphoneVolume:'PHONES',micInGain:'MIC GAIN'};
++let ws=null,leds={},areas=[],only=false;
++try{only=localStorage.getItem('only')==='1'}catch(e){}
++const send=m=>{if(ws&&ws.readyState===1)ws.send(m)};
++
++// ---- the parts ----
++const lit={},knobs={},parts=[];
++function el(cls,x,y,w,h,text,more){const e=document.createElement(cls==='canvas'?'canvas':'div');if(cls!=='canvas')e.className=cls;
++  Object.assign(e.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});if(text!==undefined)e.textContent=text;
++  if(more)e.dataset.more='1';stage.append(e);parts.push({e,more});return e}
++function key(name,x,y,w,h,more=true){const e=el('key',x,y,w,h,LABEL[name]||name.toUpperCase(),more);lit[name]=e;hold(e,()=>send('b '+name+' 1'),()=>send('b '+name+' 0'));return e}
++function hold(e,down,up){e.style.touchAction='none';const on=new Set();
++  e.addEventListener('pointerdown',v=>{if(v.button>0)return;v.preventDefault();e.setPointerCapture(v.pointerId);if(!on.size){down(v);e.classList.add('held')}on.add(v.pointerId)});
++  const end=v=>{if(on.delete(v.pointerId)&&!on.size){up(v);e.classList.remove('held')}};
++  e.addEventListener('pointerup',end);e.addEventListener('pointercancel',end)}
++const M=8,B=84,BH=30,G=3,sx=M+2*B+G+M,dw=2*W+4,screens=[];
++for(let i=0;i<8;i++)key('d'+(i+1),sx+i*dw/8,0,dw/8-G,18,false);
++for(let s=0;s<2;s++){const c=el('canvas',sx+s*(W+4),22,W,H);c.width=W;c.height=H;screens.push({c,g:c.getContext('2d',{alpha:false}),raw:new Uint8Array(W*H*2),im:new ImageData(W,H)})}
++[['channelMidi','plugin'],['arranger','mixer'],['browserPlugin','sampling'],['arrowLeft','arrowRight'],['fileSave','settings'],['auto','macroSet']].forEach((r,i)=>r.forEach((n,j)=>key(n,M+j*(B+G),22+i*(BH+G),B,BH)));
++const win=sx+dw+M,ky=22+H+M;
++for(let i=0;i<8;i++)knob('k'+(i+1),sx+(i+.5)*dw/8-22,ky,44,'');
++function knob(name,x,y,s,text){const e=el('knob',x,y,s,s,undefined,true);e.append(document.createElement('i'));if(text)el('name',x-20,y+s+3,s+40,14,text,true);
++  knobs[name]={e,s,turn:name.length===2?0:0,rest:0};show(name);let at=null;
++  e.addEventListener('pointerdown',v=>{v.preventDefault();e.setPointerCapture(v.pointerId);at=[v.clientX,v.clientY];touch(name,true)});
++  e.addEventListener('pointermove',v=>{if(!at)return;turn(name,((v.clientX-at[0])-(v.clientY-at[1]))/scale*(name.length===2?.5:4));at=[v.clientX,v.clientY]});
++  const end=()=>{if(at){at=null;touch(name,false)}};e.addEventListener('pointerup',end);e.addEventListener('pointercancel',end)}
++function show(n){const k=knobs[n];if(!k)return;const a=n.length===2?k.turn/1000*4*Math.PI:k.turn/4096*1.5*Math.PI;const i=k.e.firstChild;i.style.transform=`translate(${Math.sin(a)*k.s*.33}px,${-Math.cos(a)*k.s*.33}px)`}
++function touch(n,on){if(n.length===2)send('b knobTouch'+n[1]+(on?' 1':' 0'))}
++function turn(n,amount){const k=knobs[n];if(k.rest*amount<0)k.rest=0;k.rest+=amount;const d=Math.trunc(k.rest);k.rest-=d;if(d){send('k '+n+' '+d);k.turn+=d;if(n.length>2)k.turn=Math.max(-2048,Math.min(2047,k.turn));show(n)}}
++const low=ky+44+M+6,padX=win-M-4*70-18,colX=padX-B-M;
++['fixedVel','padMode','keyboard','chords','step'].forEach((n,i)=>{const w=(win-M-colX)/5;key(n,colX+i*w,low,w-G,BH)});
++const padY=low+BH+M;
++for(let r=0;r<4;r++)for(let c=0;c<4;c++){const n=(3-r)*4+c+1,e=el('pad',padX+c*76,padY+r*76,70,70,n,true);lit['p'+n]=e;hold(e,v=>send('p '+n+' '+(v.pointerType==='pen'&&v.pressure?Math.round(300+v.pressure*3700):4000)),()=>send('p '+n+' 0'))}
++['scene','pattern','events','variationNavigate','duplicateDouble','select','solo','muteChoke'].forEach((n,i)=>key(n,colX,padY+i*37.3,B,35));
++const nx=M+42,ny=low+46,nr=40,nav=el('nav',nx-nr,ny-nr,2*nr,2*nr,undefined,true);
++for(const[n,x,y,t]of[['navUp',38,10,'\u25b2'],['navDown',38,66,'\u25bc'],['navLeft',10,38,'\u25c0'],['navRight',66,38,'\u25b6'],['navPush',38,38,'NAV']]){const b=document.createElement('b');b.textContent=t;b.style.left=x+'px';b.style.top=y+'px';nav.append(b);if(n!=='navPush')lit[n]=b}
++{let held='';hold(nav,v=>{const r=nav.getBoundingClientRect(),x=(v.clientX-r.x)/scale-nr,y=(v.clientY-r.y)/scale-nr;held=x*x+y*y<289?'navPush':Math.abs(x)>Math.abs(y)?(x>0?'navRight':'navLeft'):(y>0?'navDown':'navUp');send('b '+held+' 1')},()=>send('b '+held+' 0'))}
++['volume','swing','tempo'].forEach((n,i)=>key(n,nx+nr+M,low+i*(BH+G),B,BH));
++['noteRepeatArp','lock'].forEach((n,i)=>key(n,nx+nr+M+B+G,low+i*49.5,B,46.5));
++const ey=low+3*BH+2*G+M;['pitch','mod','performFxSelect','notes'].forEach((n,i)=>key(n,M+i*(B+G),ey,B,BH));
++const strip=el('strip',M,ey+BH+M,4*B+3*G,20,undefined,true);for(let i=1;i<=25;i++){const s=document.createElement('i');strip.append(s);lit['ts'+i]=s}
++{const at=v=>{const r=strip.getBoundingClientRect();return Math.max(1,Math.min(1023,Math.round((v.clientX-r.x)/r.width*1023)))};hold(strip,v=>send('s '+at(v)),()=>send('s 0'));strip.addEventListener('pointermove',v=>{if(strip.classList.contains('held'))send('s '+at(v))})}
++const gy=ey+BH+M+20+M;for(let i=0;i<8;i++)key('g'+(i+1),M+(i%4)*(B+G),gy+(i>>2)*41,B,38);
++const ty=gy+82+M;[['restartLoop','eraseReplace','tapMetro','followGrid'],['play','recCountIn','stop','shift']].forEach((r,j)=>r.forEach((n,i)=>key(n,M+i*(B+G),ty+j*(BH+G),B,BH)));
++['headphoneVolume','masterVolume','micInGain'].forEach((n,i)=>knob(n,M+4*(B+G)+40+i*80,padY+246,38,LABEL[n]));
++const full=[win,Math.max(padY+4*76,ty+2*(BH+G))+4];
++
++// ---- size: all of it, or the two displays, beside or above each other ----
++let scale=1;
++function fit(){const m=document.querySelector('main').getBoundingClientRect();let w=full[0],h=full[1],x0=0;
++  const tall=only&&m.width<m.height*1.1;
++  for(const p of parts)p.e.style.display=only&&p.more?'none':'';
++  for(let i=0;i<8;i++){const e=lit['d'+(i+1)];const below=tall&&i>3;e.style.left=sx+(below?i-4:i)*dw/8+'px';e.style.top=(below?H+30:0)+'px'}
++  const r=screens[1].c.style;r.left=sx+(tall?0:W+4)+'px';r.top=(tall?H+52:22)+'px';
++  if(only){w=tall?W:dw;h=tall?2*H+52:H+22;x0=sx}
++  scale=Math.min(m.width/w,m.height/h);stage.style.transform=`translate(${(m.width-w*scale)/2-x0*scale}px,${Math.max(0,(m.height-h*scale)/2)}px) scale(${scale})`;
++  $('small').setAttribute('aria-pressed',only)}
++$('small').onclick=()=>{only=!only;try{localStorage.setItem('only',only?'1':'0')}catch(e){}fit()};
++$('full').onclick=()=>{const d=document,e=d.documentElement;if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen).call(d);else{const f=e.requestFullscreen||e.webkitRequestFullscreen;if(f)f.call(e)}};
++addEventListener('resize',fit);fit();
++
++// ---- lights ----
++const DIM=[92,86,76];
++function rgb(i){if(i>=4&&i<=67){const o=i-4,h=(o>>2)/16*6,v=.55+(o%4)*.15,f=n=>{const k=(n+h)%6;return Math.round(255*(v-v*.75*Math.max(0,Math.min(k,4-k,1))))};return[f(5),f(3),f(1)]}return{76:DIM,77:[170,160,145],78:[255,244,220]}[i]}
++const ink=c=>.299*c[0]+.587*c[1]+.114*c[2]>120?'#1a0d17':'';
++function lights(){for(const n in lit){const e=lit[n],v=leds[n]||0;let c;
++  if(n.startsWith('nav')){c=rgb(v);e.style.color=c?`rgb(${c})`:'';continue}
++  if(/^(p|g|ts)\d+$/.test(n)||n==='sampling')c=rgb(v);
++  else if(v>0){const t=Math.min(v,7)/7;c=[43+181*t,26+101*t,41+148*t].map(Math.round)}
++  e.style.background=c?`rgb(${c})`:'';if(!n.startsWith('ts'))e.style.color=c?ink(c):''}}
++
++// ---- mouse and fingers on the displays ----
++const inArea=(s,x,y)=>areas.some(a=>a[0]===s&&x>=a[1]&&x<a[1]+a[3]&&y>=a[2]&&y<a[2]+a[4]);
++/* The arrows of NAV are lit where there is a list, dim if there are knobs below it */
++function valueAt(s,x,y){const l=leds.navUp||0,both=l&&l!==78;if(y<24||l&&!(both&&y>=228))return null;return'k'+(1+s*4+Math.max(0,Math.min(3,Math.floor(x/120))))}
++let last=[0,0,0],rest=0;const wheelTouch={};
++screens.forEach((sc,s)=>{const act={};
++  const at=v=>{const r=sc.c.getBoundingClientRect();return[(v.clientX-r.x)*W/r.width,(v.clientY-r.y)*H/r.height]};
++  const m=(k,p,a)=>send(`m ${k} ${s} ${Math.round(p[0])} ${Math.round(p[1])} ${a||0}`);
++  sc.c.addEventListener('pointerdown',v=>{if(v.button>0)return;v.preventDefault();sc.c.setPointerCapture(v.pointerId);const p=at(v),id=v.pointerId;
++    if(inArea(s,...p)){const t=performance.now(),two=t-last[0]<400&&Math.hypot(v.clientX-last[1],v.clientY-last[2])<14;last=[two?0:t,v.clientX,v.clientY];act[id]={kind:'m'};m(0,p,two?2:1)}
++    else if(p[1]<22){const n='d'+(1+s*4+Math.max(0,Math.min(3,Math.floor(p[0]/120))));act[id]={kind:'b',n};send('b '+n+' 1')}
++    else{const n=valueAt(s,...p);if(n){act[id]={kind:'k',n,x:v.clientX,y:v.clientY};touch(n,true)}
++      else act[id]={kind:'l',y:v.clientY}}});
++  sc.c.addEventListener('pointermove',v=>{const a=act[v.pointerId];if(!a)return;
++    if(a.kind==='m')m(1,at(v));
++    else if(a.kind==='k'){turn(a.n,((v.clientX-a.x)-(v.clientY-a.y))/scale*.5);a.x=v.clientX;a.y=v.clientY}
++    else if(a.kind==='l')while(Math.abs(v.clientY-a.y)>26*scale){const d=v.clientY<a.y?1:-1;send('n '+d);a.y-=d*26*scale}});
++  const end=v=>{const a=act[v.pointerId];if(!a)return;delete act[v.pointerId];if(a.kind==='m')m(2,at(v));else if(a.kind==='b')send('b '+a.n+' 0');else if(a.kind==='k')touch(a.n,false)};
++  sc.c.addEventListener('pointerup',end);sc.c.addEventListener('pointercancel',end)});
++const notches=v=>-v.deltaY/(v.deltaMode===1?3:v.deltaMode===2?1:100);
++stage.addEventListener('wheel',v=>{v.preventDefault();const n=notches(v)||0;if(!n)return;
++  const s=screens.findIndex(q=>q.c===v.target);let name=Object.keys(knobs).find(k=>knobs[k].e.contains(v.target));
++  if(s>=0){const r=v.target.getBoundingClientRect(),p=[(v.clientX-r.x)*W/r.width,(v.clientY-r.y)*H/r.height];
++    if(inArea(s,...p)){send(`m 3 ${s} ${Math.round(p[0])} ${Math.round(p[1])} ${n.toFixed(2)}`);return}name=valueAt(s,...p)}
++  if(name){if(name.length===2){if(!wheelTouch[name])touch(name,true);clearTimeout(wheelTouch[name]);wheelTouch[name]=setTimeout(()=>{delete wheelTouch[name];touch(name,false)},200)}turn(name,n*(name.length===2?3:24));return}
++  if(s<0&&!nav.contains(v.target))return;
++  if(n*rest<0)rest=0;rest+=n;const d=Math.trunc(rest);rest-=d;for(let i=0;i<Math.min(8,Math.abs(d));i++)send(d>0?'n -1':'n 1')},{passive:false});
++addEventListener('contextmenu',v=>v.preventDefault());
++
++// ---- keyboard, as in the virtual Maschine ----
++const KEYS={Space:'play',KeyS:'stop',KeyR:'recCountIn',ShiftLeft:'shift',ShiftRight:'shift',KeyP:'pattern',KeyM:'mixer',KeyA:'arranger',KeyB:'browserPlugin',Enter:'navPush',NumpadEnter:'navPush',ArrowLeft:'navLeft',ArrowRight:'navRight',F1:'d1',F2:'d2',F3:'d3',F4:'d4',F5:'d5',F6:'d6',F7:'d7',F8:'d8'},
++ PADS=['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','KeyQ','KeyW','KeyE','KeyT','KeyY','KeyU','KeyI','KeyO'],down=new Set();
++addEventListener('keydown',v=>{if(v.metaKey||v.ctrlKey||v.altKey)return;const k=KEYS[v.code],p=PADS.indexOf(v.code);
++  if(v.code==='ArrowUp'||v.code==='ArrowDown'){send(v.code==='ArrowUp'?'n -1':'n 1');v.preventDefault();return}
++  if(!k&&p<0)return;v.preventDefault();if(v.repeat||down.has(v.code))return;down.add(v.code);send(k?'b '+k+' 1':'p '+(p+1)+' 4000')});
++const up=c=>{if(!down.delete(c))return;const k=KEYS[c];send(k?'b '+k+' 0':'p '+(PADS.indexOf(c)+1)+' 0')};
++addEventListener('keyup',v=>up(v.code));addEventListener('blur',()=>[...down].forEach(up));
++document.querySelectorAll('header button').forEach(b=>b.addEventListener('keydown',v=>v.preventDefault()));
++
++// ---- connection ----
++const COLOUR=new Uint32Array(65536);for(let i=0;i<65536;i++){const v=(i&255)<<8|i>>8,r=v>>11,g=v>>5&63,b=v&31;COLOUR[i]=(255<<24|(b*255/31|0)<<16|(g*255/63|0)<<8|(r*255/31|0))>>>0}
++let queue=Promise.resolve();
++async function unpack(z){return new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())}
++async function picture(buf){const d=new DataView(buf),sc=screens[d.getUint8(0)],y=d.getUint16(2),n=d.getUint16(4),x=await unpack(new Uint8Array(buf,6)),o=y*W*2,raw=sc.raw;
++  for(let i=0;i<x.length;i++)raw[o+i]^=x[i];
++  const p=new Uint16Array(raw.buffer),q=new Uint32Array(sc.im.data.buffer);for(let i=y*W,e=(y+n)*W;i<e;i++)q[i]=COLOUR[p[i]];
++  sc.g.putImageData(sc.im,0,0,0,y,W,n)}
++function status(on){$('state').textContent=on?'Connected':'Waiting for MusicPI';$('state').className=on?'on':'';$('off').style.display=on?'none':'flex'}
++function connect(){
++  if(typeof DecompressionStream==='undefined'){$('off').textContent='This browser is too old. Safari 16.4, Firefox 113, Chrome 80 or newer is needed.';$('off').style.display='flex';return}
++  const w=ws=new WebSocket('ws://'+location.host+'/ws');w.binaryType='arraybuffer';queue=Promise.resolve();for(const s of screens)s.raw.fill(0);down.clear();
++  w.onopen=()=>status(true);
++  w.onmessage=v=>{if(typeof v.data==='string'){const j=JSON.parse(v.data);leds=j.leds;areas=j.areas;lights();return}
++    queue=queue.then(async()=>{if(w!==ws)return;await picture(v.data);if(w.readyState===1)w.send('a')}).catch(()=>w.close())};
++  w.onclose=()=>{status(false);setTimeout(connect,1500)}}
++connect();
++</script></body></html>

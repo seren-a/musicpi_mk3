@@ -70,7 +70,7 @@ local function slot(i)
     local kind, n = what:match("^(%a+)(%d)$")
     n = tonumber(n)
     if kind == "macro" then
-      return { name = require "page_macro".name(n), value = mod.macro(n), text = "M" .. n .. " " .. kit.round(mod.macro(n) * 100), colour = 0xff4f8f, set = function(v) mod.macro(n, v) end, default = 0 }
+      return { name = require "page_macro".name(n), value = mod.macro(n), text = "M" .. n .. " " .. kit.round(mod.macro(n) * 100), colour = 0xff4f8f, set = function(v) require "page_macro".turn(n, v - mod.macro(n)) end, default = 0 }
     elseif kind == "lfo" then
       local l = mod.lfo(n)
       return { name = "LFO " .. n, value = l.depth, text = mod.waves()[l.wave], colour = 0xffb454, set = function(v) l.depth = v; mod.lfo(n, l) end, default = 0 }

@@ -29,7 +29,7 @@ function M.knob(i, d)
   local t, n = this()
   if not t then return end
   if i == 1 then S.target = kit.clamp(S.target + kit.steps("target", d, 20), 1, n); return end
-  if i == 8 then if S.kind == "macro" then mod.macro(S.slot, kit.clamp(mod.macro(S.slot) + d)) else local l = mod.lfo(S.slot); l.depth = kit.clamp(l.depth + d); mod.lfo(S.slot, l) end; return end
+  if i == 8 then if S.kind == "macro" then require "page_macro".turn(S.slot, d) else local l = mod.lfo(S.slot); l.depth = kit.clamp(l.depth + d); mod.lfo(S.slot, l) end; return end
   local f = field(t, i)
   if not f then return end
   t[f[1]] = kit.clamp(t[f[1]] + d * (f[3] - f[2]), f[2], f[3])

@@ -21,7 +21,7 @@ function M.touch(i, down) if down and S.kind ~= "auto" then S.slot, S.target = i
 function M.knob(i, d)
   if S.kind == "auto" then return end
   S.slot = i
-  if S.kind == "macro" then mod.macro(i, kit.clamp(mod.macro(i) + d)) else local l = mod.lfo(i); l.depth = kit.clamp(l.depth + d); mod.lfo(i, l) end
+  if S.kind == "macro" then require "page_macro".turn(i, d) else local l = mod.lfo(i); l.depth = kit.clamp(l.depth + d); mod.lfo(i, l) end
 end
 function M.pad(i)
   local p = area().params[i]

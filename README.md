@@ -117,7 +117,25 @@ Automationen und Locks gehören zu dem Pattern, in dem sie entstanden sind, auch
 Im Mixer Kanal wählen, dann D7 **Add Dynamics**. Links die Kennlinie, Pegel und Reduktion, rechts die letzten gut zwei Sekunden: Eingang als Fläche, Ausgang als Linie, Reduktion von oben, geschlossenes Gate unten markiert. D1 und D2 wechseln zwischen Kompressor und Gate. Das Gate ist ab Werk aus (**Gate Range** aufdrehen). **Key Low Cut** nimmt Bass aus der Steuerung. Kein Look-ahead, also keine Latenz. Makros, LFOs, Automation und Locks gehen wie bei jedem Plugin.
 
 ## Relay: Makros für den ganzen Kanal
+**Makros aufnehmen:** Bei Aufnahme (REC, PLAY) einen Makro-Regler drehen und loslassen. Die Bewegung wird eine eigene Automationsspur, zu sehen unter AUTO als „Macro 1“ bis „Macro 8“. Ein „A“ am Regler zeigt, dass es eine gibt. Ohne Aufnahme verschiebt Drehen dann die ganze Spur.
+
 MACRO zeigt die acht Makros des Plugins, **SHIFT + MACRO** die des Kanals. Beim ersten Mal kommt dafür das Plugin **Relay** in den Kanal. Es klingt selbst nicht. In der Karte stehen dann alle Plugins des Kanals, ein Makro, ein LFO oder eine Automation kann Synth, Delay und Hall gleichzeitig bewegen. Die Makros der einzelnen Plugins laufen weiter, Relay kommt danach. Nochmal SHIFT + MACRO führt zurück.
+
+
+## Im Browser bedienen
+Beide Displays und die ganze Maschine im Browser, für Maus, Finger und Tastatur, auch neben der echten MK3.
+
+1. SETTINGS drücken, D2 „Browser on“. Darunter steht die Adresse, zum Beispiel `http://192.168.2.20:8090`.
+2. Diese Adresse an Mac, iPad oder Handy im selben Netz öffnen. „Displays only“ zeigt nur die beiden Displays, möglichst groß.
+
+- EQ-Punkte, Dynamics und Listen gehen mit der Maus wie in der virtuellen Maschine: ziehen, Mausrad, Doppelklick.
+- Verbindung über WLAN oder ein Netzwerkkabel. Ein USB-Kabel zwischen Mac und Pi reicht nicht, der Pi braucht seinen Anschluss für den Strom.
+- **Kein Passwort.** Wer im selben Netz ist, kann mitbedienen. In fremden Netzen ausschalten (D2). Aus dem Internet werden Verbindungen abgelehnt. Ab Werk aus.
+- Bis zu vier Browser gleichzeitig. Anderer Port: Zahl in `~/maschinepi/browser.txt` schreiben.
+- Den Ton überträgt der Browser nicht.
+
+## Referenzkurven
+SHIFT + MIXER, Analyzer, D5 „Reference“. Knopf 2 wählt, womit verglichen wird: eine Neigung von 4,5 dB pro Oktave, ein Schnappschuss des eigenen Mixes (D6) oder ein Song. Songs (WAV, AIFF, FLAC, OGG, MP3) kommen nach `~/maschinepi/references`. Verglichen wird das Mittel der letzten zehn Sekunden, beide gleich laut gerechnet und auf eine Terz geglättet. Knopf 4 „Difference“ zeigt, wo zu viel oder zu wenig ist, Knopf 3 verschiebt die Referenz.
 
 ## Woher die Plugins kommen
 Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musicpi` lädt sie direkt beim Autor und macht daraus auf dem Pi ein LV2-Plugin (`store/schwung2lv2.py`, `store/bridge.c`). In den Listen steht die Prüfsumme genau der Datei, die im Test lief. Eine andere Datei wird nicht installiert.
@@ -138,6 +156,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.2 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.14.2 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.15.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.
