@@ -19,6 +19,23 @@ if [ "${1:-}" = --neu ] || [ ! -f "$fertig" ]; then
   echo "${2:-konsole}" > "$HOME/maschinepi/theme.txt"
   touch "$fertig"
 fi
+# Ton: ohne Tonausgabe steht in der DAW auch die Zeit still, PLAY läuft dann nicht los.
+# Der Weg über PulseAudio geht überall, denn auch PipeWire bietet ihn an.
+fehlt=""; for p in libasound2-plugins pulseaudio-utils; do dpkg -s "$p" >/dev/null 2>&1 || fehlt="$fehlt $p"; done
+[ -z "$fehlt" ] || sudo apt-get install -y $fehlt
+if ! pactl info >/dev/null 2>&1; then
+  systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
+  sleep 1; pactl info >/dev/null 2>&1 || pulseaudio --start 2>/dev/null || true
+  sleep 1; pactl info >/dev/null 2>&1 || { echo "Kein Tonsystem gefunden, ich hole eins."; sudo apt-get install -y pulseaudio && pulseaudio --start || true; }
+fi
+if pactl info >/dev/null 2>&1; then
+  ton="$HOME/.musicpi-ton.conf"
+  printf '%s\n' '</usr/share/alsa/alsa.conf>' 'pcm.!default { type pulse hint { show on description "MusicPI" } }' 'ctl.!default { type pulse }' > "$ton"
+  export ALSA_CONFIG_PATH="$ton"
+  case "$(pactl list short sinks 2>/dev/null)" in
+    ""|*auto_null*) echo "Achtung: Die VM hat keine Soundkarte. PLAY läuft, aber du hörst nichts. In UTM: VM ausschalten, bearbeiten, Gerät „Sound“ hinzufügen." ;;
+  esac
+else echo "Achtung: Kein Ton in dieser VM, PLAY wird nicht loslaufen."; fi
 daw=${MASCHINEPI:-$(command -v maschinepi || echo /usr/local/bin/maschinepi)}
 [ -x "$daw" ] || { echo "DAW nicht gefunden. Bitte einmal: bash starten.sh --neu"; exit 1; }
 log="$HOME/musicpi-vm.log"; emu=""; app=""
@@ -35,7 +52,8 @@ for _ in $(seq 1 60); do
 done
 [ $bereit = 1 ] || { echo "Die virtuelle Maschine startet nicht:"; tail -5 "$log"; exit 1; }
 # Ohne Bildschirm starten wie am Pi: die Anzeige kommt über die virtuelle Maschine.
-env -u DISPLAY -u WAYLAND_DISPLAY "$daw" >>"$log" 2>&1 & app=$!
+# Ist DISPLAY leer, nimmt die DAW von selbst :0 und öffnet doch ein Fenster, das die Displays ausbremst. :98 gibt es nicht.
+env -u WAYLAND_DISPLAY DISPLAY=:98 "$daw" >>"$log" 2>&1 & app=$!
 echo "MusicPI läuft. TouchOSC: Host $(hostname -I 2>/dev/null | awk '{print $1}'), Send 9000, Receive 9001"
 echo "Beenden: Fenster schließen oder Strg+C. Protokoll: $log"
 wait -n "$emu" "$app" || true
