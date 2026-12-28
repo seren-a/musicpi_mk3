@@ -34,9 +34,27 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | KEYBOARD | die Pads werden Tasten und spielen den Sound in Tonhöhen |
 | STEP | die Pads werden die 16 Steps dieses Sounds, bei Samples genauso wie bei Synths. Bei einem Synth stellt Regler 1 die Note des Steps ein. Mehr als 16 Steps: Pfeiltasten |
 | PATTERN | alle Sounds der Gruppe untereinander. Ein Pattern gehört zur Gruppe |
-| PLUG-IN | die Regler des Synths und der Effekte auf dem Pad |
+| PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays |
+| CHANNEL | was in das Pad hineingeht und wohin es geht: MIDI, Audio, Sends, Ausgang |
 
 In älteren Projekten hatten Synths eine eigene Liste. Beim Öffnen ziehen sie mit Noten, Effekten und Automation auf freie Pads um.
+
+## CHANNEL: MIDI, Audio, Sends
+D1 zeigt das Pad, D2 seine Gruppe. Beim Pad schalten D3 und D4 die linken Regler zwischen MIDI und Audio um.
+
+| Regler | Was passiert |
+|---|---|
+| MIDI in, Channel | **When chosen**: Keyboards spielen das Pad, solange es gewählt ist. Mit einem Gerät und Kanal hört das Pad immer darauf, egal was gewählt ist |
+| MIDI out, Channel | Noten und Steps des Pads spielen ein MIDI-Instrument, per USB oder Bluetooth. Auf einem leeren Pad ist das Instrument der Sound, mit einem Synth spielt es mit |
+| Audio in, Input | ein Mikrofon oder Line-Eingang live auf dem Pad, links, rechts oder beides. Liegt dort ein Plugin, das zuhören kann, geht das Signal hinein |
+| Volume, Output | Lautstärke. Eine Gruppe kann auf ein anderes Ausgangspaar gehen, wenn das Audio-Interface mehrere hat, dann am Master vorbei |
+| Regler 5 bis 8 | Sends A bis D, hinter dem Fader. A ist am Anfang ein Hall, B ein Delay |
+| D5 bis D8 | der Effekt des Sends. Ist noch keiner da, öffnet sich der Browser. BROWSER lädt einen anderen dazu |
+
+Bluetooth-Instrumente zuerst verbinden: SETTINGS, D1.
+
+## EQ mit der Maus
+In der virtuellen MK3 lassen sich die Punkte ziehen: seitlich Frequenz, hoch und runter Gain, Mausrad Q, Doppelklick aus und an. Nav drücken wechselt zwischen einem und beiden Displays, breit liegen rechts die Gains aller vier Punkte auf den Reglern.
 
 ## Plugins
 **Am Gerät:** BROWSER öffnen.
@@ -120,6 +138,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.2 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.13.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.14.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

@@ -12,7 +12,7 @@ function M.busy() return pi.playing() end
 -- With a mouse: drag the curve sideways for the threshold and up or down for the ratio,
 -- the wheel is the knee. On the right drag the line of the threshold or of the gate.
 local from
-function M.area() return 0, 54, 960, 170 end
+function M.area() return 0, 54, pi.one() and 480 or 960, 170 end
 function M.pointer(turn, kind, x, y, amount, shift)
   local fine = shift and .25 or 1
   if kind == "wheel" then
@@ -75,7 +75,7 @@ function M.draw(side)
     local most = 0
     for _, v in ipairs(dynamics.now(100).reduction) do most = math.max(most, v) end
     g.text(394, y + 40, 26, string.format("%.1f", most), L.text, "left", true)
-    g.text(394, y + 58, 12, "dB, last second", L.soft)
+    g.text(394, y + 58, 12, "last second", L.soft)
   else
     local x, y, w, h = 10, 60, 460, 162
     local n = 230                       -- 10 ms each

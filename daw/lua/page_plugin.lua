@@ -3,22 +3,29 @@ local kit, S = require "kit", require "state"
 local M = {}
 local function pages() return kit.plugin().pages end
 local function here() local p = pages(); S.page = kit.clamp(S.page, 1, #p); return p[S.page] end
-local function first() return ((S.half or 1) - 1) * 8 end
-local function param(i) return here().params[first() + i] end
+-- On one display there are four knobs, 5 to 8, and four pages to pick from
+local function per() return pi.one() and 4 or 8 end
+local function halves() return math.max(1, math.ceil(#here().params / per())) end
+local function first() S.half = kit.clamp(S.half or 1, 1, halves()); return (S.half - 1) * per() end
+local function param(i) if pi.one() then i = i - 4 end; return i > 0 and here().params[first() + i] or nil end
 local function scene() local s = kit.look().scene; return s and require("scene_" .. s) end
-local function bank() return math.floor((S.page - 1) / 8) end
+local function bank() return math.floor((S.page - 1) / per()) end
 
 function M.enter() S.half = 1; S.step = nil end
 function M.keys()
   local k = {}
+  if pi.one() then
+    for i = 1, 4 do local n = bank() * 4 + i; k[i] = ""; k[i + 4] = pages()[n] and (n == S.page and "*" or "") .. pages()[n].name or "" end
+    return k
+  end
   for i = 1, 8 do local a = pages()[bank() * 8 + i]; k[i] = a and ((bank() * 8 + i == S.page and "*" or "") .. a.name) or "" end
   if S.steps and S.step and #mod.locks(S.step) > 0 then k[8] = "Clear step" end
   return k
 end
 function M.press(i)
   if i == 8 and M.keys()[8] == "Clear step" then pi.step("Step"); mod.unlock(S.step); return end
-  local n = bank() * 8 + i
-  if n == S.page then S.half = first() + 8 < #here().params and S.half + 1 or 1 else S.page, S.half = n, 1 end
+  local n = bank() * per() + (pi.one() and i - 4 or i)
+  if n == S.page then S.half = S.half < halves() and S.half + 1 or 1 else S.page, S.half = n, 1 end
 end
 -- STEP: the pads are the steps of the pattern. A tap sets or clears one. Hold one and
 -- turn a knob, and the knob stands there on this step only.
@@ -51,18 +58,19 @@ end
 -- The keys left and right go through the pages; so does the big encoder pushed sideways
 function M.arrow(d, sideways)
   if S.steps and bars() > 1 and not sideways then S.bar = ((S.bar or 0) + d) % bars(); S.step = nil; pi.redraw(); return end
-  local halves = math.ceil(#here().params / 8)
   local half = (S.half or 1) + d
-  if half >= 1 and half <= halves then S.half = half
+  if half >= 1 and half <= halves() then S.half = half
   else
     S.page = (S.page - 1 + d) % #pages() + 1
-    S.half = d > 0 and 1 or math.max(1, math.ceil(#here().params / 8))
+    S.half = d > 0 and 1 or halves()
   end
   pi.redraw()
 end
+-- The big encoder pressed: over one display or both
+function M.push() S.steps = false; pi.command("span") end
 -- Up and down turn the parameter that was touched last, shift in fine steps
 function M.wheel(d, shift)
-  if not param(S.hot or 1) then S.hot = 1 end
+  if not param(S.hot or 1) then S.hot = pi.one() and 5 or 1 end
   if param(S.hot or 1) then M.turn(param(S.hot or 1), -d * (shift and .005 or .02)) end
   pi.redraw()
 end
@@ -99,13 +107,18 @@ function M.knob(i, d) S.hot = i; local p = param(i); if p then M.turn(p, d) end 
 
 function M.draw(side)
   local L, P = kit.look(), kit.plugin()
+  local one = pi.one()
   g.rect(0, 24, 480, 28, L.colours[1])
-  if side == 1 then
+  if one then
+    kit.icon(7, 26, 24, L.icon, L.on, L.colours[1])
+    g.text(38, 44, 18, L.title ~= "" and L.title or P.name, L.on, "left", true, 230)
+    g.text(470, 43, 13, here().name .. (halves() > 1 and "  " .. S.half .. " of " .. halves() or ""), L.on, "right", true, 190)
+  elseif side == 1 then
     kit.icon(7, 26, 24, L.icon, L.on, L.colours[1])
     g.text(38, 44, 18, L.title ~= "" and L.title or P.name, L.on, "left", true, 230)
     g.text(470, 43, 13, L.about ~= "" and L.about or kit.family().name, L.on, "right", false, 190)
   else
-    local n = math.ceil(#here().params / 8)
+    local n = halves()
     g.text(10, 43, 15, here().name, L.on, "left", true)
     local right = n > 1 and ("Page " .. S.half .. " of " .. n) or ""
     if S.steps then
@@ -118,12 +131,13 @@ function M.draw(side)
   if scene() then
     local knobs = {}
     for i = 1, 8 do
-      local p = param(i)
+      local p = param(one and i + 4 or i)
       if p then
         local locked, by = S.steps and S.step and mod.lock(p, S.step), kit.movers(p)
         knobs[i] = { kit.name(p) .. (by[1] and "  " .. by[1].tag or ""), locked and pi.text(p, locked) or pi.text(p), v = locked or pi.live(p), colour = by[1] and by[1].colour or L.colours[1] }
       end
     end
+    if one then side = 1 end
     scene().draw(side)
     kit.strip(side, knobs, L.colours[1])
     return
@@ -136,7 +150,7 @@ function M.draw(side)
       local live, by = pi.live(p), kit.movers(p)
       local locked = S.steps and S.step and mod.lock(p, S.step)
       if locked then live, by = locked, {} end
-      local hot = (side - 1) * 4 + i == (S.hot or 1)
+      local hot = (side - 1) * 4 + i == (S.hot or (one and 5 or 1))
       g.text(x, 72, 14, kit.name(p), hot and L.text or L.soft, "center", true, 114)
       if hot then g.rect(x - 14, 77, 28, 2, L.colours[1], 1) end      -- what up and down turn
       if #by > 0 then

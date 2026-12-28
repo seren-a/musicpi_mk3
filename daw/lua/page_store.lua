@@ -255,7 +255,7 @@ function M.draw(side)
   elseif s.failed then kit.head("That did not work", "", 0xffb454)
   else
     local place, name = pi.focus()
-    kit.head(p and p.name or "", place and "Pad " .. place .. ": " .. name or "")
+    kit.head(p and p.name or "", place and place .. ": " .. name or "")
   end
   if s.busy then
     g.text(20, 90, 20, s.name or "", L.text, "left", true, 440)

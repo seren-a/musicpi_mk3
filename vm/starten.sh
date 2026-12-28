@@ -19,7 +19,7 @@ if [ "${1:-}" = --neu ] || [ ! -f "$fertig" ]; then
   echo "${2:-konsole}" > "$HOME/maschinepi/theme.txt"
   touch "$fertig"
 fi
-# Ton: ohne Tonausgabe steht in der DAW auch die Zeit still, PLAY läuft dann nicht los.
+# Ton einrichten.
 # Der Weg über PulseAudio geht überall, denn auch PipeWire bietet ihn an.
 fehlt=""; for p in libasound2-plugins pulseaudio-utils; do dpkg -s "$p" >/dev/null 2>&1 || fehlt="$fehlt $p"; done
 [ -z "$fehlt" ] || sudo apt-get install -y $fehlt
@@ -35,7 +35,7 @@ if pactl info >/dev/null 2>&1; then
   case "$(pactl list short sinks 2>/dev/null)" in
     ""|*auto_null*) echo "Achtung: Die VM hat keine Soundkarte. PLAY läuft, aber du hörst nichts. In UTM: VM ausschalten, bearbeiten, Gerät „Sound“ hinzufügen." ;;
   esac
-else echo "Achtung: Kein Ton in dieser VM, PLAY wird nicht loslaufen."; fi
+else echo "Achtung: Kein Ton in dieser VM, die DAW läuft stumm."; fi
 daw=${MASCHINEPI:-$(command -v maschinepi || echo /usr/local/bin/maschinepi)}
 [ -x "$daw" ] || { echo "DAW nicht gefunden. Bitte einmal: bash starten.sh --neu"; exit 1; }
 log="$HOME/musicpi-vm.log"; emu=""; app=""

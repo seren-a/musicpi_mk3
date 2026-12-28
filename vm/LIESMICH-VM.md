@@ -26,7 +26,7 @@ Beim ersten Mal holt das Skript die nötigen Pakete und spielt DAW und Theme ein
 - MIDI-Geräte wie der OXI: In UTM muss die VM ohne „Apple Virtualization“ angelegt sein, dann lassen sie sich über das USB-Symbol im VM-Fenster in die VM geben (nicht geprüft). Danach SETTINGS > Clock In oder Clock Out.
 - Klänge: BROWSER lädt in das gewählte Pad (weiß umrandet). D1 zeigt die Samples, am Anfang ist das leer, eigene kommen nach `~/maschinepi/samples`. D2 bis D4 zeigen Synths, Effekte und MIDI: anhaken mit Enter, installieren und laden mit D5.
 
-- Ton: Steht die Zeit nach PLAY still, findet die DAW keine Tonausgabe. `starten.sh` sagt beim Start, was fehlt. Hat die VM keine Soundkarte: VM ausschalten, in UTM bearbeiten und das Gerät „Sound“ hinzufügen.
+- Ton: Meldet die DAW „No sound card“, läuft alles, aber stumm. `starten.sh` sagt beim Start, was fehlt. Hat die VM keine Soundkarte: VM ausschalten, in UTM bearbeiten und das Gerät „Sound“ hinzufügen.
 
 ## TouchOSC
 - **Am Mac selbst** (einfachster Weg): TouchOSC für macOS, `ipad/MusicPI_Remote.tosc` öffnen, OSC-Verbindung 1: UDP, Host = IP der VM, Send 9000, Receive 9001. Geht mit UTMs Standardnetz („Gemeinsames Netzwerk“).

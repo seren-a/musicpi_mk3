@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true }
+local alone = { store = true, bluetooth = true, channel = true }
 
 local M = {}
 local function here() return pages[state.view] end
@@ -48,6 +48,7 @@ function M.draw(side)
   g.rect(0, 0, kit.W, kit.H, L.bg)
   if not ready() then
     local place, name = pi.focus()
+    local side = pi.one() and 1 or side
     if side == 1 and place and name ~= "" and name ~= "Empty" then
       g.text(240, 130, 17, name .. " did not start", L.text, "center", true)
       g.text(240, 154, 14, "Is it installed? BROWSER > Synths shows it, and can load another one.", L.soft, "center")
@@ -101,6 +102,7 @@ function M.button(name, shift)
   elseif name == "mod" then
     if state.view == "lfo" then state.kind = "lfo"; state.go("map") else state.go("lfo") end
   elseif name == "auto" then state.go("auto")
+  elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
   elseif name == "step" then with("step_key")
   elseif name == "plugin" then
     if shift then pi.command("editor") elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
