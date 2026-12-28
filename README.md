@@ -35,6 +35,7 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | STEP | die Pads werden die 16 Steps dieses Sounds, bei Samples genauso wie bei Synths. Bei einem Synth stellt Regler 1 die Note des Steps ein. Mehr als 16 Steps: Pfeiltasten |
 | PATTERN | alle Sounds der Gruppe untereinander. Ein Pattern gehört zur Gruppe |
 | SHIFT + PATTERN | **Metre**: Raster, Tuplet, Länge und Tempo je Pad, und wie ein neues Pattern einsetzt (siehe „Polymetrik“) |
+| NOTE RP | **Arp**: Arpeggiator und MIDI-Effekte des Pads. SHIFT + NOTE RP schaltet den Arpeggiator an und aus |
 | PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays |
 | CHANNEL | was in das Pad hineingeht und wohin es geht: MIDI, Audio, Sends, Ausgang |
 
@@ -132,6 +133,23 @@ D5 bis D8 legen fest, wann ein neu gewähltes Pattern einsetzt: **Now**, **Next 
 
 Kurze Pads wiederholen sich von selbst. Noten bleiben beim Ändern von Raster oder Länge liegen, wo sie sind: Was hinter dem Ende liegt, schweigt nur und kommt mit mehr Steps zurück. Zum Ansehen eines feinen Rasters auf der Patternseite **SHIFT + Regler 2 (Zoom)**: Ein Pad steht dann für 2, 4, 8 oder 16 Steps.
 
+## Arpeggiator und MIDI-Effekte
+**NOTE RP** öffnet die Seite Arp für das gewählte Pad, D2 **All pads** ändert alle Pads der Gruppe zusammen. Jedes Pad hat seinen eigenen Arpeggiator, sie laufen unabhängig voneinander. Er verarbeitet alles, was das Pad erreicht: KEYS, Pads, MIDI-Instrumente und die Noten des Patterns. Bei einem Sample ist er ein Note Repeat, solange das Pad gehalten wird.
+
+| Bedienung | |
+|---|---|
+| D3 **Arp**, D4 **Latch** | an und aus; Noten nach dem Loslassen halten |
+| 1 Order | Up, Down, Up + down, Random, As played, Chord |
+| 2 Rate, 3 Tuplet | 1/4 bis 1/64, dazu 3:2 bis 13:8 |
+| 4 Octaves, 5 Gate | 1 bis 4; 5 bis 200 % (über 100 % überlappen die Noten) |
+| 6 Start | **Song**: im Raster des Songs. **First key**: im Tempo des Songs ab der ersten Taste. **Free**: eigenes Tempo in Hz |
+| 7 Steps | Länge der Schrittfolge, 1 bis 16 |
+| **STEP** | die Pads sind die Schritte: antippen macht eine Pause daraus, halten und drehen verstimmt den Schritt um bis zu 24 Halbtöne |
+
+Rechts stehen die MIDI-Effekte vor dem Klang, zuerst die auf diesem Pad, darunter alle installierten: mit dem Nav-Rad wählen, D5 oder Nav drücken fügt hinzu oder entfernt, D6 öffnet ihre Regler, D7 schaltet sie aus, D8 holt weitere. Im BROWSER sind sie weiterhin auch.
+
+Bei der Aufnahme landen die gehaltenen Tasten im Pattern, nicht die Noten des Arpeggiators. Er spielt sie dann wieder, und die Einstellungen lassen sich später noch ändern.
+
 ## Dynamics: Gate und Kompressor je Kanal
 Im Mixer Kanal wählen, dann D7 **Add Dynamics**. Links die Kennlinie, Pegel und Reduktion, rechts die letzten gut zwei Sekunden: Eingang als Fläche, Ausgang als Linie, Reduktion von oben, geschlossenes Gate unten markiert. D1 und D2 wechseln zwischen Kompressor und Gate. Das Gate ist ab Werk aus (**Gate Range** aufdrehen). **Key Low Cut** nimmt Bass aus der Steuerung. Kein Look-ahead, also keine Latenz. Makros, LFOs, Automation und Locks gehen wie bei jedem Plugin.
 
@@ -186,6 +204,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.1.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.17.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.18.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

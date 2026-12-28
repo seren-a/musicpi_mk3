@@ -1161,10 +1161,10 @@ index 0000000..58f43a2
 +return kit
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..06f3716
+index 0000000..78f61df
 --- /dev/null
 +++ b/lua/main.lua
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,115 @@
 +-- What the two displays show and what the controls do. Every page is a script of
 +-- its own (page_*.lua) with some of these functions:
 +--   keys()            eight labels above the displays, "*" in front = lit
@@ -1180,10 +1180,10 @@ index 0000000..06f3716
 +local kit = require "kit"
 +local state = require "state"
 +local pages = {}
-+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre" } do pages[n] = require("page_" .. n) end
++for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp" } do pages[n] = require("page_" .. n) end
 +
 +-- These need no plugin and look the same whichever one is loaded
-+local alone = { store = true, bluetooth = true, channel = true, metre = true }
++local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true }
 +
 +local M = {}
 +local function here() return pages[state.view] end
@@ -1229,7 +1229,7 @@ index 0000000..06f3716
 +function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
 +function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
 +function M.pads() return ready() and with("pads") or nil end
-+function M.step_lamp() return state.view == "plugin" and state.steps == true end
++function M.step_lamp() return state.view == "plugin" and state.steps == true or state.view == "arp" and pages.arp.step_lamp() end
 +function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
 +function M.area() if ready() then return with("area") end end
 +function M.pointer(kind, ...) if ready() then if kind == "down" and not alone[state.view] then pi.step("Mouse") end; with("pointer", kind, ...); kit.forget() end end
@@ -1246,11 +1246,11 @@ index 0000000..06f3716
 +  if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
 +end
 +function M.pad(i, down)
-+  if not kit.plugin() then return end
++  if not ready() then return end
 +  if down then
 +    state.down[i] = true
 +    state.held = { pad = i, since = pi.time() }
-+    pi.step("Pad")
++    if not alone[state.view] then pi.step("Pad") end
 +    with("pad_down", i)
 +  else
 +    state.down[i] = nil
@@ -1269,6 +1269,7 @@ index 0000000..06f3716
 +  elseif name == "mod" then
 +    if state.view == "lfo" then state.kind = "lfo"; state.go("map") else state.go("lfo") end
 +  elseif name == "auto" then state.go("auto")
++  elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
 +  elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
 +  elseif name == "step" then with("step_key")
 +  elseif name == "plugin" then
@@ -1277,6 +1278,146 @@ index 0000000..06f3716
 +    local d = name == "arrowRight" and 1 or -1
 +    if shift then pi.next_plugin(d); state.reset(); pi.redraw() else with("arrow", d) end
 +  end
++end
++return M
+diff --git a/lua/page_arp.lua b/lua/page_arp.lua
+new file mode 100644
+index 0000000..613958b
+--- /dev/null
++++ b/lua/page_arp.lua
+@@ -0,0 +1,134 @@
++-- ARP: the arpeggiator of a pad and the MIDI effects in front of its sound.
++-- pi.arp() tells how it stands, pi.arp(key, value, all) changes it, all = every pad
++-- of the group. pi.midi_effects() is the list of what can be put in front.
++local kit = require "kit"
++local M = { all = false, row = 1, steps = false, held = {}, list = {} }
++local ROWS = 6
++local floor = math.floor
++
++local function set(key, value) pi.arp(key, value, M.all); pi.redraw() end
++local function build()
++  M.list = {}
++  for _, e in ipairs(pi.midi_effects()) do M.list[#M.list + 1] = e end
++  M.row = kit.clamp(M.row, 1, math.max(1, #M.list))
++end
++local function chosen() return M.list[M.row] end
++function M.enter() if store.revision() == 0 then store.run("list") end; M.steps, M.held = false, {}; build() end
++function M.keys()
++  local a, e = pi.arp(), chosen()
++  return { (M.all and "" or "*") .. "Pad", (M.all and "*" or "") .. "All pads", (a.on and "*" or "") .. "Arp", (a.latch and "*" or "") .. "Latch",
++    e and (e.slot and "Remove" or "Add") or "", e and e.slot and "Edit" or "", e and e.slot and (e.on and "*On" or "Off") or "", "Get more" }
++end
++local function add_or_remove()
++  local e = chosen()
++  if not e then return end
++  if e.slot then pi.arp("remove", e.slot, false) else pi.command("load " .. e.id) end
++  build()
++end
++function M.press(i)
++  local a, e = pi.arp(), chosen()
++  if i <= 2 then M.all = i == 2
++  elseif i == 3 then set("on", a.on and 0 or 1)
++  elseif i == 4 then set("latch", a.latch and 0 or 1)
++  elseif i == 5 then add_or_remove()
++  elseif i == 6 and e and e.slot then pi.arp("edit", e.slot, false)
++  elseif i == 7 and e and e.slot then pi.arp("bypass", e.slot, false); build()
++  elseif i == 8 then require("page_store").show(4); return require("state").go("store") end
++  pi.redraw()
++end
++function M.push() add_or_remove(); pi.redraw() end
++function M.wheel(d) M.row = kit.clamp(M.row + d, 1, math.max(1, #M.list)); pi.redraw() end
++
++local function turn(key, now, low, high, turns, per)
++  local n = kit.steps("arp " .. key, turns, per or 12)
++  if n ~= 0 then set(key, kit.clamp(now + n, low, high)) end
++end
++function M.knob(i, turns)
++  local a = pi.arp()
++  local moved = false
++  for s in pairs(M.held) do moved = true end
++  if M.steps and moved then                      -- a step is held: its semitones
++    local n = kit.steps("arp shift", turns, 16)
++    if n ~= 0 then for s in pairs(M.held) do M.held[s] = "turned"; set("shift" .. s, kit.clamp(a.shift[s] + n, -24, 24)) end end
++    return
++  end
++  if i == 1 then turn("mode", a.mode, 1, #a.modes, turns)
++  elseif i == 2 then if a.sync == 3 then set("hertz", kit.clamp(a.hertz * 2 ^ (turns * 4), .1, 50)) else turn("grid", a.grid, 1, #a.grids, turns, 8) end
++  elseif i == 3 then if a.sync ~= 3 then turn("tuplet", a.tuplet, 1, #a.tuplets, turns) end
++  elseif i == 4 then if a.pitched then turn("octaves", a.octaves, 1, 4, turns, 8) end
++  elseif i == 5 then set("gate", kit.clamp(a.gate + turns, .05, 2))
++  elseif i == 6 then turn("sync", a.sync, 1, 3, turns, 6)
++  elseif i == 7 then turn("length", a.length, 1, 16, turns, 16) end
++end
++function M.busy() return pi.arp().keys > 0 end
++function M.tick()
++  local now = store.revision() .. "/" .. pi.known() .. "/" .. pi.focus()
++  if now ~= M.seen or pi.time() - (M.at or 0) > .5 then M.seen, M.at = now, pi.time(); build() end
++  if pi.arp().keys > 0 then pi.redraw() end
++end
++
++-- STEP: the pads are the steps. A tap takes one out, held a knob moves its pitch.
++local function step_of(i) return (3 - (i - 1) // 4) * 4 + (i - 1) % 4 + 1 end      -- bottom left is the first
++function M.step_key() M.steps, M.held = not M.steps, {}; pi.redraw() end
++function M.step_lamp() return M.steps end
++function M.pads()
++  if not M.steps then return nil end
++  local a, r = pi.arp(), {}
++  for p = 1, 16 do local i = step_of(p); r[p] = i > a.length and { 0, false } or a.on and a.at == i and { 0xffffff, true } or { a.rests[i] and kit.neutral.line or kit.neutral.colours[1], not a.rests[i] } end
++  return r
++end
++function M.pad_down(p) local i = step_of(p); if M.steps then M.held[i] = "tap" end end
++function M.pad_up(p)
++  local i = step_of(p)
++  if M.steps and M.held[i] == "tap" then local a = pi.arp(); if i <= a.length then set("rest" .. i, a.rests[i] and 0 or 1) end end
++  M.held[i] = nil
++end
++
++local sync = { "Song", "First key", "Free" }
++local function sign(n) return n > 0 and "+" .. n or tostring(n) end
++function M.draw(side)
++  local L, a = kit.look(), pi.arp()
++  if side == 1 then
++    kit.head(a.place .. (a.name ~= "" and ": " .. a.name or ""), M.all and "Arp of all pads" or a.on and (a.keys > 0 and a.keys .. (a.keys == 1 and " key" or " keys") or "Hold a key") or "Arp is off")
++    local w, mid = 464 / 16, 128
++    g.line(8, mid, 472, mid, L.line)
++    for i = 1, 16 do
++      local x = 8 + (i - 1) * w
++      local inside = i <= a.length
++      local s = a.pitched and a.shift[i] or 0
++      local y = mid - s * 2.2
++      if a.at == i and a.on then g.rect(x, 72, w - 3, 130, L.high, 3) end
++      if not inside then g.rect(x + 3, mid - 2, w - 9, 4, L.panel, 2)
++      elseif a.rests[i] then g.rect(x + 3, y - 2, w - 9, 4, L.high, 2)
++      else
++        local long = math.min(1, a.gate) * (w - 5)
++        g.rect(x + 1, y - 9, math.max(4, long), 18, a.on and L.colours[1] or L.soft, 3)
++      end
++      if inside and s ~= 0 then g.text(x + w / 2 - 1, s > 0 and y - 13 or y + 22, 11, sign(s), L.text, "center", false, w) end
++      if (i - 1) % 4 == 0 then g.text(x + 2, 214, 10, i, L.soft) end
++    end
++    g.text(470, 64, 12, M.steps and (a.pitched and "Pads: steps. Hold one and turn for its pitch" or "Pads: steps") or "STEP: pads edit the steps", L.soft, "right", false, 400)
++    local free = a.sync == 3
++    kit.strip(1, { { "Order", a.modes[a.mode], v = (a.mode - 1) / (#a.modes - 1) },
++      free and { "Rate", string.format("%.1f Hz", a.hertz), v = math.log(a.hertz / .1) / math.log(500) } or { "Rate", a.grids[a.grid], v = (a.grid - 1) / (#a.grids - 1) },
++      free and { "Tuplet", "" } or { "Tuplet", a.tuplets[a.tuplet], v = (a.tuplet - 1) / (#a.tuplets - 1) },
++      { "Octaves", a.pitched and a.octaves or "One pitch", v = a.pitched and (a.octaves - 1) / 3 or 0 } }, L.colours[1])
++    return
++  end
++  kit.head("MIDI effects", "In front of the sound")
++  local first = kit.clamp(M.row - 3, 1, math.max(1, #M.list - ROWS + 1))
++  for r = 0, ROWS - 1 do
++    local e = M.list[first + r]
++    if e then
++      local y = 50 + r * 29
++      local on = first + r == M.row
++      if on then g.rect(0, y, 480, 28, L.high) end
++      if e.slot then g.circle(18, y + 14, 5, e.on and L.colours[1] or L.soft) end
++      g.text(34, y + 19, 15, e.name, e.slot and L.text or L.soft, "left", e.slot ~= nil, 300)
++      g.text(470, y + 19, 12, e.slot and (e.on and "On this pad" or "Switched off") or "", L.soft, "right")
++    end
++  end
++  if #M.list == 0 then g.text(240, 130, 16, "No MIDI effect installed yet", L.text, "center", true); g.text(240, 154, 14, "D8 Get more opens the browser.", L.soft, "center") end
++  kit.strip(2, { [5] = { "Gate", kit.percent(a.gate), v = a.gate / 2 }, [6] = { "Start", sync[a.sync], v = (a.sync - 1) / 2 }, [7] = { "Steps", a.length, v = a.length / 16 } }, L.colours[1])
 +end
 +return M
 diff --git a/lua/page_auto.lua b/lua/page_auto.lua
@@ -10697,6 +10838,303 @@ index 0000000..5ecf809
 +    std::map<std::pair<const void*, int>, Held> held_;   // pad and pitch
 +    double lastNote_ = -100;
 +};
+diff --git a/src/engine/PadArp.cpp b/src/engine/PadArp.cpp
+new file mode 100644
+index 0000000..a11e2e1
+--- /dev/null
++++ b/src/engine/PadArp.cpp
+@@ -0,0 +1,212 @@
++#include "PadArp.h"
++
++#include <algorithm>
++#include <cmath>
++
++namespace { constexpr double kTiny = 1.0e-7, kNever = -std::numeric_limits<double>::infinity(); constexpr int kLayerChannel = 16; }
++
++ArpSettings ArpSettings::valid() const
++{
++    auto r = *this;
++    const auto m = Metre { grid, tuplet }.valid();
++    r.grid = m.grid; r.tuplet = m.tuplet;
++    r.mode = static_cast<Mode>(juce::jlimit(0, static_cast<int>(kModes.size()) - 1, static_cast<int>(mode)));
++    r.sync = static_cast<Sync>(juce::jlimit(0, 2, static_cast<int>(sync)));
++    r.octaves = juce::jlimit(1, 4, octaves); r.length = juce::jlimit(1, kSteps, length);
++    r.hertz = std::isfinite(hertz) ? juce::jlimit(0.1, 50.0, hertz) : 8.0;
++    r.gate = std::isfinite(gate) ? juce::jlimit(0.05, 2.0, gate) : 0.5;
++    r.rests = rests & 0xffff;
++    for (auto& x : r.shift) x = juce::jlimit(-kMaxShift, kMaxShift, x);
++    return r;
++}
++
++juce::String ArpSettings::toString() const
++{
++    juce::StringArray w { juce::String(on ? 1 : 0), juce::String(latch ? 1 : 0), juce::String(static_cast<int>(mode)), juce::String(static_cast<int>(sync)),
++                          juce::String(grid), juce::String(tuplet), juce::String(octaves), juce::String(length), juce::String(hertz, 3), juce::String(gate, 3), juce::String(rests) };
++    for (const int x : shift) w.add(juce::String(x));
++    return w.joinIntoString(",");
++}
++
++std::optional<ArpSettings> ArpSettings::fromString(const juce::String& text)
++{
++    const auto w = juce::StringArray::fromTokens(text, ",", {});
++    if (w.size() != 11 + kSteps) return {};
++    ArpSettings s;
++    s.on = w[0].getIntValue() != 0; s.latch = w[1].getIntValue() != 0;
++    s.mode = static_cast<Mode>(juce::jlimit(0, 5, w[2].getIntValue())); s.sync = static_cast<Sync>(juce::jlimit(0, 2, w[3].getIntValue()));
++    s.grid = w[4].getIntValue(); s.tuplet = w[5].getIntValue(); s.octaves = w[6].getIntValue(); s.length = w[7].getIntValue();
++    s.hertz = w[8].getDoubleValue(); s.gate = w[9].getDoubleValue(); s.rests = w[10].getIntValue();
++    for (int i = 0; i < kSteps; ++i) s.shift[static_cast<size_t>(i)] = w[11 + i].getIntValue();
++    return s.valid();
++}
++
++void PadArp::set(const ArpSettings& s, bool pitched)
++{
++    const juce::SpinLock::ScopedLockType sl(lock_);
++    next_ = s.valid(); nextPitched_ = pitched;
++}
++
++void PadArp::put(const juce::MidiMessage& m, double t) noexcept { out_.addMidiMessage(m, juce::jmax(0.0, t - from_) / perSecond_, te::MPESourceID {}); }
++
++/** Ends what is due. Lengths are counted in run_, which goes on when the song jumps or stops. */
++void PadArp::silence(double before) noexcept
++{
++    for (auto& h : sounding_)
++        if (h.note >= 0 && h.until <= before + kTiny)
++        {
++            put(juce::MidiMessage::noteOff(1, h.note), from_ + juce::jmax(0.0, h.until - run_));
++            h.note = -1;
++        }
++}
++
++void PadArp::play(int n, int velocity, double t, double until) noexcept
++{
++    if (! juce::isPositiveAndBelow(n, 128)) return;
++    Held* free = nullptr;
++    for (auto& h : sounding_)
++    {
++        if (h.note == n) { put(juce::MidiMessage::noteOff(1, n), t); h.note = -1; }
++        if (h.note < 0 && free == nullptr) free = &h;
++    }
++    if (free == nullptr) return;
++    put(juce::MidiMessage::noteOn(1, n, static_cast<juce::uint8>(velocity)), t);
++    *free = { n, until - from_ + run_ };
++}
++
++void PadArp::note(int n, int velocity, double t) noexcept
++{
++    bool down = false;
++    for (int i = 0; i < numHeld_; ++i) down = down || held_[static_cast<size_t>(i)].down;
++    if (! down) numHeld_ = 0;                         // a new grip replaces what the latch holds
++    if (numHeld_ == 0) { index_ = hit_ = 0; origin_ = t; if (! wasSong_) last_ = kNever; }
++    for (int i = 0; i < numHeld_; ++i)
++        if (auto& k = held_[static_cast<size_t>(i)]; k.note == n) { k.velocity = velocity; k.down = true; return; }
++    if (numHeld_ < kKeys) held_[static_cast<size_t>(numHeld_++)] = { n, velocity, true };
++}
++
++void PadArp::release(int n) noexcept
++{
++    for (int i = 0; i < numHeld_; ++i)
++        if (auto& k = held_[static_cast<size_t>(i)]; k.note == n)
++        {
++            k.down = false;
++            if (s_.latch) return;
++            std::move(held_.begin() + i + 1, held_.begin() + numHeld_, held_.begin() + i);
++            --numHeld_;
++            return;
++        }
++}
++
++void PadArp::fire(double t, double step) noexcept
++{
++    const int at = static_cast<int>(index_++ % s_.length);
++    step_.store(at, std::memory_order_relaxed);
++    if ((s_.rests >> at & 1) != 0) return;            // the row of notes waits meanwhile
++    std::array<Key, kKeys> k = held_;
++    if (s_.mode != ArpSettings::Mode::Played) std::sort(k.begin(), k.begin() + numHeld_, [](const Key& a, const Key& b) { return a.note < b.note; });
++    const int octaves = pitched_ ? s_.octaves : 1, shift = pitched_ ? s_.shift[static_cast<size_t>(at)] : 0, all = numHeld_ * octaves;
++    const auto hit = hit_++;
++    const double until = t + juce::jmax(0.005, step * s_.gate);
++    if (s_.mode == ArpSettings::Mode::Chord)
++    {
++        for (int i = 0; i < numHeld_; ++i) { const auto& x = k[static_cast<size_t>(i)]; play(x.note + 12 * static_cast<int>(hit % octaves) + shift, x.velocity, t, until); }
++        return;
++    }
++    int i = 0;
++    switch (s_.mode)
++    {
++        case ArpSettings::Mode::Down: i = all - 1 - static_cast<int>(hit % all); break;
++        case ArpSettings::Mode::UpDown: { const int round = juce::jmax(1, 2 * all - 2); i = static_cast<int>(hit % round); if (i >= all) i = round - i; break; }
++        case ArpSettings::Mode::Random: i = random_.nextInt(all); break;
++        default: i = static_cast<int>(hit % all); break;
++    }
++    const auto& x = k[static_cast<size_t>(i % numHeld_)];
++    play(x.note + 12 * (i / numHeld_) + shift, x.velocity, t, until);
++}
++
++void PadArp::process(te::MidiMessageArray& buffer, bool playing, double songBeat, double beats, double beatsPerSecond) noexcept
++{
++    if (const juce::SpinLock::ScopedTryLockType sl(lock_); sl.isLocked()) { s_ = next_; pitched_ = nextPitched_; }
++    if (! s_.on && ! wasOn_) return;
++    if (beatsPerSecond <= 0 || beats <= 0) return;
++
++    // Counted along the song, or along time that never stops
++    const bool song = s_.sync == ArpSettings::Sync::Song && playing;
++    const double from = song ? songBeat : run_;
++    if (song != wasSong_ || std::abs(from - at_) > 1.0e-3) { last_ = kNever; if (! song) origin_ = from; }
++    if (wasPlaying_ && ! playing && s_.latch) numHeld_ = 0;
++    if (! s_.latch)                                   // the latch was let go
++        numHeld_ = static_cast<int>(std::remove_if(held_.begin(), held_.begin() + numHeld_, [](const Key& k) { return ! k.down; }) - held_.begin());
++    wasSong_ = song; wasPlaying_ = playing;
++    from_ = from; perSecond_ = beatsPerSecond;
++    const double to = at_ = from + beats;
++
++    out_.clear();
++    if (buffer.isAllNotesOff) { numHeld_ = 0; for (auto& h : sounding_) h.note = -1; }
++    if (! s_.on)
++    {
++        // Switched off: let go of everything and step aside
++        for (auto& h : sounding_) if (h.note >= 0) { put(juce::MidiMessage::noteOff(1, h.note), from); h.note = -1; }
++        for (auto& m : buffer) out_.add(m);
++        numHeld_ = 0; wasOn_ = false;
++        step_ = -1; keys_ = 0; run_ += beats;
++        out_.isAllNotesOff = buffer.isAllNotesOff;
++        buffer.swapWith(out_);
++        return;
++    }
++    wasOn_ = true;
++
++    const double step = s_.stepBeats(beatsPerSecond);
++    const auto due = [&](double cursor)
++    {
++        const double o = song ? 0.0 : origin_;
++        double t = o + std::ceil((cursor - 2 * kTiny - o) / step) * step;
++        while (t <= last_ + 1.0e-6) t += step;
++        return t;
++    };
++    double cursor = from;
++    for (int i = 0;;)
++    {
++        const double event = i < buffer.size() ? from + juce::jlimit(0.0, beats, buffer[i].getTimeStamp() * beatsPerSecond) : std::numeric_limits<double>::infinity();
++        const double next = numHeld_ > 0 ? due(cursor) : std::numeric_limits<double>::infinity();
++        if (event <= next + kTiny && i < buffer.size())
++        {
++            const auto& m = buffer[i++];
++            cursor = juce::jmax(cursor, event);
++            if (! m.isNoteOnOrOff() || m.getChannel() == kLayerChannel) { out_.add(m); continue; }
++            if (m.isNoteOn())
++            {
++                const bool first = numHeld_ == 0;
++                note(m.getNoteNumber(), m.getVelocity(), event);
++                // A hand that is a little late still gets the step it meant
++                if (const double line = std::floor(event / step) * step; first && song && s_.mode != ArpSettings::Mode::Chord
++                    && event - line > 1.0e-4 && event - line < 0.3 * step && line > last_ + 1.0e-6)
++                {
++                    silence(run_ + event - from);
++                    fire(event, step);
++                    last_ = line;
++                }
++                continue;
++            }
++            // One that began before the arpeggiator did has to end as well
++            bool known = false;
++            for (int k = 0; k < numHeld_; ++k) known = known || held_[static_cast<size_t>(k)].note == m.getNoteNumber();
++            if (known) release(m.getNoteNumber());
++            else if (std::none_of(sounding_.begin(), sounding_.end(), [&](const Held& h) { return h.note == m.getNoteNumber(); })) out_.add(m);
++            continue;
++        }
++        if (next >= to - kTiny) break;
++        silence(run_ + next - from);
++        fire(next, step);
++        last_ = next;
++        cursor = next;
++    }
++    silence(run_ + beats - 2 * kTiny);
++    run_ += beats;
++    if (numHeld_ == 0) step_.store(-1, std::memory_order_relaxed);
++    keys_.store(numHeld_, std::memory_order_relaxed);
++    out_.isAllNotesOff = buffer.isAllNotesOff;
++    out_.sortByTimestamp();
++    buffer.swapWith(out_);
++}
+diff --git a/src/engine/PadArp.h b/src/engine/PadArp.h
+new file mode 100644
+index 0000000..40464f1
+--- /dev/null
++++ b/src/engine/PadArp.h
+@@ -0,0 +1,73 @@
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <limits>
++#include <optional>
++
++#include <tracktion_engine/tracktion_engine.h>
++
++#include "Metre.h"
++
++namespace te = tracktion::engine;
++
++struct ArpSettings
++{
++    enum class Mode { Up, Down, UpDown, Random, Played, Chord };
++    enum class Sync { Song, Key, Hertz };           // on the beat, from the first key at the song's tempo, by itself
++    static constexpr std::array<const char*, 6> kModes { "Up", "Down", "Up + down", "Random", "As played", "Chord" };
++    static constexpr int kSteps = 16, kMaxShift = 24;
++
++    bool on = false, latch = false;
++    Mode mode = Mode::Up;
++    Sync sync = Sync::Song;
++    int grid = 2, tuplet = 0, octaves = 1, length = 16;
++    double hertz = 8, gate = 0.5;                    // gate: share of a step, above 1 the notes overlap
++    int rests = 0;                                   // a bit per step that is silent
++    std::array<int, kSteps> shift {};                // semitones per step
++
++    double stepBeats(double beatsPerSecond) const { return sync == Sync::Hertz ? beatsPerSecond / hertz : Metre { grid, tuplet }.stepBeats(); }
++    ArpSettings valid() const;
++    juce::String toString() const;
++    static std::optional<ArpSettings> fromString(const juce::String&);
++    bool operator==(const ArpSettings&) const = default;
++};
++
++/** Arpeggiator of one pad, on the audio thread. Everything that reaches the pad goes
++    through it: keys, pads, MIDI instruments and the steps of the pattern. */
++class PadArp
++{
++public:
++    /** pitched: false for a sample whose notes tell its layers apart; it only repeats. */
++    void set(const ArpSettings&, bool pitched);
++    void process(te::MidiMessageArray&, bool playing, double songBeat, double beats, double beatsPerSecond) noexcept;
++
++    int step() const { return step_.load(std::memory_order_relaxed); }     // that sounds, -1 if none
++    int keys() const { return keys_.load(std::memory_order_relaxed); }
++
++private:
++    struct Key { int note = -1, velocity = 0; bool down = false; };
++    struct Held { int note = -1; double until = 0; };
++    void note(int n, int velocity, double t) noexcept;
++    void release(int n) noexcept;
++    void fire(double t, double step) noexcept;
++    void play(int n, int velocity, double t, double until) noexcept;
++    void silence(double before) noexcept;
++    void put(const juce::MidiMessage&, double t) noexcept;
++
++    juce::SpinLock lock_;
++    ArpSettings next_, s_;
++    bool nextPitched_ = true, pitched_ = true;
++
++    static constexpr int kKeys = 32;
++    std::array<Key, kKeys> held_ {};                 // in the order they were played
++    int numHeld_ = 0;
++    std::array<Held, 64> sounding_ {};
++    te::MidiMessageArray out_;
++    bool wasOn_ = false, wasPlaying_ = false, wasSong_ = false;
++    double run_ = 0, at_ = 0, from_ = 0, perSecond_ = 2; // run_: beats that never jump
++    double origin_ = 0, last_ = -std::numeric_limits<double>::infinity();
++    juce::int64 index_ = 0, hit_ = 0;
++    juce::Random random_ { 0x5eed };
++    std::atomic<int> step_ { -1 }, keys_ { 0 };
++};
 diff --git a/src/engine/PluginCatalog.cpp b/src/engine/PluginCatalog.cpp
 index b800386..8672e54 100644
 --- a/src/engine/PluginCatalog.cpp
@@ -11023,7 +11461,7 @@ index 0000000..8c33f73
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RelayPlugin)
 +};
 diff --git a/src/engine/RoundRobinMidiPlugin.cpp b/src/engine/RoundRobinMidiPlugin.cpp
-index 0319182..eddfb30 100644
+index 0319182..b18f66a 100644
 --- a/src/engine/RoundRobinMidiPlugin.cpp
 +++ b/src/engine/RoundRobinMidiPlugin.cpp
 @@ -140,7 +140,7 @@ juce::String RoundRobinMidiPlugin::getSelectableDescription()
@@ -11040,7 +11478,7 @@ index 0319182..eddfb30 100644
  void RoundRobinMidiPlugin::applyToBuffer(const te::PluginRenderContext& context)
  {
 +    gate_.process(context);
-+    player.process(context);
++    player.process(context, sampleRate);
      if (context.bufferForMidiMessages != nullptr)
          remapMidiMessages(*context.bufferForMidiMessages);
  }
@@ -11077,7 +11515,7 @@ index b495855..5e0de5a 100644
      std::atomic<int> layerCount_ { 1 };
      std::atomic<int> policy_ { static_cast<int>(Policy::Disabled) };
 diff --git a/src/engine/SamplerInstrument.cpp b/src/engine/SamplerInstrument.cpp
-index e143d02..d4a81b5 100644
+index e143d02..545061a 100644
 --- a/src/engine/SamplerInstrument.cpp
 +++ b/src/engine/SamplerInstrument.cpp
 @@ -1,4 +1,6 @@
@@ -11247,6 +11685,15 @@ index e143d02..d4a81b5 100644
      configurePadTriggering(*pad, false);
 +    findPlayers();
      return true;
+ }
+ 
+@@ -932,7 +950,7 @@ void SamplerInstrument::trigger(int padIndex, float velocity)
+ 
+ void SamplerInstrument::releasePad(int padIndex)
+ {
+-    if (getTriggerMode(padIndex) == TriggerMode::HoldEnvelope)
++    if (getTriggerMode(padIndex) == TriggerMode::HoldEnvelope || getArp(padIndex).on)
+         stopPad(padIndex);
  }
  
 @@ -1220,6 +1238,14 @@ void SamplerInstrument::configurePadTriggering(PadInfo& pad, bool useUndoManager
@@ -11439,7 +11886,7 @@ index e143d02..d4a81b5 100644
              current = view.isStepOn(step);
          });
      }
-@@ -1710,11 +1789,215 @@ std::optional<bool> SamplerInstrument::toggleStep(int patternIndex, int padIndex
+@@ -1710,11 +1789,248 @@ std::optional<bool> SamplerInstrument::toggleStep(int patternIndex, int padIndex
      return newState;
  }
  
@@ -11556,6 +12003,29 @@ index e143d02..d4a81b5 100644
 +    return true;
 +}
 +
++ArpSettings SamplerInstrument::getArp(int padIndex) const { const auto* pad = getPad(padIndex); return pad != nullptr ? pad->arp : ArpSettings {}; }
++
++bool SamplerInstrument::setArp(int padIndex, const ArpSettings& s)
++{
++    auto* pad = getPad(padIndex);
++    if (pad == nullptr) return false;
++    pad->arp = s.valid();
++    if (pad->player != nullptr) pad->player->arp.set(pad->arp, isPitched(padIndex));
++    return true;
++}
++
++bool SamplerInstrument::isPitched(int padIndex) const
++{
++    const auto* pad = getPad(padIndex);
++    return pad != nullptr && (pad->instrument != nullptr || pad->sampler == nullptr || pad->sampler->getNumSounds() <= 1);
++}
++
++std::pair<int, int> SamplerInstrument::arpNow(int padIndex) const
++{
++    const auto* pad = getPad(padIndex);
++    return pad != nullptr && pad->player != nullptr && pad->arp.on ? std::pair { pad->player->arp.step(), pad->player->arp.keys() } : std::pair { -1, 0 };
++}
++
 +// ---- the players ----
 +
 +std::vector<SamplerInstrument*>& SamplerInstrument::all() { static std::vector<SamplerInstrument*> v; return v; }
@@ -11574,19 +12044,29 @@ index e143d02..d4a81b5 100644
 +    for (auto& pad : pads_)
 +    {
 +        if (pad.track == nullptr) continue;
-+        StepPlayer* player = pad.roundRobinMidi != nullptr ? &pad.roundRobinMidi->player : nullptr;
-+        if (player == nullptr)
-+            for (auto* p : pad.track->pluginList.getPlugins())
-+                if (p != nullptr && p->isEnabled() && !ChannelInsertUtils::isInfrastructurePlugin(p)) { player = &ModBank::of(*p, true)->player; break; }
++        // The first plugin that gets to see the notes. A MIDI effect in front of a
++        // sample comes before its round robin and wants the pattern too.
++        StepPlayer* player = nullptr;
++        for (auto* p : pad.track->pluginList.getPlugins())
++        {
++            if (p == nullptr || !p->isEnabled() || ChannelInsertUtils::isInfrastructurePlugin(p)) continue;
++            if (auto* pads = dynamic_cast<RoundRobinMidiPlugin*>(p)) player = &pads->player;
++            else player = &ModBank::of(*p, true)->player;
++            break;
++        }
 +        // Another one on the track may still have the job
 +        for (auto* p : pad.track->pluginList.getPlugins())
 +        {
-+            auto* bank = p != nullptr ? ModBank::of(*p, false) : nullptr;
-+            if (bank != nullptr && &bank->player != player && bank->player.clock() != nullptr) bank->player.setClock(nullptr);
++            if (p == nullptr) continue;
++            StepPlayer* other = nullptr;
++            if (auto* pads = dynamic_cast<RoundRobinMidiPlugin*>(p)) other = &pads->player;
++            else if (auto* bank = ModBank::of(*p, false)) other = &bank->player;
++            if (other != nullptr && other != player && other->clock() != nullptr) { other->setClock(nullptr); other->arp.set({}, true); }
 +        }
 +        const bool fresh = player != nullptr && player->clock() != clock_;
 +        if (fresh) player->setClock(clock_);
 +        if (fresh || pad.player != player) { pad.player = player; giveLoop(pad); }
++        if (player != nullptr) player->arp.set(pad.arp, isPitched(pad.index));
 +    }
 +}
 +
@@ -11655,7 +12135,7 @@ index e143d02..d4a81b5 100644
  void SamplerInstrument::setActivePatternIndex(int index)
  {
      if (numPatterns_ <= 0)
-@@ -1724,19 +2007,9 @@ void SamplerInstrument::setActivePatternIndex(int index)
+@@ -1724,19 +2040,9 @@ void SamplerInstrument::setActivePatternIndex(int index)
      if (newIndex == activePatternIndex_)
          return;
  
@@ -11678,7 +12158,7 @@ index e143d02..d4a81b5 100644
      for (auto& pad : pads_)
          if (pad.patternClip != nullptr)
              pad.patternBank.storePattern (activePatternIndex_,
-@@ -1744,36 +2017,24 @@ void SamplerInstrument::setActivePatternIndex(int index)
+@@ -1744,36 +2050,24 @@ void SamplerInstrument::setActivePatternIndex(int index)
  
      activePatternIndex_ = newIndex;
  
@@ -11724,7 +12204,7 @@ index e143d02..d4a81b5 100644
  }
  
  bool SamplerInstrument::clearPattern(int patternIndex)
-@@ -1817,35 +2078,74 @@ bool SamplerInstrument::deletePattern(int patternIndex)
+@@ -1817,35 +2111,74 @@ bool SamplerInstrument::deletePattern(int patternIndex)
      if (numPatterns_ <= 1)
          return clearPattern(patternIndex);
  
@@ -11781,8 +12261,8 @@ index e143d02..d4a81b5 100644
 +        for (auto& block : lane.blocks)
 +            if (block.patternIndex > patternIndex)
 +                --block.patternIndex;
-     }
- 
++    }
++
 +    if (activePatternIndex_ > patternIndex || activePatternIndex_ >= numPatterns_)
 +        --activePatternIndex_;
 +    sounding_ = activePatternIndex_;
@@ -11800,11 +12280,11 @@ index e143d02..d4a81b5 100644
 +        seq.removeAllNotes(nullptr);
 +        seq.removeAllControllers(nullptr);
 +        pad.patternBank.restorePattern(activePatternIndex_, seq);
-+    }
+     }
 +    clock_->renumber(activePatternIndex_);
 +    giveLoops(true);
 +    engine_.getKeyboardBank().removePatternSlot(patternIndex, activePatternIndex_);
-+
+ 
 +    if (wasSong)
 +        materializeSongTimeline();
 +    if (wasPlaying)
@@ -11816,7 +12296,7 @@ index e143d02..d4a81b5 100644
      return true;
  }
  
-@@ -1862,6 +2162,13 @@ double SamplerInstrument::getPlayheadStep() const
+@@ -1862,6 +2195,13 @@ double SamplerInstrument::getPlayheadStep() const
      if (stepCount <= 0)
          return 0.0;
  
@@ -11830,7 +12310,7 @@ index e143d02..d4a81b5 100644
      auto range = getPatternEditTimeRange();
      if (!range.has_value())
          return 0.0;
-@@ -1947,6 +2254,7 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
+@@ -1947,6 +2287,7 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
      // pass patternIndex = active pattern.
      stepsPerBar_ = stepsPerBar;
      bars_ = bars;
@@ -11838,7 +12318,7 @@ index e143d02..d4a81b5 100644
  
      const auto firstClipStart = [&]
      {
-@@ -1965,6 +2273,8 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
+@@ -1965,6 +2306,8 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
          if (pad.patternClip != nullptr)
              pad.patternClip->setLength(newLength, false);
  
@@ -11847,7 +12327,7 @@ index e143d02..d4a81b5 100644
      // Keep keyboard slots in lockstep — same coupling model as setActivePatternIndex.
      engine_.getKeyboardBank().setPatternLength(patternIndex, bars, stepsPerBar);
  
-@@ -1997,10 +2307,11 @@ namespace
+@@ -1997,10 +2340,11 @@ namespace
  
      // Copy every note from `src` into `dest`. Caller is expected to have
      // cleared `dest` first.
@@ -11861,7 +12341,7 @@ index e143d02..d4a81b5 100644
                           n->getVelocity(), n->getColour(), nullptr);
      }
  }
-@@ -2043,9 +2354,6 @@ void SamplerInstrument::materializeSongTimeline()
+@@ -2043,9 +2387,6 @@ void SamplerInstrument::materializeSongTimeline()
          beatsPerBar = juce::jmax(1, ts->numerator.get());
  
      const int nativeBars = juce::jmax(1, bars_);
@@ -11871,7 +12351,7 @@ index e143d02..d4a81b5 100644
      const int totalBars = getSongTotalBars();
  
      // Park position for the live clip: well past the song end so TE doesn't
-@@ -2096,13 +2404,15 @@ void SamplerInstrument::materializeSongTimeline()
+@@ -2096,13 +2437,15 @@ void SamplerInstrument::materializeSongTimeline()
                  {
                      auto& destSeq = newClip->getSequence();
                      clearMidiList(destSeq);
@@ -11889,7 +12369,7 @@ index e143d02..d4a81b5 100644
  
                      // Match the live-clip swing setup.
                      if (newClip->getGrooveTemplate().isEmpty())
-@@ -2114,6 +2424,15 @@ void SamplerInstrument::materializeSongTimeline()
+@@ -2114,6 +2457,15 @@ void SamplerInstrument::materializeSongTimeline()
              }
          }
      }
@@ -11905,7 +12385,7 @@ index e143d02..d4a81b5 100644
  }
  
  void SamplerInstrument::dematerializeSongTimeline()
-@@ -2136,6 +2455,8 @@ void SamplerInstrument::dematerializeSongTimeline()
+@@ -2136,6 +2488,8 @@ void SamplerInstrument::dematerializeSongTimeline()
          pad.materializedSlotClips.clear();
      }
  
@@ -11914,7 +12394,7 @@ index e143d02..d4a81b5 100644
      if (!anyMaterialized)
          return;
  
-@@ -2170,6 +2491,8 @@ void SamplerInstrument::updateMaterializedClipsForPattern(int patternIndex)
+@@ -2170,6 +2524,8 @@ void SamplerInstrument::updateMaterializedClipsForPattern(int patternIndex)
  {
      if (!juce::isPositiveAndBelow(patternIndex, numPatterns_))
          return;
@@ -11923,7 +12403,7 @@ index e143d02..d4a81b5 100644
  
      // Fast exit when nothing is materialized (the common Pattern-mode case).
      bool anyMaterialized = false;
-@@ -2427,6 +2750,12 @@ int SamplerInstrument::insertPattern(int atIndex)
+@@ -2427,6 +2783,12 @@ int SamplerInstrument::insertPattern(int atIndex)
      engine_.getKeyboardBank().insertPatternSlot(clampedAt);
  
      ++numPatterns_;
@@ -11936,7 +12416,7 @@ index e143d02..d4a81b5 100644
  
      // Mirror the scene-list widening that createPattern does, so per-track
      // slot counts survive round-tripping through Edit state.
-@@ -2443,6 +2772,12 @@ int SamplerInstrument::insertPattern(int atIndex)
+@@ -2443,6 +2805,12 @@ int SamplerInstrument::insertPattern(int atIndex)
      // so the live clip still references the same logical pattern.
      if (activePatternIndex_ >= clampedAt)
          ++activePatternIndex_;
@@ -11949,7 +12429,7 @@ index e143d02..d4a81b5 100644
  
      // Shift every song-block reference whose pattern was renumbered by the
      // insertion, across every lane.
-@@ -2502,6 +2837,9 @@ int SamplerInstrument::clonePattern(int srcIndex)
+@@ -2502,6 +2870,9 @@ int SamplerInstrument::clonePattern(int srcIndex)
      engine_.getKeyboardBank().snapshotPattern(srcIndex, perKeyboardNotes);
  
      insertPattern(destIndex);
@@ -11959,7 +12439,7 @@ index e143d02..d4a81b5 100644
  
      // Paint the captured notes into the freshly inserted bank slot.
      for (size_t padIdx = 0; padIdx < pads_.size(); ++padIdx)
-@@ -2521,6 +2859,8 @@ int SamplerInstrument::clonePattern(int srcIndex)
+@@ -2521,6 +2892,8 @@ int SamplerInstrument::clonePattern(int srcIndex)
      // Replay snapshotted keyboard notes into the newly inserted bank slot on
      // every keyboard slot — mirrors the per-pad replay loop above.
      engine_.getKeyboardBank().writePattern(destIndex, perKeyboardNotes);
@@ -11968,7 +12448,7 @@ index e143d02..d4a81b5 100644
  
      return destIndex;
  }
-@@ -2588,13 +2928,13 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2588,13 +2961,13 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
          & static_cast<unsigned>(SnapshotContent::Levels)) != 0;
      const bool levelsOnly = includeLevels && !includePatterns
                           && content == SnapshotContent::Levels;
@@ -11983,7 +12463,7 @@ index e143d02..d4a81b5 100644
          snapshot.gainDb = pad.volume != nullptr ? pad.volume->getVolumeDb() : 0.0f;
  
          if (!levelsOnly)
-@@ -2656,9 +2996,11 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2656,9 +3029,11 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
              PadSnapshot::PatternSnapshot ps;
              ps.patternIndex = pi;
              ps.channelIndex = pad.index;
@@ -11997,7 +12477,7 @@ index e143d02..d4a81b5 100644
              for (int step = 0; step < numSteps; ++step)
              {
                  if (view.isStepOn(step))
-@@ -2666,6 +3008,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2666,6 +3041,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
                      ps.steps.setBit(step);
                      ps.velocities[static_cast<size_t>(step)] =
                          static_cast<uint8_t>(juce::jlimit(midi::kVelocityMin, midi::kVelocityMax, view.getStepVelocity(step)));
@@ -12005,7 +12485,7 @@ index e143d02..d4a81b5 100644
                  }
              }
              snapshot.patterns.push_back(std::move(ps));
-@@ -2690,7 +3033,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2690,7 +3066,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
                      PadSnapshot::PatternSnapshot ps;
                      ps.patternIndex = pi;
                      ps.channelIndex = pad.index;
@@ -12014,7 +12494,7 @@ index e143d02..d4a81b5 100644
                      snapshot.patterns.push_back(std::move(ps));
                  }
              }
-@@ -2869,15 +3212,17 @@ void SamplerInstrument::timerCallback()
+@@ -2869,15 +3245,17 @@ void SamplerInstrument::timerCallback()
  {
      if (edit_ == nullptr || edit_->isLoading())
          return;
@@ -12035,7 +12515,7 @@ index e143d02..d4a81b5 100644
  
          // Silence any ringing samples when playback stops
          // (TE sends noteOff at clip boundaries, but stop mid-note needs explicit cutoff)
-@@ -2890,86 +3235,44 @@ void SamplerInstrument::timerCallback()
+@@ -2890,86 +3268,44 @@ void SamplerInstrument::timerCallback()
      if (!isPlaying)
          return;
  
@@ -12113,13 +12593,7 @@ index e143d02..d4a81b5 100644
 -    lastActivePadByGroup.fill(-1);
 -
 -    for (size_t padIndex = 0; padIndex < pads_.size(); ++padIndex)
-+    std::array<int, 9> winner {};
-+    winner.fill(-1);
-+    for (const int i : hit)
-+        if (const int group = pads_[static_cast<size_t>(i)].chokeGroup; group > 0 && group < static_cast<int>(winner.size()))
-+            winner[static_cast<size_t>(group)] = i;
-+    for (const int i : hit)
-     {
+-    {
 -        const auto& pad = pads_[padIndex];
 -        if (pad.patternClip == nullptr)
 -            continue;
@@ -12131,7 +12605,13 @@ index e143d02..d4a81b5 100644
 -    }
 -
 -    for (size_t padIndex = 0; padIndex < pads_.size(); ++padIndex)
--    {
++    std::array<int, 9> winner {};
++    winner.fill(-1);
++    for (const int i : hit)
++        if (const int group = pads_[static_cast<size_t>(i)].chokeGroup; group > 0 && group < static_cast<int>(winner.size()))
++            winner[static_cast<size_t>(group)] = i;
++    for (const int i : hit)
+     {
 -        auto& pad = pads_[padIndex];
 -        if (pad.patternClip == nullptr)
 -            continue;
@@ -12154,16 +12634,16 @@ index e143d02..d4a81b5 100644
      }
  }
  
-@@ -2999,6 +3302,8 @@ const juce::Identifier kPadPrimaryLayerVelocityCurveProp { "primaryLayerVelocity
+@@ -2999,6 +3335,8 @@ const juce::Identifier kPadPrimaryLayerVelocityCurveProp { "primaryLayerVelocity
  const juce::Identifier kPadPrimaryLayerVelocityMinimumProp { "primaryLayerVelocityMinimum" };
  const juce::Identifier kPadPrimaryLayerVelocityMaximumProp { "primaryLayerVelocityMaximum" };
  const juce::Identifier kPadGainDbProp { "gainDb" };
-+const juce::Identifier kPadMetresProp { "metres" };
++const juce::Identifier kPadMetresProp { "metres" }, kPadArpProp { "arp" };
 +const juce::Identifier kSwitchWhenProp { "switchWhen" }, kSwitchFromStartProp { "switchFromStart" };
  const juce::Identifier kPadRangeStartProp { "rangeStartSeconds" };
  const juce::Identifier kPadRangeEndProp { "rangeEndSeconds" };
  const juce::Identifier kPadNormalizationGainProp { "normalizationGainDb" };
-@@ -3039,12 +3344,17 @@ bool SamplerInstrument::serializePadsToState(juce::ValueTree& padsState,
+@@ -3039,12 +3377,18 @@ bool SamplerInstrument::serializePadsToState(juce::ValueTree& padsState,
      padsState.setProperty(kPadsRootNumPatternsProp, numPatterns_, nullptr);
      padsState.setProperty(kPadsRootStepsPerBarProp, stepsPerBar_, nullptr);
      padsState.setProperty(kPadsRootBarsProp, bars_, nullptr);
@@ -12177,11 +12657,12 @@ index e143d02..d4a81b5 100644
          padNode.setProperty(kPadNameProp, pad.name, nullptr);
 +        juce::StringArray metres;
 +        for (const auto& [pattern, metre] : pad.metres) metres.add(juce::String(pattern) + "=" + metre.toString());
++        if (pad.arp != ArpSettings {}) padNode.setProperty(kPadArpProp, pad.arp.toString(), nullptr);
 +        if (!metres.isEmpty()) padNode.setProperty(kPadMetresProp, metres.joinIntoString(";"), nullptr);
          padNode.setProperty(kPadChokeGroupProp, pad.chokeGroup, nullptr);
          padNode.setProperty(kPadTriggerModeProp,
                              static_cast<int>(pad.triggerMode), nullptr);
-@@ -3212,6 +3522,9 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
+@@ -3212,6 +3556,9 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
      // save files that lack these props still load cleanly.
      stepsPerBar_ = juce::jmax(1, static_cast<int>(padsState.getProperty(kPadsRootStepsPerBarProp, 16)));
      bars_        = juce::jmax(1, static_cast<int>(padsState.getProperty(kPadsRootBarsProp, 1)));
@@ -12191,10 +12672,11 @@ index e143d02..d4a81b5 100644
      numPatterns_ = juce::jmax(1, static_cast<int>(padsState.getProperty(kPadsRootNumPatternsProp, 1)));
      const int savedActiveIndex = juce::jlimit(0, numPatterns_ - 1,
          static_cast<int>(padsState.getProperty(kPadsRootActivePatternProp, 0)));
-@@ -3252,6 +3565,11 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
+@@ -3252,6 +3599,12 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
          if (pad.track != nullptr)
              pad.track->setName(pad.name);
  
++        pad.arp = ArpSettings::fromString(padNode.getProperty(kPadArpProp).toString()).value_or(ArpSettings {});
 +        pad.metres.clear();
 +        for (const auto& entry : juce::StringArray::fromTokens(padNode.getProperty(kPadMetresProp).toString(), ";", {}))
 +            if (const auto metre = Metre::fromString(entry.fromFirstOccurrenceOf("=", false, false)))
@@ -12203,7 +12685,7 @@ index e143d02..d4a81b5 100644
          // Restore choke group
          const int chokeGroup = padNode.getProperty(kPadChokeGroupProp, 0);
          pad.chokeGroup = juce::jlimit(-1, 8, chokeGroup);
-@@ -3368,6 +3686,10 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
+@@ -3368,6 +3721,10 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
      }
  
      activePatternIndex_ = savedActiveIndex;
@@ -12214,7 +12696,7 @@ index e143d02..d4a81b5 100644
  
      // Song-mode grid. Prefer the multi-lane format; fall back to the legacy
      // <song>/<slot> format by flattening into lane 0 with cumulative startBar.
-@@ -3457,6 +3779,8 @@ void SamplerInstrument::applySwing(float strength)
+@@ -3457,6 +3814,8 @@ void SamplerInstrument::applySwing(float strength)
          pad.patternClip->setGrooveStrength(clamped);
      }
  
@@ -12224,7 +12706,7 @@ index e143d02..d4a81b5 100644
      engine_.getKeyboardBank().applySwing(clamped);
  }
 diff --git a/src/engine/SamplerInstrument.h b/src/engine/SamplerInstrument.h
-index 70e478f..a66850d 100644
+index 70e478f..c5d95ad 100644
 --- a/src/engine/SamplerInstrument.h
 +++ b/src/engine/SamplerInstrument.h
 @@ -3,9 +3,13 @@
@@ -12241,11 +12723,12 @@ index 70e478f..a66850d 100644
  #include "PadPatternBank.h"
  #include "../control/HardwareConstants.h"
  
-@@ -74,13 +78,15 @@ public:
+@@ -74,13 +78,16 @@ public:
  
      struct PadInfo
      {
 +        std::map<int, Metre> metres;         // by pattern; without one it follows the group
++        ArpSettings arp;
 +        StepPlayer* player { nullptr };      // in the track's round robin or first plugin, only compared
          // --- Hot pointers first: touched on every trigger / audio-path query.
          // Keeping them at the front of the struct puts the fields the audio
@@ -12258,7 +12741,7 @@ index 70e478f..a66850d 100644
          te::VolumeAndPanPlugin* volume { nullptr };
          te::LevelMeterPlugin* meter { nullptr };
  
-@@ -109,6 +115,7 @@ public:
+@@ -109,6 +116,7 @@ public:
          // absorbs the bool for free.
          int index { -1 };                    // 0-15 pad index
          int midiNote { 0 };
@@ -12266,7 +12749,7 @@ index 70e478f..a66850d 100644
          int chokeGroup { 0 };                // -1 = self, 0 = none, 1-8 = groups
          TriggerMode triggerMode { TriggerMode::HoldEnvelope };
          float normalizationGainDb { 0.0f };
-@@ -128,6 +135,7 @@ public:
+@@ -128,6 +136,7 @@ public:
              int channelIndex { -1 };
              juce::BigInteger steps;
              std::vector<uint8_t> velocities; // MIDI 0-127, indexed by step
@@ -12274,7 +12757,7 @@ index 70e478f..a66850d 100644
          };
  
          struct LayerSnapshot
-@@ -146,6 +154,8 @@ public:
+@@ -146,6 +155,8 @@ public:
          int midiNote { 0 };
          std::vector<PatternSnapshot> patterns;
          bool hasSample { false };
@@ -12283,7 +12766,7 @@ index 70e478f..a66850d 100644
          juce::String sampleName;
          juce::File sampleFile;
          double sampleRate { 44100.0 };
-@@ -217,9 +227,14 @@ public:
+@@ -217,9 +228,14 @@ public:
  
      // Instrument plugin (replaces SamplerPlugin on the pad's track)
      bool hasInstrument(int padIndex) const;
@@ -12299,7 +12782,7 @@ index 70e478f..a66850d 100644
  
      // Triggering
      void trigger(int padIndex, float velocity = 1.0f);
-@@ -281,10 +296,40 @@ public:
+@@ -281,10 +297,48 @@ public:
      int createPattern(const juce::String& name = {});
      bool setStep(int patternIndex, int padIndex, int step, bool enabled);
      bool setStepVelocity(int patternIndex, int padIndex, int step, int velocity127);
@@ -12322,6 +12805,14 @@ index 70e478f..a66850d 100644
 +    int getStepCount(int patternIndex, int padIndex) const { return gridOf(patternIndex, padIndex).steps; }
 +    std::optional<Metre> getMetre(int patternIndex, int padIndex) const;
 +    bool setMetre(int patternIndex, int padIndex, std::optional<Metre>);
++    /** The arpeggiator of a pad, the same in all patterns. */
++    ArpSettings getArp(int padIndex) const;
++    bool setArp(int padIndex, const ArpSettings&);
++    /** False for a pad whose notes tell its samples apart. */
++    bool isPitched(int padIndex) const;
++    /** The step it is at and how many keys it holds. */
++    std::pair<int, int> arpNow(int padIndex) const;
++
 +    /** Where the pad is in its own steps, -1 while the pattern on show does not sound. */
 +    double getPlayheadStep(int padIndex) const;
 +    /** Where the notes of the pattern on show begin, 0 to 1. */
@@ -12340,7 +12831,7 @@ index 70e478f..a66850d 100644
      /** Which pattern index is being played/edited. Callback-triggered pad
          sequencing reads from this pattern. Clamped to [0, numPatterns-1]. */
      [[nodiscard]] int getActivePatternIndex() const noexcept { return activePatternIndex_; }
-@@ -485,6 +530,19 @@ private:
+@@ -485,6 +539,19 @@ private:
  
      void ensurePadPatternClip(PadInfo& pad);
  
@@ -12360,7 +12851,7 @@ index 70e478f..a66850d 100644
      std::vector<PadInfo> pads_;
      int selectedPad_ { -1 };
      int activePatternIndex_ { 0 };
-@@ -492,6 +550,7 @@ private:
+@@ -492,6 +559,7 @@ private:
      // One entry per pattern index. Parallel to numPatterns_: empty string =
      // "use the default Pattern N" so unnamed patterns cost nothing to store.
      std::vector<juce::String> patternNames_ { juce::String() };
@@ -12368,7 +12859,7 @@ index 70e478f..a66850d 100644
      int stepsPerBar_ { 16 };
      int bars_ { 1 };
      // Fresh songs start with 5 empty lanes (UI default). detach() reseeds to
-@@ -503,7 +562,6 @@ private:
+@@ -503,7 +571,6 @@ private:
      juce::ListenerList<Listener> listeners_;
  
      // UI feedback for pad trigger events (no audio triggering — TE handles that natively)
@@ -12376,7 +12867,7 @@ index 70e478f..a66850d 100644
      bool wasPlaying_ { false };
  
      // Meter reads are lock-free: te::LevelMeasurer::Client serializes
-@@ -512,6 +570,9 @@ private:
+@@ -512,6 +579,9 @@ private:
      // make the message thread block on the audio thread for no gain.
  
      bool ensureInfrastructure();
@@ -12386,7 +12877,7 @@ index 70e478f..a66850d 100644
      te::AudioTrack* createPadTrack(int padIndex, const juce::String& name);
      void restorePadTracksFromEdit();
      void setupTrackPlugins(PadInfo& pad);
-@@ -533,7 +594,6 @@ private:
+@@ -533,7 +603,6 @@ private:
  
      // Timer callback for UI feedback and choke-group pad-track triggering
      void timerCallback() override;
@@ -12601,10 +13092,10 @@ index 0000000..872100a
 +};
 diff --git a/src/engine/StepPlayer.cpp b/src/engine/StepPlayer.cpp
 new file mode 100644
-index 0000000..5109015
+index 0000000..c7beff1
 --- /dev/null
 +++ b/src/engine/StepPlayer.cpp
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,244 @@
 +#include "StepPlayer.h"
 +
 +#include <algorithm>
@@ -12767,12 +13258,14 @@ index 0000000..5109015
 +
 +void StepPlayer::prepare(te::Edit& edit) { tempo_ = std::make_unique<tracktion::tempo::Sequence::Position>(te::createPosition(edit.tempoSequence)); }
 +
-+void StepPlayer::process(const te::PluginRenderContext& c) noexcept
++void StepPlayer::process(const te::PluginRenderContext& c, double sampleRate) noexcept
 +{
 +    if (c.bufferForMidiMessages == nullptr || tempo_ == nullptr) return;
 +    tempo_->set(c.editTime.getStart());
 +    const double perSecond = tempo_->getTempo() / 60.0;
-+    process(*c.bufferForMidiMessages, c.isPlaying, tempo_->getBeats().inBeats(), c.editTime.getLength().inSeconds() * perSecond, perSecond);
++    const double beat = tempo_->getBeats().inBeats();
++    process(*c.bufferForMidiMessages, c.isPlaying, beat, c.editTime.getLength().inSeconds() * perSecond, perSecond);
++    arp.process(*c.bufferForMidiMessages, c.isPlaying, beat + PlayClock::shared().offset, c.bufferNumSamples / juce::jmax(1.0, sampleRate) * perSecond, perSecond);
 +}
 +
 +/** Ends the notes that are due before `before`. */
@@ -12849,10 +13342,10 @@ index 0000000..5109015
 +}
 diff --git a/src/engine/StepPlayer.h b/src/engine/StepPlayer.h
 new file mode 100644
-index 0000000..eab6c98
+index 0000000..f34230a
 --- /dev/null
 +++ b/src/engine/StepPlayer.h
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,107 @@
 +#pragma once
 +
 +#include <array>
@@ -12865,6 +13358,7 @@ index 0000000..eab6c98
 +#include <tracktion_engine/tracktion_engine.h>
 +
 +#include "Metre.h"
++#include "PadArp.h"
 +#include "StepTrig.h"
 +
 +namespace te = tracktion::engine;
@@ -12935,7 +13429,11 @@ index 0000000..eab6c98
 +    void clearLoops();
 +
 +    void prepare(te::Edit&);
-+    void process(const te::PluginRenderContext&) noexcept;
++    void process(const te::PluginRenderContext&, double sampleRate) noexcept;
++
++    /** Behind the pattern and the keys, in front of everything else. */
++    PadArp arp;
++
 +    void process(te::MidiMessageArray&, bool playing, double songBeat, double beats, double beatsPerSecond) noexcept;
 +
 +private:
@@ -13375,6 +13873,32 @@ index e694aac..620c545 100644
          return false;
  
      performed_ = true;
+diff --git a/src/engine/commands/SetArpCommand.h b/src/engine/commands/SetArpCommand.h
+new file mode 100644
+index 0000000..f9ea460
+--- /dev/null
++++ b/src/engine/commands/SetArpCommand.h
+@@ -0,0 +1,20 @@
++#pragma once
++
++#include <juce_data_structures/juce_data_structures.h>
++
++#include "../AudioEngine.h"
++#include "../SamplerInstrument.h"
++
++class SetArpCommand : public juce::UndoableAction
++{
++public:
++    SetArpCommand(AudioEngine& e, int pad, const ArpSettings& to) : engine_(e), pad_(pad), to_(to), from_(e.getSampler().getArp(pad)) {}
++    bool perform() override { return engine_.getSampler().setArp(pad_, to_); }
++    bool undo() override { return engine_.getSampler().setArp(pad_, from_); }
++    int getSizeInUnits() override { return 1; }
++
++private:
++    AudioEngine& engine_;
++    const int pad_;
++    const ArpSettings to_, from_;
++};
 diff --git a/src/engine/commands/SetMetreCommand.h b/src/engine/commands/SetMetreCommand.h
 new file mode 100644
 index 0000000..e38d729
@@ -15201,7 +15725,7 @@ index 0000000..67acd96
 +};
 diff --git a/src/engine/mod/ModBank.cpp b/src/engine/mod/ModBank.cpp
 new file mode 100644
-index 0000000..7272456
+index 0000000..93d5cbe
 --- /dev/null
 +++ b/src/engine/mod/ModBank.cpp
 @@ -0,0 +1,735 @@
@@ -15800,7 +16324,7 @@ index 0000000..7272456
 +void ModBank::beginBlock(const te::PluginRenderContext& pc, double sampleRate)
 +{
 +    gate_.process(pc);
-+    player.process(pc);
++    player.process(pc, sampleRate);
 +    if (!active_.load(std::memory_order_relaxed) || pc.bufferNumSamples <= 0) return;
 +    const double seconds = pc.bufferNumSamples / std::max(1.0, sampleRate);
 +    bool note = false;
@@ -16594,10 +17118,10 @@ index 0000000..c257846
 +}
 diff --git a/src/input/ExternalMidiRouter.cpp b/src/input/ExternalMidiRouter.cpp
 new file mode 100644
-index 0000000..1c12a17
+index 0000000..a08c60b
 --- /dev/null
 +++ b/src/input/ExternalMidiRouter.cpp
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,84 @@
 +#include "ExternalMidiRouter.h"
 +
 +bool ExternalMidiRouter::handle(const juce::MidiMessage& m, const juce::String& device)
@@ -16638,6 +17162,8 @@ index 0000000..1c12a17
 +        const int pad = m.getNoteNumber() - kFirstPadNote;
 +        if (m.isNoteOn() && pad >= 0 && pad < kNumPads && triggerPad)
 +            triggerPad(pad, m.getFloatVelocity());
++        if (m.isNoteOff() && pad >= 0 && pad < kNumPads && releasePad)
++            releasePad(pad);
 +        return false;
 +    }
 +
@@ -16682,10 +17208,10 @@ index 0000000..1c12a17
 +}
 diff --git a/src/input/ExternalMidiRouter.h b/src/input/ExternalMidiRouter.h
 new file mode 100644
-index 0000000..8ba86b0
+index 0000000..6c8f855
 --- /dev/null
 +++ b/src/input/ExternalMidiRouter.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,44 @@
 +#pragma once
 +
 +#include <array>
@@ -16710,6 +17236,7 @@ index 0000000..8ba86b0
 +    std::function<std::vector<TargetId>(const juce::String& device, int channel)> getListeners;
 +    std::function<void(TargetId, const juce::MidiMessage&)> sendToTarget;
 +    std::function<void(int padIndex, float velocity)> triggerPad;
++    std::function<void(int padIndex)> releasePad;
 +
 +    static constexpr int kPadChannel = 10;
 +    static constexpr int kFirstPadNote = 36;   // C2, the General MIDI kick
@@ -16848,10 +17375,10 @@ index c14df2e..6449e7a 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..534850f
+index 0000000..9b1c56d
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1239 @@
+@@ -0,0 +1,1247 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/DynamicsPlugin.h"
@@ -17479,6 +18006,14 @@ index 0000000..534850f
 +        if (links.metre) push(L, links.metre()); else lua_newtable(L);
 +        return 1;
 +    }
++    static int arp(lua_State* L) // arp([key, value, all]) : see page_arp.lua
++    {
++        auto& links = host(L).links_;
++        if (lua_gettop(L) >= 2) { if (links.setArp) links.setArp(luaL_checkstring(L, 1), luaL_checknumber(L, 2), lua_toboolean(L, 3)); return 0; }
++        if (links.arp) push(L, links.arp()); else lua_newtable(L);
++        return 1;
++    }
++    static int midiEffects(lua_State* L) { auto& links = host(L).links_; if (links.midiEffects) push(L, links.midiEffects()); else lua_newtable(L); return 1; }
 +    static double stepBeats(lua_State* L) { const auto s = host(L).links_.steps ? host(L).links_.steps() : ScriptHost::Links::Steps {}; return s.beats; }
 +    static mod::Lane laneOrNew(lua_State* L, te::AutomatableParameter& p)
 +    {
@@ -17700,7 +18235,7 @@ index 0000000..534850f
 +                                { "fill", fill }, { "text", text }, { "width", measure }, { "mix", mix }, { "alpha", alpha }, { nullptr, nullptr } };
 +        const luaL_Reg pi[] { { "plugin", plugin }, { "params", params }, { "base", base }, { "live", live }, { "rest", rest }, { "set", turn }, { "text", value },
 +                              { "default", fresh }, { "step", step }, { "toast", toast }, { "command", command }, { "next_plugin", nextPlugin }, { "setting", setting },
-+                              { "time", time }, { "playing", playing }, { "record", record }, { "let_go", letGo }, { "recording", recording }, { "steps", steps }, { "toggle_step", toggleStep }, { "focus", focus }, { "one", one }, { "channel", channel }, { "metre", metre }, { "known", known }, { "pattern", pattern }, { "redraw", redraw }, { "animate", animate }, { nullptr, nullptr } };
++                              { "time", time }, { "playing", playing }, { "record", record }, { "let_go", letGo }, { "recording", recording }, { "steps", steps }, { "toggle_step", toggleStep }, { "focus", focus }, { "one", one }, { "channel", channel }, { "metre", metre }, { "arp", arp }, { "midi_effects", midiEffects }, { "known", known }, { "pattern", pattern }, { "redraw", redraw }, { "animate", animate }, { nullptr, nullptr } };
 +        const luaL_Reg modulation[] { { "targets", targets }, { "assign", assign }, { "release", release }, { "map", map }, { "macro", macro }, { "lfo", lfo },
 +                                      { "lfo_now", lfoNow }, { "wave", wave }, { "waves", waves }, { "rates", rates }, { "lanes", lanes }, { "lane", lane },
 +                                      { "lock", lock }, { "locks", locks }, { "unlock", unlock }, { "lane_all", laneAll }, { "lane_gap", laneGap }, { "lane_length", laneLength }, { "lane_add", laneAdd }, { "lane_curve", laneCurve },
@@ -18093,10 +18628,10 @@ index 0000000..534850f
 +}
 diff --git a/src/script/ScriptHost.h b/src/script/ScriptHost.h
 new file mode 100644
-index 0000000..1ed8220
+index 0000000..413274e
 --- /dev/null
 +++ b/src/script/ScriptHost.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,134 @@
 +#pragma once
 +
 +#include <functional>
@@ -18141,6 +18676,8 @@ index 0000000..1ed8220
 +        std::function<void(bool group, const juce::String&, const juce::var&)> setChannel;
 +        std::function<juce::var()> metre;                       // of the chosen pad and its group
 +        std::function<void(const juce::String&, double, bool all)> setMetre;
++        std::function<juce::var()> arp, midiEffects;           // the same for its arpeggiator
++        std::function<void(const juce::String&, double, bool all)> setArp;
 +        std::function<juce::var()> known;                       // plugins the store does not know, in its form
 +        std::function<int()> knownRevision;
 +        class PluginStore* store = nullptr;             // may be missing
@@ -47271,10 +47808,10 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..0552e66 100644
+index 8e77905..2428670 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
-@@ -1,4 +1,8 @@
+@@ -1,11 +1,14 @@
  #include "UiHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/MidiClock.h"
@@ -47283,15 +47820,24 @@ index 8e77905..0552e66 100644
  
  #include <cmath>
  
-@@ -18,6 +22,7 @@
+ #include "tracktion_engine/tracktion_engine.h"
+ #include "../app/App.h"
+ #include "../control/HardwareConstants.h"
+-#include "../engine/Arpeggiator.h"
+ #include "../engine/MidiConstants.h"
+ #include "../engine/SamplerInstrument.h"
+ #include "../engine/SamplePreviewPlayer.h"
+@@ -18,20 +21,23 @@
  #include "components/OptionDialogComponent.h"
  #include "widget/ChannelDetailsWidget.h"
  #include "widget/EqualiserWidget.h"
 +#include "widget/MasterWidget.h"
  #include "widget/MixerWidget.h"
  #include "widget/PluginBrowserWidget.h"
- #include "widget/ArpDialog.h"
-@@ -27,11 +32,14 @@
+-#include "widget/ArpDialog.h"
+ #include "widget/PluginEditorWidget.h"
+ #include "../engine/ChannelInsertUtils.h"
+ #include "../engine/commands/InsertBuiltInPluginCommand.h"
  #include "widget/KeyboardWidget.h"
  #include "widget/PianoRollWidget.h"
  #include "../engine/KeyboardInstrumentBank.h"
@@ -47306,7 +47852,7 @@ index 8e77905..0552e66 100644
  #include "widget/PadOverviewWidget.h"
  #include "widget/PatternWidget.h"
  #include "widget/AudioEditorWidget.h"
-@@ -149,9 +157,9 @@ UiHost::UiHost()
+@@ -149,9 +155,9 @@ UiHost::UiHost()
    inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "pattern",
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
@@ -47318,7 +47864,7 @@ index 8e77905..0552e66 100644
            event.consumed = true;
        });
  
-@@ -176,7 +184,7 @@ UiHost::UiHost()
+@@ -176,7 +182,7 @@ UiHost::UiHost()
                    auto* targetList = resolvePluginList(safeThis->audio, *locator);
                    if (targetList == nullptr)
                        return;
@@ -47327,7 +47873,7 @@ index 8e77905..0552e66 100644
                    safeThis->audio.getUndoManager().beginNewTransaction();
                    safeThis->audio.getUndoManager().perform(
                        new InsertEffectPluginCommand(safeThis->audio, *targetList, desc, insertAt));
-@@ -217,29 +225,56 @@ UiHost::UiHost()
+@@ -217,29 +223,56 @@ UiHost::UiHost()
                    const auto* owner = equaliser->getOwnerTrack();
                    const juce::String channelName = owner != nullptr ? owner->getName()
                                                                       : juce::String("Master");
@@ -47390,7 +47936,7 @@ index 8e77905..0552e66 100644
                    initialChannel = track->itemID;
                exitKeyboardMode();
            }
-@@ -262,13 +297,7 @@ UiHost::UiHost()
+@@ -262,13 +295,7 @@ UiHost::UiHost()
            }
            if (keyboardModeActive_)
            {
@@ -47405,7 +47951,7 @@ index 8e77905..0552e66 100644
            }
            windowManager_.dismissAllDialogs();
            openSamplingWorkflow();
-@@ -389,11 +418,6 @@ UiHost::UiHost()
+@@ -389,11 +416,6 @@ UiHost::UiHost()
            if (keyboardModeActive_)
            {
                pw->navigateChannel(dir);
@@ -47417,10 +47963,30 @@ index 8e77905..0552e66 100644
                updateKeyboardWidget();
                windowManager_.refreshBars();
                event.consumed = true;
-@@ -551,23 +575,6 @@ UiHost::UiHost()
+@@ -533,38 +555,15 @@ UiHost::UiHost()
            event.consumed = true;
        });
  
+-  // noteRepeatArp: toggles the keyboard arpeggiator on/off. Shift+press
+-  // opens the ArpDialog for tweaking mode/rate/oct/gate. LED reflects
+-  // current arp state.
++  // NOTE REPEAT / ARP opens the page of the arpeggiator, with SHIFT it switches the
++  // one of the chosen pad on and off.
+   control.setButtonActive("noteRepeatArp", true);
+-  updateArpLed();
+   inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "noteRepeatArp",
+       [this](InputEvent& event) {
+           if (!event.metadata.contains("pressed") || !static_cast<bool>(event.metadata["pressed"])) return;
+-          const bool shift = event.metadata.contains("shift")
+-                          && static_cast<bool>(event.metadata["shift"]);
+-          if (shift)
+-              showArpDialog();
+-          else
+-              toggleArp();
+-          updateArpLed();
+-          event.consumed = true;
+-      });
+-
 -  // plugin: toggles the PluginEditorWidget on the Left panel for the
 -  // currently-active keyboard-bank plugin. libmk3 calls the button "plugin"
 -  // (see external/mk3/mk3_input_map.c) — the "pluginInstance" name used in
@@ -47435,13 +48001,13 @@ index 8e77905..0552e66 100644
 -          control.setButtonBrightness("plugin",
 -              pluginEditorOpen_ ? HardwareConstants::kLedMedium
 -                                : HardwareConstants::kLedDim);
--          event.consumed = true;
--      });
--
-   // View-priority pad handler: while keyboard mode is active, pad events
-   // become note on/off on the selected pad's track (or base-pitch shifts
-   // when Shift is held on pads 13..16). Consuming the event here keeps the
-@@ -580,6 +587,9 @@ UiHost::UiHost()
++          if (event.isShift()) toggleArp();
++          else if (scripts_ != nullptr && scriptPage() != nullptr && scripts_->view() == "arp") closeScripts();
++          else openScripts("arp");
+           event.consumed = true;
+       });
+ 
+@@ -580,6 +579,9 @@ UiHost::UiHost()
            const int padIndex = event.padIndex();
            if (padIndex < 0) return;
            const bool pressed = event.isPressed();
@@ -47451,7 +48017,7 @@ index 8e77905..0552e66 100644
            const bool shift = event.isShift();
            if (padIndex >= HardwareConstants::kPadCount)
                return;
-@@ -596,33 +606,34 @@ UiHost::UiHost()
+@@ -596,33 +598,34 @@ UiHost::UiHost()
  
                if (padIndex >= 12)
                {
@@ -47497,7 +48063,7 @@ index 8e77905..0552e66 100644
                            + stepLabel + "  (" + rangeLabel + ")");
                }
                return;
-@@ -633,23 +644,26 @@ UiHost::UiHost()
+@@ -633,23 +636,26 @@ UiHost::UiHost()
                return;
            }
  
@@ -47534,8 +48100,51 @@ index 8e77905..0552e66 100644
            if (! pressed && pitch < 0)
            {
                event.consumed = true;
-@@ -730,7 +744,7 @@ UiHost::UiHost()
-               && !arp.isActive())
+@@ -693,27 +699,10 @@ UiHost::UiHost()
+           if (pressed)
+               keyboardHeldPitches_[static_cast<size_t>(padIndex)] = pitch;
+ 
+-          // Route through the keyboard arp when it's on. Off = the arp's
+-          // noteOn/Off are never emitted (mode==Off short-circuits), so we
+-          // fall through to direct injection for the default behaviour.
+-          auto& arp = audio.getKeyboardArp();
+-          if (arp.isActive())
+-          {
+-              arp.setTrack(track);
+-              if (pressed) arp.noteOn(pitch, velocity);
+-              else         arp.noteOff(pitch);
+-          }
+-          else
+-          {
+-              if (pressed)
+-                  track->injectLiveMidiMessage(
+-                      juce::MidiMessage::noteOn(1, pitch, static_cast<juce::uint8>(velocity)),
+-                      {});
+-              else
+-                  track->injectLiveMidiMessage(
+-                      juce::MidiMessage::noteOff(1, pitch),
+-                      {});
+-          }
++          // The arpeggiator of the pad, if it is on, sits in its track
++          track->injectLiveMidiMessage(pressed
++              ? juce::MidiMessage::noteOn(1, pitch, static_cast<juce::uint8>(velocity))
++              : juce::MidiMessage::noteOff(1, pitch), {});
+ 
+           if (keyboardWidgetPtr_ != nullptr)
+               keyboardWidgetPtr_->setPadFlashed(padIndex, pressed, velocity);
+@@ -722,39 +711,30 @@ UiHost::UiHost()
+           // when recordArmed + transport is playing. Press captures the
+           // start beat + pitch + velocity; release computes the length
+           // and commits the note. Skipped during count-in (no capture
+-          // window yet) and when the arp is on (arp-emitted notes are
+-          // captured separately via the arp's noteEmittedCallback so
+-          // playback reproduces the arpeggiated output, not just the
+-          // held root).
+-          if (audio.isRecordArmed() && audio.isPlaying() && !audio.isCountingIn()
+-              && !arp.isActive())
++          // window yet). With the arpeggiator on that is the key held, not what
++          // it makes of it: the pattern goes through it again.
++          if (audio.isRecordArmed() && audio.isPlaying() && !audio.isCountingIn())
            {
                auto* edit = audio.getEdit();
 -              auto* mc = bank.getMidiClip();
@@ -47543,7 +48152,38 @@ index 8e77905..0552e66 100644
  
                if (mc != nullptr && edit != nullptr)
                {
-@@ -786,24 +800,12 @@ UiHost::UiHost()
+-                  // Compute current beat within the clip (looping across
+-                  // clip length so writes stay in bounds).
+-                  const auto transportPos = edit->getTransport().getPosition();
+-                  const auto beatsAbs = edit->tempoSequence.toBeats(transportPos);
+-                  const auto clipStartBeats = edit->tempoSequence.toBeats(
+-                      mc->getPosition().getStart());
+-                  const double clipLenBeats =
+-                      juce::jmax(0.001, mc->getLengthInBeats().inBeats());
+-                  double beatInClip = (beatsAbs - clipStartBeats).inBeats();
+-                  beatInClip = std::fmod(beatInClip, clipLenBeats);
+-                  if (beatInClip < 0) beatInClip += clipLenBeats;
++                  // Where the pad is in its own pattern, which has a length of its own
++                  const auto at = audio.getSampler().beatInPattern(focus.index(),
++                      edit->tempoSequence.toBeats(edit->getTransport().getPosition()).inBeats());
++                  const double clipLenBeats = audio.getSampler().gridOf(audio.getSampler().getActivePatternIndex(), focus.index()).beats();
++                  const double beatInClip = at.value_or(0.0);
+ 
+                   auto& pending = keyboardPendingRec_[static_cast<size_t>(padIndex)];
+                   if (pressed)
+                   {
+-                      pending.active   = true;
++                      pending.active   = at.has_value();
+                       pending.startBeat = beatInClip;
+                       pending.pitch    = pitch;
+                       pending.velocity = velocity;
+                   }
+-                  else if (pending.active)
++                  else if (pending.active && at.has_value())
+                   {
+                       double length = beatInClip - pending.startBeat;
+                       if (length <= 0)
+@@ -786,24 +766,12 @@ UiHost::UiHost()
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
  
@@ -47574,7 +48214,7 @@ index 8e77905..0552e66 100644
            event.consumed = true;
        });
  
-@@ -865,6 +867,12 @@ UiHost::UiHost()
+@@ -865,6 +833,12 @@ UiHost::UiHost()
            {
                auto dialog = std::make_unique<SettingsDialog>();
                dialog->setDismissCallback([this]() { windowManager_.dismissDialog(); });
@@ -47587,7 +48227,7 @@ index 8e77905..0552e66 100644
                windowManager_.showDialog(std::move(dialog));
            }
            event.consumed = true;
-@@ -895,7 +903,7 @@ UiHost::UiHost()
+@@ -895,7 +869,7 @@ UiHost::UiHost()
                if (padIndex >= 0 && padIndex < static_cast<int>(snapshots.size()))
                {
                    pads.selectPad(snapshots[static_cast<size_t>(padIndex)].id);
@@ -47596,7 +48236,7 @@ index 8e77905..0552e66 100644
                }
                event.consumed = true;
                return;
-@@ -951,8 +959,8 @@ UiHost::UiHost()
+@@ -951,8 +925,8 @@ UiHost::UiHost()
            // the transport reports playing but we must not capture yet.
            if (audio.isRecordArmed() && audio.isPlaying() && !audio.isCountingIn())
            {
@@ -47607,7 +48247,7 @@ index 8e77905..0552e66 100644
                int stepIndex = static_cast<int>(std::round(playhead)) % stepCount;
                if (stepIndex < 0) stepIndex += stepCount;
                const int patternIndex = pads.getActivePatternIndex();
-@@ -961,6 +969,7 @@ UiHost::UiHost()
+@@ -961,6 +935,7 @@ UiHost::UiHost()
                                     juce::jlimit(midi::kVelocityLiveMin, midi::kVelocityMax, static_cast<int>(velocity * 127.0f)));
            }
  
@@ -47615,7 +48255,7 @@ index 8e77905..0552e66 100644
            pads.trigger(padIndex, velocity);
            event.consumed = true;
        });
-@@ -983,10 +992,7 @@ UiHost::UiHost()
+@@ -983,10 +958,7 @@ UiHost::UiHost()
            auto& pads = audio.getSampler();
  
            if (!padIndex.has_value())
@@ -47626,7 +48266,7 @@ index 8e77905..0552e66 100644
  
            const int index = *padIndex;
            auto snapshots = pads.getPadsSnapshot(
-@@ -995,7 +1001,7 @@ UiHost::UiHost()
+@@ -995,39 +967,12 @@ UiHost::UiHost()
                return;
  
            pads.selectPad(snapshots[static_cast<size_t>(index)].id);
@@ -47635,16 +48275,39 @@ index 8e77905..0552e66 100644
        });
    });
  
-@@ -1009,7 +1015,7 @@ UiHost::UiHost()
-               return;
+   control.setControllerInputHandler(&controllerInput);
  
-           auto* edit = audio.getEdit();
+-  // Capture arp output into the keyboard bank's active MidiClip while
+-  // record is armed. Fires from the arp's timer (message thread).
+-  audio.getKeyboardArp().setNoteEmittedCallback(
+-      [this](int pitch, int velocity, double lengthBeats) {
+-          if (!audio.isRecordArmed() || !audio.isPlaying() || audio.isCountingIn())
+-              return;
+-
+-          auto* edit = audio.getEdit();
 -          auto* mc = audio.getKeyboardBank().getMidiClip();
-+          auto* mc = audio.getFocus().clip();
-           if (edit == nullptr || mc == nullptr)
-               return;
+-          if (edit == nullptr || mc == nullptr)
+-              return;
+-
+-          const auto beatsAbs = edit->tempoSequence.toBeats(edit->getTransport().getPosition());
+-          const auto clipStartBeats = edit->tempoSequence.toBeats(mc->getPosition().getStart());
+-          const double clipLenBeats = juce::jmax(0.001, mc->getLengthInBeats().inBeats());
+-          double beatInClip = (beatsAbs - clipStartBeats).inBeats();
+-          beatInClip = std::fmod(beatInClip, clipLenBeats);
+-          if (beatInClip < 0) beatInClip += clipLenBeats;
+-
+-          mc->getSequence().addNote(
+-              pitch,
+-              tracktion::BeatPosition::fromBeats(beatInClip),
+-              tracktion::BeatDuration::fromBeats(juce::jmax(1.0 / 64.0, lengthBeats)),
+-              juce::jlimit(midi::kVelocityLiveMin, midi::kVelocityMax, velocity),
+-              /*colour*/ 0,
+-              nullptr);
+-      });
  
-@@ -1356,11 +1362,21 @@ UiHost::UiHost()
+   // Default bindings for transport control
+   auto bindTransportActions = [this]() {
+@@ -1356,11 +1301,21 @@ UiHost::UiHost()
    control.setButtonActive("tapMetro", true);
    control.endLedBatch();
  
@@ -47666,7 +48329,7 @@ index 8e77905..0552e66 100644
    setWantsKeyboardFocus(true);
    grabKeyboardFocus();
  }
-@@ -1368,6 +1384,11 @@ UiHost::UiHost()
+@@ -1368,6 +1323,11 @@ UiHost::UiHost()
  UiHost::~UiHost()
  {
    audio.removeListener(this);
@@ -47678,7 +48341,7 @@ index 8e77905..0552e66 100644
  
    // 1. Stop the display/bar refresh timer first. After this point no more
    //    display frames or LED writes originate from the message thread.
-@@ -1376,6 +1397,8 @@ UiHost::~UiHost()
+@@ -1376,6 +1336,8 @@ UiHost::~UiHost()
    // 2. Detach input sources so nothing can post events into a dying host.
    keyboardInput.stop();
    midiInput.stop();
@@ -47687,7 +48350,7 @@ index 8e77905..0552e66 100644
  
    // 3. Clear the MK3 displays to black — visible shutdown signal, bounded
    //    by libusb's two bulk-transfer timeouts (~2 s worst case). LEDs stay in
-@@ -1392,6 +1415,9 @@ UiHost::~UiHost()
+@@ -1392,6 +1354,9 @@ UiHost::~UiHost()
  
  void UiHost::editAboutToBeReplaced()
  {
@@ -47697,7 +48360,7 @@ index 8e77905..0552e66 100644
    windowManager_.notifyEditAboutToBeReplaced();
    notifyStashedWidgets(true);
  }
-@@ -1399,17 +1425,26 @@ void UiHost::editAboutToBeReplaced()
+@@ -1399,17 +1364,26 @@ void UiHost::editAboutToBeReplaced()
  void UiHost::editReplaced()
  {
    windowManager_.notifyEditReplaced();
@@ -47724,7 +48387,7 @@ index 8e77905..0552e66 100644
  }
  
  void UiHost::notifyStashedWidgets(bool beforeReplacement)
-@@ -1425,7 +1460,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
+@@ -1425,7 +1399,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
        audioRecorderStashLeft_.get(),
        audioRecorderStashRight_.get(),
        sliceDetailsStashRight_.get(),
@@ -47735,7 +48398,7 @@ index 8e77905..0552e66 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,6 +1511,73 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,6 +1450,75 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
@@ -47774,6 +48437,8 @@ index 8e77905..0552e66 100644
 +    audio.getSampler().trigger(pad, velocity);
 +  };
 +
++  externalMidi_.releasePad = [this](int pad) { audio.getSampler().releasePad(pad); };
++
 +  midiInput.setClockSink([this](const juce::String& device, const juce::MidiMessage& m)
 +  {
 +    return audio.getMidiClock().receive(device, m, juce::Time::getMillisecondCounterHiRes() * 0.001);
@@ -47809,7 +48474,7 @@ index 8e77905..0552e66 100644
  void UiHost::timerCallback()
  {
      const double callbackStarted = performanceLoggingEnabled_
-@@ -1528,6 +1632,9 @@ void UiHost::timerCallback()
+@@ -1528,6 +1573,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -47819,7 +48484,7 @@ index 8e77905..0552e66 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -1643,7 +1750,7 @@ void UiHost::showSampleBrowser()
+@@ -1643,7 +1691,7 @@ void UiHost::showSampleBrowser()
      sampleBrowser_->setSelectLabels("Load", "Open");
      sampleBrowser_->setPathDisplayName("samples");
      sampleBrowser_->setDefaultRootDirectory(DataPaths::getSamplesDir());
@@ -47828,7 +48493,7 @@ index 8e77905..0552e66 100644
      sampleBrowser_->setOnBrowseModeChanged([this](SampleBrowserComponent::BrowseMode mode)
      {
          audio.getUiState().setProperty(
-@@ -1665,15 +1772,11 @@ void UiHost::showSampleBrowser()
+@@ -1665,15 +1713,11 @@ void UiHost::showSampleBrowser()
          {
              if (safeThis == nullptr)
                  return;
@@ -47849,7 +48514,7 @@ index 8e77905..0552e66 100644
          });
      });
      sampleBrowser_->setOnCancel([safeThis]() mutable
-@@ -1715,8 +1818,31 @@ void UiHost::showSampleBrowser()
+@@ -1715,8 +1759,31 @@ void UiHost::showSampleBrowser()
                                             : SampleBrowserComponent::BrowseMode::Folders);
      sampleBrowser_->setSampleIndex(sampleIndexer_->snapshot());
      sampleBrowser_->setScanning(sampleIndexer_->isScanning());
@@ -47881,7 +48546,7 @@ index 8e77905..0552e66 100644
  }
  
  void UiHost::hideSampleBrowser()
-@@ -1724,14 +1850,20 @@ void UiHost::hideSampleBrowser()
+@@ -1724,14 +1791,20 @@ void UiHost::hideSampleBrowser()
      if (sampleBrowser_ == nullptr)
          return;
  
@@ -47902,7 +48567,7 @@ index 8e77905..0552e66 100644
      grabKeyboardFocus();
  }
  
-@@ -1980,9 +2112,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
+@@ -1980,9 +2053,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
      details->setOnSetInstrumentRequested([this](int padIndex) {
          showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
              [this, padIndex](const juce::PluginDescription& desc) {
@@ -47914,7 +48579,7 @@ index 8e77905..0552e66 100644
              });
      });
      details->setOnClearInstrumentRequested([this](int padIndex) {
-@@ -2163,6 +2294,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2163,6 +2235,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
          return;
      }
  
@@ -47922,7 +48587,7 @@ index 8e77905..0552e66 100644
      showSampleBrowser();
  
      // Override the file-chosen callback to load onto the specific pad
-@@ -2187,9 +2319,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2187,9 +2260,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
                                 : juce::String("Could not add layer"));
                      return;
                  }
@@ -47934,7 +48599,7 @@ index 8e77905..0552e66 100644
                  safeThis->windowManager_.showToast(DisplaySide::Left, ToastKind::Success,
                      "Pad " + juce::String(padId + 1) + ": "
                          + file.getFileNameWithoutExtension());
-@@ -2283,6 +2414,7 @@ void UiHost::openFilePreviewOnRight()
+@@ -2283,6 +2355,7 @@ void UiHost::openFilePreviewOnRight()
      rawPreview->setOnRenameRequested([browser](const juce::File& file) {
          browser->beginRename(file);
      });
@@ -47942,7 +48607,7 @@ index 8e77905..0552e66 100644
      rawPreview->setOnDeleteRequested([this, browser](const juce::File& file) {
          pushDeleteConfirm(file, browser);
      });
-@@ -2318,7 +2450,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
+@@ -2318,7 +2391,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
  {
      showOptionDialog(
          "Load Project",
@@ -47951,7 +48616,7 @@ index 8e77905..0552e66 100644
          {
              OptionDialogComponent::Button{
                  .label = "Load",
-@@ -2381,6 +2513,7 @@ void UiHost::dismissFileDialog()
+@@ -2381,6 +2454,7 @@ void UiHost::dismissFileDialog()
  std::unique_ptr<PatternWidget> UiHost::createPatternWidget()
  {
      auto widget = std::make_unique<PatternWidget>();
@@ -47959,7 +48624,7 @@ index 8e77905..0552e66 100644
      widget->setOnPianoRollRequested(
          [this]() { openPianoRollForSelectedChannel(); });
      return widget;
-@@ -2396,27 +2529,11 @@ void UiHost::openPianoRollForSelectedChannel()
+@@ -2396,27 +2470,11 @@ void UiHost::openPianoRollForSelectedChannel()
      if (pattern == nullptr)
          return;
  
@@ -47992,7 +48657,7 @@ index 8e77905..0552e66 100644
  
      if (midiClip == nullptr)
          return;
-@@ -2443,65 +2560,30 @@ void UiHost::enterKeyboardMode()
+@@ -2443,65 +2501,30 @@ void UiHost::enterKeyboardMode()
      keyboardModeActive_ = true;
      updateKeyboardLed();
  
@@ -48075,7 +48740,7 @@ index 8e77905..0552e66 100644
      });
  
      windowManager_.open(std::move(widget), DisplaySide::Right);
-@@ -2516,20 +2598,14 @@ void UiHost::exitKeyboardMode()
+@@ -2516,20 +2539,13 @@ void UiHost::exitKeyboardMode()
      updateKeyboardLed();
      updateFixedVelocityLed();
  
@@ -48085,9 +48750,9 @@ index 8e77905..0552e66 100644
 -    // Cut any ringing voices on the keyboard track so notes don't sustain
 -    // after the mode flips off.
 -    auto& bank = audio.getKeyboardBank();
-+    // Cut any ringing voices so notes don't sustain after the mode flips off.
-     audio.getKeyboardArp().allNotesOff();
+-    audio.getKeyboardArp().allNotesOff();
 -    auto* track = bank.getTrack();
++    // Cut any ringing voices so notes don't sustain after the mode flips off.
      for (size_t i = 0; i < keyboardHeldPitches_.size(); ++i)
      {
          auto& pitch = keyboardHeldPitches_[i];
@@ -48100,7 +48765,7 @@ index 8e77905..0552e66 100644
          pitch = -1;
          keyboardPendingRec_[i].active = false;
      }
-@@ -2554,33 +2630,67 @@ void UiHost::emergencyPanic()
+@@ -2554,33 +2570,67 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -48183,7 +48848,7 @@ index 8e77905..0552e66 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2708,8 @@ void UiHost::updateModeLeds()
+@@ -2598,7 +2648,8 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -48193,7 +48858,7 @@ index 8e77905..0552e66 100644
                           + (stepModeActive ? "step" : "no-step");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2728,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2668,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -48202,7 +48867,7 @@ index 8e77905..0552e66 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2748,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2688,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -48210,7 +48875,7 @@ index 8e77905..0552e66 100644
      control.endLedBatch();
  }
  
-@@ -2658,7 +2770,7 @@ juce::String UiHost::describeCurrentPadSource() const
+@@ -2658,38 +2710,14 @@ juce::String UiHost::describeCurrentPadSource() const
      // Legacy helper — the widget now reads slot info directly from the bank
      // via updateKeyboardWidget. Kept for other call sites that may still
      // want a source label.
@@ -48219,7 +48884,41 @@ index 8e77905..0552e66 100644
  }
  
  void UiHost::toggleArp()
-@@ -2703,18 +2815,11 @@ void UiHost::togglePluginEditor()
+ {
+-    auto& arp = audio.getKeyboardArp();
+-    auto cur = arp.getSettings();
+-    cur.mode = (cur.mode == Arpeggiator::Mode::Off)
+-        ? Arpeggiator::Mode::Up : Arpeggiator::Mode::Off;
+-    arp.setSettings(cur);
+-    windowManager_.showToast(DisplaySide::Right,
+-        ToastKind::Info,
+-        cur.mode == Arpeggiator::Mode::Off ? "Arp off" : "Arp on");
+-}
+-
+-void UiHost::showArpDialog()
+-{
+-    if (windowManager_.hasDialog()) { windowManager_.dismissDialog(); return; }
+-    auto dialog = std::make_unique<ArpDialog>();
+-    dialog->setDismissCallback([this]() {
+-        windowManager_.dismissDialog();
+-        updateArpLed();
+-    });
+-    windowManager_.showDialog(std::move(dialog));
+-}
+-
+-void UiHost::updateArpLed()
+-{
+-    const bool active = audio.getKeyboardArp().isActive();
+-    control.setButtonBrightness("noteRepeatArp",
+-        active ? HardwareConstants::kLedBright
+-               : HardwareConstants::kLedDim);
++    const bool on = ! audio.getSampler().getArp(audio.getFocus().index()).on;
++    setArp("on", on ? 1 : 0, false);
++    windowManager_.showToast(DisplaySide::Right, ToastKind::Info, "Pad " + audio.getFocus().place() + (on ? ": Arp on" : ": Arp off"));
+ }
+ 
+ void UiHost::togglePluginEditor()
+@@ -2703,18 +2731,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -48240,7 +48939,7 @@ index 8e77905..0552e66 100644
          return;
      }
  
-@@ -2753,6 +2858,12 @@ public:
+@@ -2753,6 +2774,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -48254,7 +48953,7 @@ index 8e77905..0552e66 100644
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..ced8bc2 100644
+index 5b64b5f..b06c44d 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
 @@ -2,13 +2,17 @@
@@ -48305,7 +49004,7 @@ index 5b64b5f..ced8bc2 100644
    std::unique_ptr<Widget> keyboardStashRight_;
  
    // Pending MIDI-record state per pad: when a key is pressed in keyboard
-@@ -103,6 +116,49 @@ private:
+@@ -103,6 +116,52 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -48344,6 +49043,9 @@ index 5b64b5f..ced8bc2 100644
 +  te::AudioTrack* sendOnShow();
 +  void openSend(int index);
 +  juce::var metreState();
++  juce::var arpState();
++  juce::var midiEffects();
++  void setArp(const juce::String& key, double value, bool all);
 +  void setMetre(const juce::String& key, double value, bool all);
 +  juce::String metreKey_;
 +  juce::uint32 metreTime_ = 0;
@@ -48355,7 +49057,16 @@ index 5b64b5f..ced8bc2 100644
    juce::String lastModeLedSignature_;
    int modeLedRefreshTicks_ { 0 };
    juce::String describeCurrentPadSource() const;
-@@ -182,6 +238,14 @@ private:
+@@ -116,8 +175,6 @@ private:
+ 
+   // Arpeggiator controls wired to the noteRepeatArp button.
+   void toggleArp();
+-  void showArpDialog();
+-  void updateArpLed();
+ 
+   // Piano-roll toggle: navPush in keyboard mode opens the piano roll for
+   // the selected instrument channel; navPush again closes it.
+@@ -182,6 +239,14 @@ private:
    // and later Browser presses cannot dereference a stale component.
    juce::Component::SafePointer<SampleBrowserComponent> sampleBrowser_;
    std::unique_ptr<Widget> sampleBrowserStashLeft_;
@@ -48372,10 +49083,10 @@ index 5b64b5f..ced8bc2 100644
    juce::Image frameBuffer_;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..95daadd
+index 0000000..df8e94f
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,669 @@
+@@ -0,0 +1,756 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -48399,6 +49110,8 @@ index 0000000..95daadd
 +#include "widget/PatternWidget.h"
 +#include "widget/EqualiserWidget.h"
 +#include "widget/ScriptPage.h"
++#include "../engine/commands/RemovePluginCommand.h"
++#include "../engine/commands/SetArpCommand.h"
 +#include "../engine/commands/SetMetreCommand.h"
 +#include "components/SampleBrowserComponent.h"
 +
@@ -48501,6 +49214,87 @@ index 0000000..95daadd
 +            else if (key == "speed") m->speed = n - 1;
 +        }
 +        audio.getUndoManager().perform(new SetMetreCommand(audio, pattern, i, m));
++    }
++}
++
++/** What the ARP page shows; counted from 1 again. */
++juce::var UiHost::arpState()
++{
++    auto& pads = audio.getSampler();
++    const int pad = juce::jmax(0, audio.getFocus().index());
++    const auto s = pads.getArp(pad);
++    const auto [at, keys] = pads.arpNow(pad);
++    auto* o = new juce::DynamicObject();
++    const auto put = [o](const char* key, const juce::var& v) { o->setProperty(key, v); };
++    juce::Array<juce::var> modes, grids, tuplets, rests, shift;
++    for (const auto* m : ArpSettings::kModes) modes.add(m);
++    for (const int n : Metre::kGrids) grids.add("1/" + juce::String(n));
++    for (const auto& t : Metre::kTuplets) tuplets.add(t.label);
++    for (int i = 0; i < ArpSettings::kSteps; ++i) { rests.add((s.rests >> i & 1) != 0); shift.add(s.shift[static_cast<size_t>(i)]); }
++    put("place", "Pad " + audio.getFocus().place()); put("name", pads.isUsed(pad) ? pads.getPadName(pad) : juce::String());
++    put("on", s.on); put("latch", s.latch); put("pitched", pads.isPitched(pad)); put("at", at + 1); put("keys", keys);
++    put("mode", static_cast<int>(s.mode) + 1); put("sync", static_cast<int>(s.sync) + 1); put("grid", s.grid + 1); put("tuplet", s.tuplet + 1);
++    put("octaves", s.octaves); put("length", s.length); put("hertz", s.hertz); put("gate", s.gate);
++    put("modes", modes); put("grids", grids); put("tuplets", tuplets); put("rests", rests); put("shift", shift);
++    return juce::var(o);
++}
++
++/** The MIDI effects of the pad, then those that could be added to it. */
++juce::var UiHost::midiEffects()
++{
++    juce::Array<juce::var> r;
++    const auto row = [&r](const juce::String& name) { auto* o = new juce::DynamicObject(); o->setProperty("name", name); r.add(juce::var(o)); return o; };
++    if (auto* track = audio.getFocus().track())
++        for (auto* p : track->pluginList.getPlugins())
++            if (ChannelInsertUtils::isMidiEffect(p)) { auto* o = row(p->getName()); o->setProperty("slot", track->pluginList.indexOf(p) + 1); o->setProperty("on", p->isEnabled()); }
++    if (store_ != nullptr)
++        if (auto* all = store_->plugins().getArray())
++            for (auto& p : *all)
++                if (p["kind"].toString() == "midi" && p["installed"].toString().isNotEmpty()) row(p["name"].toString())->setProperty("id", p["id"]);
++    if (const auto known = knownPlugins(); auto* all = known.getArray())
++        for (auto& p : *all)
++            if (p["kind"].toString() == "midi") row(p["name"].toString())->setProperty("id", p["id"]);
++    return r;
++}
++
++void UiHost::setArp(const juce::String& key, double value, bool all)
++{
++    auto& pads = audio.getSampler();
++    auto& undo = audio.getUndoManager();
++    const int n = juce::roundToInt(value);
++    if (key == "remove" || key == "edit" || key == "bypass")
++    {
++        auto* track = audio.getFocus().track();
++        auto* p = track != nullptr ? track->pluginList[n - 1] : nullptr;
++        if (! ChannelInsertUtils::isMidiEffect(p)) return;
++        if (key == "remove") { undo.beginNewTransaction("Remove " + p->getName()); undo.perform(new RemovePluginCommand(audio, track->pluginList, n - 1)); }
++        else if (key == "bypass") { undo.beginNewTransaction("Bypass"); p->setEnabled(! p->isEnabled()); }
++        else { scriptPlugin(); scriptPluginId_ = p->itemID; openScripts("plugin"); }
++        return;
++    }
++    const auto now = juce::Time::getMillisecondCounter();
++    if (key != metreKey_ || now - metreTime_ > 1000) undo.beginNewTransaction("Arpeggiator");
++    metreKey_ = key; metreTime_ = now;
++    for (int i = 0; i < pads.getPadCount(); ++i)
++    {
++        if (! all && i != juce::jmax(0, audio.getFocus().index())) continue;
++        auto s = pads.getArp(i);
++        if (key == "on") s.on = n != 0;
++        else if (key == "latch") s.latch = n != 0;
++        else if (key == "mode") s.mode = static_cast<ArpSettings::Mode>(n - 1);
++        else if (key == "sync") s.sync = static_cast<ArpSettings::Sync>(n - 1);
++        else if (key == "grid") s.grid = n - 1;
++        else if (key == "tuplet") s.tuplet = n - 1;
++        else if (key == "octaves") s.octaves = n;
++        else if (key == "length") s.length = n;
++        else if (key == "hertz") s.hertz = value;
++        else if (key == "gate") s.gate = value;
++        else if (const int at = key.getTrailingIntValue() - 1; juce::isPositiveAndBelow(at, ArpSettings::kSteps))
++        {
++            if (key.startsWith("shift")) s.shift[static_cast<size_t>(at)] = n;
++            else s.rests = n != 0 ? s.rests | 1 << at : s.rests & ~(1 << at);
++        }
++        undo.perform(new SetArpCommand(audio, i, s));
 +    }
 +}
 +
@@ -48674,6 +49468,9 @@ index 0000000..95daadd
 +    links.setChannel = [this](bool group, const juce::String& key, const juce::var& value) { audio.getRouting().set(group, key, value); };
 +    links.metre = [this] { return metreState(); };
 +    links.setMetre = [this](const juce::String& key, double value, bool all) { setMetre(key, value, all); };
++    links.arp = [this] { return arpState(); };
++    links.midiEffects = [this] { return midiEffects(); };
++    links.setArp = [this](const juce::String& key, double value, bool all) { setArp(key, value, all); };
 +    links.known = [this] { return knownPlugins(); };
 +    links.knownRevision = [this] { return audio.getEngine().getPluginManager().knownPluginList.getNumTypes(); };
 +    store_ = std::make_unique<PluginStore>([this](bool changed) { storeUpdate(changed); });
@@ -48730,7 +49527,7 @@ index 0000000..95daadd
 +            const bool leftHalf = (name.length() == 2 && name[0] == 'd' && n <= 4) || (name.startsWith("knobTouch") && n <= 4);
 +            if (leftHalf || name == "step" || name == "keyboard") return;
 +        }
-+        if (name == "step" && scripts_->view() == "plugin") { if (e.isPressed()) scripts_->button(name, e.isShift()); e.consumed = true; return; }
++        if (name == "step" && (scripts_->view() == "plugin" || scripts_->view() == "arp")) { if (e.isPressed()) scripts_->button(name, e.isShift()); e.consumed = true; return; }
 +        if (name == "browserPlugin" && scripts_->view() == "store")
 +        {
 +            if (e.isPressed()) closeScripts();
@@ -49043,6 +49840,7 @@ index 0000000..95daadd
 +    light("mod", view == "lfo" || view == "options");
 +    light("auto", view == "auto");
 +    light("channelMidi", view == "channel");
++    light("noteRepeatArp", view == "arp" || audio.getSampler().getArp(audio.getFocus().index()).on);
 +    light("macroSet", view == "macro" || view == "map" || view == "target");
 +}
 diff --git a/src/ui/analysis/MasterAnalysis.cpp b/src/ui/analysis/MasterAnalysis.cpp
@@ -51429,32 +52227,292 @@ index cad40ff..475b572 100644
      g.drawLine(clippedStartX, static_cast<float>(waveformArea.getY()),
                 clippedStartX, static_cast<float>(waveformArea.getBottom()), 2.0f);
 diff --git a/src/ui/widget/ArpDialog.cpp b/src/ui/widget/ArpDialog.cpp
-index 84ba871..5c7bb49 100644
+deleted file mode 100644
+index 84ba871..0000000
 --- a/src/ui/widget/ArpDialog.cpp
-+++ b/src/ui/widget/ArpDialog.cpp
-@@ -208,7 +208,7 @@ void ArpDialog::paintPage(juce::Graphics& g, int /*page*/, juce::Rectangle<int>
-     auto& arp = engine().getKeyboardArp();
-     const auto s = arp.getSettings();
- 
++++ /dev/null
+@@ -1,233 +0,0 @@
+-#include "ArpDialog.h"
+-
+-#include "../../engine/Arpeggiator.h"
+-#include "../../engine/AudioEngine.h"
+-#include "../theme/UiTheme.h"
+-
+-namespace
+-{
+-const char* arpModeName(Arpeggiator::Mode m)
+-{
+-    switch (m)
+-    {
+-        case Arpeggiator::Mode::Off:       return "Off";
+-        case Arpeggiator::Mode::Up:        return "Up";
+-        case Arpeggiator::Mode::Down:      return "Down";
+-        case Arpeggiator::Mode::UpDown:    return "UpDown";
+-        case Arpeggiator::Mode::Random:    return "Random";
+-        case Arpeggiator::Mode::AsPlayed:  return "As Played";
+-        case Arpeggiator::Mode::Chord:     return "Chord";
+-    }
+-    return "?";
+-}
+-
+-struct ArpRate { double beats; const char* label; };
+-constexpr ArpRate kArpRates[] = {
+-    { 1.0 / 4.0,  "1/32"   },
+-    { 1.0 / 3.0,  "1/16T"  },
+-    { 1.0 / 2.0,  "1/16"   },
+-    { 2.0 / 3.0,  "1/8T"   },
+-    { 1.0,        "1/8"    },
+-    { 4.0 / 3.0,  "1/4T"   },
+-    { 2.0,        "1/4"    },
+-};
+-constexpr int kNumRates = (int)(sizeof(kArpRates) / sizeof(kArpRates[0]));
+-
+-int arpRateIndex(double beats)
+-{
+-    int best = 4;    // default 1/8
+-    double bestDist = 1e9;
+-    for (int i = 0; i < kNumRates; ++i)
+-    {
+-        const double d = std::abs(kArpRates[i].beats - beats);
+-        if (d < bestDist) { bestDist = d; best = i; }
+-    }
+-    return best;
+-}
+-}
+-
+-void ArpDialog::onActivated(int offset)
+-{
+-    panelOffset_ = offset;
+-}
+-
+-std::vector<std::string> ArpDialog::requiredResources(int /*page*/)
+-{
+-    // Dialogs get the full right-panel control surface. d1..d4 claimed so
+-    // left-panel buttons don't bleed into the dialog while it's up.
+-    return { "k5", "k6", "k7", "k8", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8" };
+-}
+-
+-std::vector<Option> ArpDialog::getOptions(int /*page*/)
+-{
+-    auto& arp = engine().getKeyboardArp();
+-    const auto s = arp.getSettings();
+-
+-    Option onOff;
+-    onOff.id = "arp.onoff";
+-    onOff.label = arp.isActive() ? "Arp: On" : "Arp: Off";
+-    onOff.state = OptionState::Enabled;
+-    onOff.onInvoke = [this]() {
+-        auto& a = engine().getKeyboardArp();
+-        auto cur = a.getSettings();
+-        cur.mode = (cur.mode == Arpeggiator::Mode::Off)
+-            ? Arpeggiator::Mode::Up : Arpeggiator::Mode::Off;
+-        a.setSettings(cur);
+-        repaint();
+-    };
+-
+-    Option latch;
+-    latch.id = "arp.latch";
+-    latch.label = s.latch ? "Latch: On" : "Latch: Off";
+-    latch.state = OptionState::Enabled;
+-    latch.onInvoke = [this]() {
+-        auto& a = engine().getKeyboardArp();
+-        auto cur = a.getSettings();
+-        cur.latch = ! cur.latch;
+-        if (! cur.latch) a.allNotesOff();
+-        a.setSettings(cur);
+-        repaint();
+-    };
+-
+-    Option empty;
+-    empty.state = OptionState::Empty;
+-
+-    Option close;
+-    close.id = "arp.close";
+-    close.label = "Close";
+-    close.state = OptionState::Enabled;
+-    close.onInvoke = [this]() { if (onDismiss_) onDismiss_(); };
+-
+-    return { onOff, latch, empty, close };
+-}
+-
+-std::vector<Knob> ArpDialog::getKnobs(int /*page*/)
+-{
+-    auto& arp = engine().getKeyboardArp();
+-    const auto s = arp.getSettings();
+-    std::vector<Knob> out;
+-
+-    {
+-        Knob k;
+-        k.id = "arp.mode";
+-        k.label = juce::String("Mode: ") + arpModeName(s.mode);
+-        k.isEnabled = true;
+-        k.continuousMode = false;
+-        Knob::NumericModel m;
+-        m.minimum = 0;
+-        m.maximum = static_cast<int>(Arpeggiator::Mode::Chord);
+-        m.value = static_cast<int>(s.mode);
+-        m.step = 1;
+-        m.onChange = [this](double v) {
+-            auto& a = engine().getKeyboardArp();
+-            auto cur = a.getSettings();
+-            cur.mode = static_cast<Arpeggiator::Mode>(
+-                juce::jlimit(0, (int) Arpeggiator::Mode::Chord, (int) v));
+-            a.setSettings(cur);
+-            repaint();
+-        };
+-        k.model = std::move(m);
+-        out.push_back(std::move(k));
+-    }
+-
+-    {
+-        Knob k;
+-        k.id = "arp.rate";
+-        const int idx = arpRateIndex(s.rateBeats);
+-        k.label = juce::String("Rate: ") + kArpRates[idx].label;
+-        k.isEnabled = true;
+-        k.continuousMode = false;
+-        Knob::NumericModel m;
+-        m.minimum = 0;
+-        m.maximum = kNumRates - 1;
+-        m.value = idx;
+-        m.step = 1;
+-        m.onChange = [this](double v) {
+-            auto& a = engine().getKeyboardArp();
+-            auto cur = a.getSettings();
+-            const int i = juce::jlimit(0, kNumRates - 1, (int) v);
+-            cur.rateBeats = kArpRates[i].beats;
+-            a.setSettings(cur);
+-            repaint();
+-        };
+-        k.model = std::move(m);
+-        out.push_back(std::move(k));
+-    }
+-
+-    {
+-        Knob k;
+-        k.id = "arp.oct";
+-        k.label = juce::String("Oct: ") + juce::String(s.octaves);
+-        k.isEnabled = true;
+-        k.continuousMode = false;
+-        Knob::NumericModel m;
+-        m.minimum = 1; m.maximum = 4; m.value = s.octaves; m.step = 1;
+-        m.onChange = [this](double v) {
+-            auto& a = engine().getKeyboardArp();
+-            auto cur = a.getSettings();
+-            cur.octaves = juce::jlimit(1, 4, (int) v);
+-            a.setSettings(cur);
+-            repaint();
+-        };
+-        k.model = std::move(m);
+-        out.push_back(std::move(k));
+-    }
+-
+-    {
+-        Knob k;
+-        k.id = "arp.gate";
+-        k.label = juce::String("Gate: ") + juce::String((int) (s.gate * 100)) + "%";
+-        k.isEnabled = true;
+-        k.continuousMode = true;
+-        Knob::NumericModel m;
+-        m.minimum = 0.05; m.maximum = 1.0;
+-        m.value = s.gate; m.step = 0.05;
+-        m.onChange = [this](double v) {
+-            auto& a = engine().getKeyboardArp();
+-            auto cur = a.getSettings();
+-            cur.gate = juce::jlimit(0.05f, 1.0f, static_cast<float>(v));
+-            a.setSettings(cur);
+-            repaint();
+-        };
+-        k.model = std::move(m);
+-        out.push_back(std::move(k));
+-    }
+-
+-    return out;
+-}
+-
+-void ArpDialog::paint(juce::Graphics& g)
+-{
+-    paintPage(g, 0, getLocalBounds());
+-}
+-
+-void ArpDialog::paintPage(juce::Graphics& g, int /*page*/, juce::Rectangle<int> bounds)
+-{
+-    g.fillAll(UiTheme::kBackgroundDark);
+-
+-    auto& arp = engine().getKeyboardArp();
+-    const auto s = arp.getSettings();
+-
 -    g.setColour(juce::Colours::white.withAlpha(0.85f));
-+    g.setColour(UiTheme::kForeground.withAlpha(0.85f));
-     g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBody)));
- 
-     auto title = bounds.removeFromTop(32).reduced(12, 6);
-@@ -223,11 +223,11 @@ void ArpDialog::paintPage(juce::Graphics& g, int /*page*/, juce::Rectangle<int>
-                          + "   Oct "  + juce::String(s.octaves)
-                          + "   Gate " + juce::String((int)(s.gate * 100)) + "%";
- 
+-    g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBody)));
+-
+-    auto title = bounds.removeFromTop(32).reduced(12, 6);
+-    g.drawFittedText(juce::String("Arpeggiator: ")
+-                         + (arp.isActive() ? "Active" : "Off")
+-                         + (s.latch ? "   latch" : ""),
+-                     title, juce::Justification::centredLeft, 1);
+-
+-    const int idx = arpRateIndex(s.rateBeats);
+-    juce::String summary = juce::String(arpModeName(s.mode))
+-                         + "   Rate " + kArpRates[idx].label
+-                         + "   Oct "  + juce::String(s.octaves)
+-                         + "   Gate " + juce::String((int)(s.gate * 100)) + "%";
+-
 -    g.setColour(juce::Colours::white.withAlpha(0.7f));
-+    g.setColour(UiTheme::kForeground.withAlpha(0.7f));
-     auto detail = bounds.removeFromTop(22).reduced(12, 2);
-     g.drawFittedText(summary, detail, juce::Justification::centredLeft, 1);
- 
+-    auto detail = bounds.removeFromTop(22).reduced(12, 2);
+-    g.drawFittedText(summary, detail, juce::Justification::centredLeft, 1);
+-
 -    g.setColour(juce::Colours::white.withAlpha(0.55f));
-+    g.setColour(UiTheme::kForeground.withAlpha(0.55f));
-     g.drawFittedText(juce::String("Held: ") + juce::String(arp.getHeldCount()),
-                      bounds, juce::Justification::centred, 1);
- }
+-    g.drawFittedText(juce::String("Held: ") + juce::String(arp.getHeldCount()),
+-                     bounds, juce::Justification::centred, 1);
+-}
+diff --git a/src/ui/widget/ArpDialog.h b/src/ui/widget/ArpDialog.h
+deleted file mode 100644
+index c33e14e..0000000
+--- a/src/ui/widget/ArpDialog.h
++++ /dev/null
+@@ -1,42 +0,0 @@
+-#pragma once
+-
+-#include <functional>
+-
+-#include "Widget.h"
+-
+-/** Modal configuration popover for the keyboard-mode arpeggiator.
+-
+-    Opened via shift+noteRepeatArp. The button alone toggles the arp
+-    on/off; this dialog is only for tweaking rate/mode/octaves/gate/latch.
+-
+-    All four right-panel knobs (k5..k8) map to Mode/Rate/Oct/Gate; d5..d8
+-    are On-Off / Latch / Close / (spare). */
+-class ArpDialog : public Widget
+-{
+-public:
+-    ArpDialog() = default;
+-    ~ArpDialog() override = default;
+-
+-    WidgetDescriptor describe() const override
+-    {
+-        return { "arp_dialog", 1, true, DisplayConstraint::Any };
+-    }
+-    juce::String getTitle() const override { return "Arpeggiator"; }
+-
+-    void onActivated(int panelOffset) override;
+-    void onDeactivated() override {}
+-
+-    std::vector<std::string> requiredResources(int page) override;
+-    std::vector<Option> getOptions(int page) override;
+-    std::vector<Knob> getKnobs(int page) override;
+-
+-    void paint(juce::Graphics& g) override;
+-    void paintPage(juce::Graphics& g, int page, juce::Rectangle<int> bounds) override;
+-
+-    void setDismissCallback(std::function<void()> cb) { onDismiss_ = std::move(cb); }
+-
+-private:
+-    std::function<void()> onDismiss_;
+-
+-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ArpDialog)
+-};
 diff --git a/src/ui/widget/ArrangerWidget.cpp b/src/ui/widget/ArrangerWidget.cpp
 index 3544f0c..77c636f 100644
 --- a/src/ui/widget/ArrangerWidget.cpp
@@ -58415,6 +59473,208 @@ index 0000000..3097f4e
 +    EXPECT_FLOAT_EQ(back.points[1].out, -0.5f);
 +    EXPECT_NEAR(ModBank::setValue(*bank->parameter("filterFreq")), 0.4f, 0.005f); // the knob, not the moment
 +    file.deleteFile();
++}
+diff --git a/tests/PadArpTests.cpp b/tests/PadArpTests.cpp
+new file mode 100644
+index 0000000..1ea3097
+--- /dev/null
++++ b/tests/PadArpTests.cpp
+@@ -0,0 +1,196 @@
++#include <gtest/gtest.h>
++
++#include <map>
++
++#include "../src/engine/AudioEngine.h"
++#include "../src/engine/PadArp.h"
++#include "../src/engine/RoundRobinMidiPlugin.h"
++#include "../src/engine/SamplerInstrument.h"
++#include "harness/EngineHarness.h"
++#include "harness/JuceHarness.h"
++
++namespace
++{
++using Mode = ArpSettings::Mode;
++using Sync = ArpSettings::Sync;
++struct Out { double beat; int note; bool on; };
++
++/** Runs in blocks of an awkward size at 120 bpm and takes keys at any beat. */
++struct Rig
++{
++    PadArp arp;
++    ArpSettings s;
++    std::vector<Out> out;
++    std::vector<std::tuple<double, int, bool>> in;     // beat, note, down
++    double now = 0, block = 0.0117, songAt = 0;
++    bool playing = true;
++
++    Rig() { s.on = true; }
++    void key(double beat, int n, bool down = true) { in.push_back({ beat, n, down }); }
++    void run(double beats)
++    {
++        arp.set(s, true);
++        for (const double end = now + beats; now < end - 1e-9;)
++        {
++            const double size = std::min(block, end - now);
++            te::MidiMessageArray m;
++            for (auto [b, n, d] : in)
++                if (b >= now - 1e-9 && b < now + size - 1e-9)
++                    m.addMidiMessage(d ? juce::MidiMessage::noteOn(1, n, juce::uint8(100)) : juce::MidiMessage::noteOff(1, n), (b - now) / 2, te::MPESourceID {});
++            arp.process(m, playing, songAt + now, size, 2);
++            for (auto& x : m) if (x.isNoteOnOrOff()) out.push_back({ now + x.getTimeStamp() * 2, x.getNoteNumber(), x.isNoteOn() });
++            now += size;
++        }
++    }
++    std::vector<int> notes() const { std::vector<int> r; for (auto& e : out) if (e.on) r.push_back(e.note); return r; }
++    std::vector<double> times() const { std::vector<double> r; for (auto& e : out) if (e.on) r.push_back(e.beat); return r; }
++    int hanging() const { std::map<int, int> n; for (auto& e : out) n[e.note] = e.on ? 1 : 0; int c = 0; for (auto [k, v] : n) c += v; return c; }
++};
++}
++
++TEST(PadArp, WalksOnTheGridOfTheSong)
++{
++    Rig r;
++    for (int n : { 67, 60, 64 }) r.key(0, n);
++    r.run(1.75);
++    EXPECT_EQ(r.notes(), (std::vector<int> { 60, 64, 67, 60, 64, 67, 60 }));
++    for (size_t i = 0; i < r.times().size(); ++i) EXPECT_NEAR(r.times()[i], 0.25 * double(i), 1e-6);
++    // Every note is half a step long
++    for (size_t i = 0; i + 1 < r.out.size(); i += 2) { EXPECT_TRUE(r.out[i].on); EXPECT_FALSE(r.out[i + 1].on); EXPECT_NEAR(r.out[i + 1].beat - r.out[i].beat, 0.125, 1e-6); }
++}
++
++TEST(PadArp, Orders)
++{
++    const auto play = [](Mode mode, int octaves, double beats) { Rig r; r.s.mode = mode; r.s.octaves = octaves; for (int n : { 67, 60, 64 }) r.key(0, n); r.run(beats); return r.notes(); };
++    EXPECT_EQ(play(Mode::Down, 1, 1), (std::vector<int> { 67, 64, 60, 67 }));
++    EXPECT_EQ(play(Mode::UpDown, 1, 1.5), (std::vector<int> { 60, 64, 67, 64, 60, 64 }));
++    EXPECT_EQ(play(Mode::Played, 1, 1), (std::vector<int> { 67, 60, 64, 67 }));
++    EXPECT_EQ(play(Mode::Up, 2, 1.75), (std::vector<int> { 60, 64, 67, 72, 76, 79, 60 }));
++    EXPECT_EQ(play(Mode::Chord, 1, 0.5).size(), 6u);
++    for (int n : play(Mode::Random, 1, 8)) EXPECT_TRUE(n == 60 || n == 64 || n == 67);
++}
++
++TEST(PadArp, TupletsAreEvenAndSurviveTheBlocks)
++{
++    Rig r; r.s.grid = 4; r.s.tuplet = 9;                // 13 in the time of 8 sixty-fourths
++    r.key(0, 60);
++    r.run(20);
++    ASSERT_EQ(r.times().size(), 520u);
++    for (size_t i = 0; i < 520; ++i) EXPECT_NEAR(r.times()[i], double(i) * 0.5 / 13, 1e-6);
++}
++
++TEST(PadArp, FirstKeyAndFreeRunByThemselves)
++{
++    Rig key; key.s.sync = Sync::Key; key.key(0.33, 60); key.run(1.3);
++    EXPECT_NEAR(key.times().at(0), 0.33, 1e-6); EXPECT_NEAR(key.times().at(3), 1.08, 1e-6);
++    Rig hz; hz.s.sync = Sync::Hertz; hz.s.hertz = 10; hz.playing = false; hz.key(0.1, 60); hz.run(2);  // 10 Hz at 120 bpm: 0.2 beats
++    ASSERT_EQ(hz.times().size(), 10u);
++    EXPECT_NEAR(hz.times().at(9), 1.9, 1e-6);
++}
++
++TEST(PadArp, ALateHandStillGetsItsStep)
++{
++    Rig r; r.key(1.03, 60); r.run(1.6);
++    ASSERT_EQ(r.times().size(), 3u);
++    EXPECT_NEAR(r.times()[0], 1.03, 1e-6); EXPECT_NEAR(r.times()[1], 1.25, 1e-6);
++    Rig early; early.key(0.95, 60); early.run(1.3);
++    EXPECT_NEAR(early.times().at(0), 1.0, 1e-6);
++}
++
++TEST(PadArp, RestsShiftsAndLength)
++{
++    Rig r; r.s.length = 4; r.s.rests = 0b0010; r.s.shift[2] = 7; r.s.shift[3] = -12;
++    r.key(0, 60); r.run(2);
++    EXPECT_EQ(r.notes(), (std::vector<int> { 60, 67, 48, 60, 67, 48 }));
++    EXPECT_NEAR(r.times()[1], 0.5, 1e-6);
++}
++
++TEST(PadArp, LatchHoldsUntilTheNextGripAndStop)
++{
++    Rig r; r.s.latch = true;
++    r.key(0, 60); r.key(0.1, 60, false); r.run(1);
++    EXPECT_EQ(r.notes().size(), 4u);
++    r.key(1, 72); r.key(1, 74); r.run(0.5);
++    EXPECT_EQ(r.notes().back(), 74);
++    r.key(1.6, 72, false); r.key(1.6, 74, false); r.run(0.5);
++    const auto before = r.notes().size();
++    r.playing = false; r.run(1);
++    EXPECT_EQ(r.notes().size(), before);
++    EXPECT_EQ(r.hanging(), 0);
++}
++
++TEST(PadArp, NothingHangsWhenItIsSwitchedWhileKeysAreDown)
++{
++    Rig r; r.s.on = false; r.key(0.1, 60); r.run(0.3);
++    ASSERT_EQ(r.notes().size(), 1u);
++    r.s.on = true; r.key(0.4, 60, false); r.run(0.3);      // held since before: its end still arrives
++    EXPECT_EQ(r.hanging(), 0);
++    r.s.gate = 2; r.key(0.7, 62); r.run(0.5);
++    r.s.on = false; r.run(0.2);
++    EXPECT_EQ(r.hanging(), 0);
++    r.s.on = true; r.run(1);
++    EXPECT_EQ(r.hanging(), 0);
++}
++
++TEST(PadArp, GoesOnWhenTheSongJumpsAndStops)
++{
++    Rig r; r.key(0, 60); r.run(1);
++    r.songAt = -1; r.run(1);                               // back to the beginning
++    EXPECT_EQ(r.notes().size(), 8u);
++    r.playing = false; r.run(1);
++    EXPECT_NEAR(double(r.notes().size()), 12, 1);
++    r.key(r.now, 60, false); r.run(0.5);
++    EXPECT_EQ(r.hanging(), 0);
++}
++
++TEST(PadArp, TextAndBack)
++{
++    ArpSettings s; s.on = true; s.mode = Mode::Chord; s.sync = Sync::Hertz; s.hertz = 12.5; s.gate = 1.25; s.rests = 5; s.shift[15] = -7; s.length = 9;
++    EXPECT_EQ(ArpSettings::fromString(s.toString()), s);
++    EXPECT_FALSE(ArpSettings::fromString("1,2,3").has_value());
++}
++
++struct ArpOnAPad : ::testing::Test
++{
++    void SetUp() override { harness.createEmptyEdit(); harness.pads().loadSample(0, harness.createTemporarySampleFile("arp", 4410)); PlayClock::shared().restart(); }
++    testharness::JuceFrameworkContext juce;
++    testharness::EngineHarness harness;
++};
++
++TEST_F(ArpOnAPad, IsSavedAndReachesTheSynthThatReplacesTheSample)
++{
++    auto& p = harness.pads();
++    ArpSettings s; s.on = true; s.octaves = 3;
++    p.setArp(0, s);
++    juce::ValueTree state("pads");
++    p.serializePadsToState(state, {});
++    p.setArp(0, {});
++    p.restorePadsFromState(state, {});
++    EXPECT_EQ(p.getArp(0), s);
++    EXPECT_TRUE(p.isPitched(0));
++    ASSERT_TRUE(p.setPadInstrumentRaw(0, te::PluginManager::createBuiltInPluginDescription<te::FourOscPlugin>(true)));
++    ASSERT_NE(p.getPad(0)->player, nullptr);
++    te::MidiMessageArray m;
++    m.addMidiMessage(juce::MidiMessage::noteOn(1, 60, juce::uint8(100)), 0, te::MPESourceID {});
++    p.getPad(0)->player->arp.process(m, true, 0, 0.1, 2);
++    EXPECT_EQ(p.arpNow(0).second, 1);
++}
++
++TEST_F(ArpOnAPad, StepsOfThePatternGoThroughIt)
++{
++    auto& p = harness.pads();
++    p.setStep(0, 0, 0, true);
++    ArpSettings s; s.on = true; s.grid = 4;                // 1/64 inside a sixteenth
++    p.setArp(0, s);
++    auto& player = *p.getPad(0)->player;
++    int ons = 0;
++    double at = 0;
++    for (; at < 4 - 1e-9; at += 0.02)
++    {
++        te::MidiMessageArray m;
++        player.process(m, true, at, 0.02, 2);
++        player.arp.process(m, true, at, 0.02, 2);
++        for (auto& x : m) ons += x.isNoteOn();
++    }
++    EXPECT_GE(ons, 2); EXPECT_LE(ons, 4);
 +}
 diff --git a/tests/PatternLaneTests.cpp b/tests/PatternLaneTests.cpp
 new file mode 100644

@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true, metre = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true }
 
 local M = {}
 local function here() return pages[state.view] end
@@ -62,7 +62,7 @@ function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if not alone[s
 function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
 function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
 function M.pads() return ready() and with("pads") or nil end
-function M.step_lamp() return state.view == "plugin" and state.steps == true end
+function M.step_lamp() return state.view == "plugin" and state.steps == true or state.view == "arp" and pages.arp.step_lamp() end
 function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
 function M.area() if ready() then return with("area") end end
 function M.pointer(kind, ...) if ready() then if kind == "down" and not alone[state.view] then pi.step("Mouse") end; with("pointer", kind, ...); kit.forget() end end
@@ -79,11 +79,11 @@ function M.tick()
   if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
 end
 function M.pad(i, down)
-  if not kit.plugin() then return end
+  if not ready() then return end
   if down then
     state.down[i] = true
     state.held = { pad = i, since = pi.time() }
-    pi.step("Pad")
+    if not alone[state.view] then pi.step("Pad") end
     with("pad_down", i)
   else
     state.down[i] = nil
@@ -102,6 +102,7 @@ function M.button(name, shift)
   elseif name == "mod" then
     if state.view == "lfo" then state.kind = "lfo"; state.go("map") else state.go("lfo") end
   elseif name == "auto" then state.go("auto")
+  elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
   elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
   elseif name == "step" then with("step_key")
   elseif name == "plugin" then
