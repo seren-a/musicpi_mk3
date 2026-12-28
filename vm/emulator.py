@@ -41,6 +41,8 @@ MSG_TOUCHSTRIP = 0x05
 MSG_DISPLAY     = 0x10
 MSG_LED_MONO    = 0x11
 MSG_LED_INDEXED = 0x12
+MSG_POINTER = 0x06
+MSG_POINTER_AREAS = 0x13
 
 DISPLAY_W, DISPLAY_H = 480, 272
 PAD_MIN_PRESSURE = 0x0101
@@ -202,6 +204,7 @@ class EmulatorState:
 
         self.led_brightness = {}
         self.led_indexed = {}
+        self.pointer_areas = []     # where the program takes the mouse itself: display, x, y, width, height
         self.pad_colors = [PAD_EMPTY] * 16
         self.group_colors = [GROUP_EMPTY] * 8
         self.knob_positions = {
@@ -220,6 +223,7 @@ class EmulatorState:
 
     def reset_led_state(self):
         """Clear all LED state — called on new connection so stale state doesn't persist."""
+        self.pointer_areas = []
         with self.lock:
             self.led_brightness.clear()
             self.led_indexed.clear()
@@ -477,6 +481,11 @@ def pack_touchstrip(finger, touching, position):
         struct.pack(">BBH", finger, 1 if touching else 0, position),
     )
 
+def pack_pointer(kind, screen, x, y, amount=0.0):
+    """kind: 0 down, 1 move, 2 up, 3 wheel. The mouse itself, for what can be dragged on a display."""
+    word = lambda v: max(-32768, min(32767, int(round(v))))
+    return pack_message(MSG_POINTER, struct.pack(">BBhhh", kind, screen, word(x), word(y), word(amount * 100)))
+
 # ── TCP server ───────────────────────────────────────────────────────
 
 class TcpServer:
@@ -588,6 +597,8 @@ class TcpServer:
             if len(payload) < 1 + nl + 1: return
             name = payload[1:1+nl].decode("ascii", errors="replace")
             self.state.set_led_indexed(name, payload[1+nl])
+        elif msg_type == MSG_POINTER_AREAS:
+            self.state.pointer_areas = [struct.unpack_from(">BHHHH", payload, i) for i in range(0, len(payload) - 8, 9)]
 
     def close(self):
         self.closed = True
@@ -1036,6 +1047,8 @@ class EmulatorGui:
         self.status_h = status_h
         self.held_button = None
         self.drag_knob = None
+        self.pointer_on = None       # the display the mouse is dragging on
+        self.last_click = (0, 0, 0)
         self.knob_rests = {}
         self.wheel_rest = 0
         self.held_pad = -1
@@ -1244,6 +1257,22 @@ class EmulatorGui:
             pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
             self.full = True
 
+    def display_point(self, pos, screen=None):
+        """(display, x, y) in pixels of the display. With a display given also outside of it."""
+        for i, r in enumerate((self.left_scr, self.right_scr)):
+            if screen == i or screen is None and r.collidepoint(pos):
+                return i, (pos[0] - r.x) * DISPLAY_W / r.w, (pos[1] - r.y) * DISPLAY_H / r.h
+        return None
+
+    def takes_mouse(self, pos):
+        """The place on a display if the program can be handled with the mouse there."""
+        at = self.display_point(pos)
+        if at:
+            for screen, x, y, w, h in self.state.pointer_areas:
+                if screen == at[0] and x <= at[1] < x + w and y <= at[2] < y + h:
+                    return at
+        return None
+
     def knob_under(self, pos):
         """The knob whose value stands at this place of a display, or None over a list.
         The arrows around NAV are lit where there is a list, dim if it has knobs below."""
@@ -1302,6 +1331,14 @@ class EmulatorGui:
                         self.tcp.send(pack_button(name, active))
                         return
 
+                at = self.takes_mouse(pos)
+                if at:
+                    now = time.time()
+                    twice = now - self.last_click[0] < 0.4 and abs(pos[0] - self.last_click[1]) + abs(pos[1] - self.last_click[2]) < 8
+                    self.last_click = (0 if twice else now, pos[0], pos[1])
+                    self.pointer_on = at[0]
+                    self.tcp.send(pack_pointer(0, *at, 2 if twice else 1))
+                    return
                 under = self.knob_under(pos)
                 for name, rect in self.knob_rects.items():
                     if rect.inflate(8, 8).collidepoint(pos) or name == under:
@@ -1368,6 +1405,9 @@ class EmulatorGui:
                 self.held_touchstrip_fingers.remove(1)
                 self.last_touchstrip_positions.pop(1, None)
             self.drag_knob = None
+            if event.button == 1 and self.pointer_on is not None:
+                self.tcp.send(pack_pointer(2, *self.display_point(self.paint.to_layout(event.pos), self.pointer_on)))
+                self.pointer_on = None
             if self.held_button:
                 self.tcp.send(pack_button(self.held_button, False))
                 self.held_button = None
@@ -1377,6 +1417,10 @@ class EmulatorGui:
 
         elif event.type == pygame.MOUSEWHEEL:
             pos = self.paint.to_layout(pygame.mouse.get_pos())
+            at = self.takes_mouse(pos)
+            if at:
+                self.tcp.send(pack_pointer(3, *at, getattr(event, "precise_y", 0) or event.y))
+                return
             under = self.knob_under(pos)
             for name, rect in self.knob_rects.items():
                 if rect.collidepoint(pos) or name == under:
@@ -1406,6 +1450,9 @@ class EmulatorGui:
                 for _ in range(min(abs(steps), 8)):
                     self.step_nav(-1 if steps > 0 else 1)
                 return
+
+        elif event.type == pygame.MOUSEMOTION and self.pointer_on is not None:
+            self.tcp.send(pack_pointer(1, *self.display_point(self.paint.to_layout(event.pos), self.pointer_on)))
 
         elif event.type == pygame.MOUSEMOTION and self.drag_knob:
             # Up or right turns it up, wherever the mouse goes meanwhile

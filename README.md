@@ -23,21 +23,37 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 
     bash <(curl -fsSL https://raw.githubusercontent.com/seren-a/musicpi_mk3/musicpi-daw/daw/zurueck-zum-original.sh)
 
+## So hängt alles zusammen
+**Ein Pad ist ein Sound.** Darin liegt entweder ein Sample oder ein Synth, dazu Effekte. Eine Gruppe hat 16 davon, und das weiß umrandete Pad ist das gewählte. Alle Tasten arbeiten am gewählten Pad:
+
+| Taste | Was passiert |
+|---|---|
+| Pad anschlagen | spielt den Sound und wählt ihn. SELECT + Pad wählt, ohne zu spielen |
+| Gruppe A bis H | wechselt die Gruppe. Eine leere wird beim ersten Druck angelegt |
+| BROWSER | lädt Sample, Synth oder Effekt in das gewählte Pad |
+| KEYBOARD | die Pads werden Tasten und spielen den Sound in Tonhöhen |
+| STEP | die Pads werden die 16 Steps dieses Sounds, bei Samples genauso wie bei Synths. Bei einem Synth stellt Regler 1 die Note des Steps ein. Mehr als 16 Steps: Pfeiltasten |
+| PATTERN | alle Sounds der Gruppe untereinander. Ein Pattern gehört zur Gruppe |
+| PLUG-IN | die Regler des Synths und der Effekte auf dem Pad |
+
+In älteren Projekten hatten Synths eine eigene Liste. Beim Öffnen ziehen sie mit Noten, Effekten und Automation auf freie Pads um.
+
 ## Plugins
-**Am Gerät:** BROWSER öffnet die Samples, noch einmal BROWSER die Plugins (oder dort D5 **Plugins**). Mit eingeschaltetem KEYS kommen die Plugins zuerst.
+**Am Gerät:** BROWSER öffnen.
 
 | Taste oder Regler | Was passiert |
 |---|---|
-| D1 bis D4, oder Nav nach links und rechts | Synths, Effekte, MIDI, eigene |
-| Nav drehen oder Regler 1 | blättern, mit Shift acht auf einmal |
+| D1 bis D4, oder Nav nach links und rechts | Samples, Synths, Effekte, MIDI |
+| Nav drehen oder Regler 1 | blättern, mit Shift sechs auf einmal |
 | Nav drücken, oder D6 | anhaken, die Auswahl bleibt beim Wechsel der Seite |
 | Regler 2 | Gruppe wählen, zum Beispiel nur Wavetable |
+| Regler 3 | alles, nur Installiertes oder nur Updates zeigen |
 | D7 | alles auf dieser Seite anhaken, in der gewählten Gruppe |
-| D5 | alles Angehakte installieren. Ohne Haken: das eine installieren, oder laden, wenn es schon da ist |
+| D5 | alles Angehakte installieren. Ohne Haken: das eine installieren, oder in das gewählte Pad laden, wenn es schon da ist |
 | D7, während es läuft | anhalten |
-| Auf der Seite **Mine** | D5 laden oder Angehaktes aktualisieren, D6 zweimal entfernen, D7 alles aktualisieren |
+| Bei **Installed** und **Updates** | D5 laden oder Angehaktes aktualisieren, D6 zweimal entfernen, D7 alles aktualisieren |
 
-Während installiert wird, kannst du weiterspielen und weitere anhaken, sie stellen sich hinten an. Ein Synth kommt beim Laden in einen freien Kanal. Lädst du gleich den nächsten zum Ausprobieren, ersetzt er den letzten, solange der noch keine Noten hat. Ein Effekt kommt in den Kanal, der gerade gewählt ist.
+Während installiert wird, kannst du weiterspielen und weitere anhaken, sie stellen sich hinten an. Ein Synth ersetzt beim Laden, was auf dem Pad liegt, mit Undo kommt es zurück. Ein Effekt kommt dahinter.
 
 **Im Terminal:**
 
@@ -73,7 +89,7 @@ Dafür schaltet der Installer die Bluetooth-MIDI-Funktion von PipeWire ab, sonst
 | Wahrscheinlichkeit eines Steps | im Pattern den Step wählen, Regler 3 **Chance**: 90 bis 10 %, oder jedes 2. oder 4. Mal (1:2, 2:2, 1:4 bis 4:4) |
 | Ratchet | dasselbe mit SHIFT: 2 bis 12 Schläge in einem Step |
 | Melodien | in der Piano-Roll dasselbe mit Regler 4 |
-| Externe Noten | REC scharf und Play: Keyboard, OXI One oder ein anderes MIDI-Gerät spielt in das aktive Instrument, Kanal 10 in die Pads |
+| Externe Noten | REC scharf und Play: Keyboard, OXI One oder ein anderes MIDI-Gerät spielt in das gewählte Pad, Kanal 10 in die Pads |
 | Reglerbewegungen | REC und Play, dann auf der Plugin-Seite drehen. Beim Loslassen wird eine Automation daraus. |
 | Parameter-Lock | auf der Plugin-Seite **STEP** drücken: die Pads sind die Steps. Einen halten und drehen, der Wert gilt nur dort. D8 löscht die Locks des gehaltenen Steps. |
 
@@ -104,6 +120,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.2 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.12.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.13.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

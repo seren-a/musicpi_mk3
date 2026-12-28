@@ -9,6 +9,32 @@ local function grid(x, y, w, h, L)
 end
 
 function M.busy() return pi.playing() end
+-- With a mouse: drag the curve sideways for the threshold and up or down for the ratio,
+-- the wheel is the knee. On the right drag the line of the threshold or of the gate.
+local from
+function M.area() return 0, 54, 960, 170 end
+function M.pointer(turn, kind, x, y, amount, shift)
+  local fine = shift and .25 or 1
+  if kind == "wheel" then
+    if x < 480 then turn("knee", amount * .04 * fine) else turn("makeup", amount * .02 * fine) end
+  elseif kind == "down" then
+    from = nil
+    if x < 176 then from = { "curve", x, y }
+    elseif x >= 480 then
+      local d = dynamics.now(1)
+      local function off(db) return math.abs(y - level(db, 60, 162)) end
+      from = { d and d.range > .05 and off(d.gate_at) < off(d.threshold) and "gate" or "threshold", x, y }
+    end
+  elseif kind == "move" and from then
+    local dx, dy = x - from[2], y - from[3]
+    from[2], from[3] = x, y
+    if from[1] == "curve" then
+      turn("threshold", dx / 162 * 72 / 60 * fine)
+      turn("ratio", dy / 162 * fine)               -- down is flatter, so more
+    elseif from[1] == "threshold" then turn("threshold", -dy / 162 * 72 / 60 * fine)
+    else turn("gate", -dy / 162 * 72 / 80 * fine) end
+  elseif kind == "up" then from = nil end
+end
 function M.draw(side)
   local L, c = kit.look(), kit.look().colours
   local d = dynamics.now(1)

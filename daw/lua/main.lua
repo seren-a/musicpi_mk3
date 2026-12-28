@@ -7,6 +7,8 @@
 --   touch(i, down)    a finger on a knob
 --   pad(i, down)      1 is top left; pads() returns 16 {colour, bright}, or nil to keep playing notes
 --   arrow(d)  wheel(d)  tick()
+--   area()            x, y, width, height of what a mouse can take hold of; x runs over both displays
+--   pointer(kind, x, y, amount, shift)   "down" (2 = double click), "move", "up", "wheel"
 --   push(shift)       the big encoder pressed; pushed left or right it is arrow(d)
 local kit = require "kit"
 local state = require "state"
@@ -34,6 +36,9 @@ end
 local function ready() return alone[state.view] or kit.plugin() end
 function M.view() return state.view end
 function M.open(view)
+  local tab
+  view, tab = view:match("^(%a+)%s*(%d*)$")
+  if view == "store" and tab ~= "" then pages.store.show(tonumber(tab)) end
   if view == "map" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
   if pages[view] then state.go(view) end
 end
@@ -42,7 +47,11 @@ function M.draw(side)
   local L = kit.look()
   g.rect(0, 0, kit.W, kit.H, L.bg)
   if not ready() then
-    if side == 1 then g.text(240, 130, 17, "No plugin here", L.text, "center", true); g.text(240, 154, 14, "Load an instrument, or pick a channel with an effect.", L.soft, "center") end
+    local place, name = pi.focus()
+    if side == 1 and place and name ~= "" and name ~= "Empty" then
+      g.text(240, 130, 17, name .. " did not start", L.text, "center", true)
+      g.text(240, 154, 14, "Is it installed? BROWSER > Synths shows it, and can load another one.", L.soft, "center")
+    elseif side == 1 then g.text(240, 130, 17, "No plugin on this pad", L.text, "center", true); g.text(240, 154, 14, "BROWSER loads a synth or an effect into the chosen pad.", L.soft, "center") end
     return
   end
   kit.keys(side, M.keys())
@@ -54,6 +63,8 @@ function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob")
 function M.pads() return ready() and with("pads") or nil end
 function M.step_lamp() return state.view == "plugin" and state.steps == true end
 function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
+function M.area() if ready() then return with("area") end end
+function M.pointer(kind, ...) if ready() then if kind == "down" and not alone[state.view] then pi.step("Mouse") end; with("pointer", kind, ...); kit.forget() end end
 function M.tick()
   if state.held and not state.held.done and pi.time() - state.held.since > 0.45 then
     state.held.done = true
@@ -83,7 +94,7 @@ function M.pad(i, down)
 end
 function M.button(name, shift)
   if name == "navPush" then with("push", shift)
-  elseif name == "navLeft" or name == "navRight" then with("arrow", name == "navRight" and 1 or -1)
+  elseif name == "navLeft" or name == "navRight" then with("arrow", name == "navRight" and 1 or -1, true)
   elseif state.view == "store" and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
   elseif name == "macro" then
     if state.view == "macro" then state.kind = "macro"; state.go("map") else state.go("macro") end
