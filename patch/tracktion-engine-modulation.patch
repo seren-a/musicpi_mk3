@@ -125,3 +125,20 @@ index 2c97d09..c17692a 100644
      int blockSizeSamples = 512;
  
      void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+diff --git a/modules/tracktion_graph/utilities/tracktion_Threads.cpp b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+index 7d6620d..89b3285 100644
+--- a/modules/tracktion_graph/utilities/tracktion_Threads.cpp
++++ b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+@@ -51,6 +51,12 @@ namespace tracktion { inline namespace graph
+         const int maxPriority = sched_get_priority_max (policy);
+ 
+         param.sched_priority = ((maxPriority - minPriority) * priority) / 10 + minPriority;
++
++        // MusicPI: below the audio callback (88) and the interrupts of the sound card (90).
++        // 99 is more than an ordinary user may ask for, it failed and left the priority as it was.
++        if (policy == SCHED_RR)
++            param.sched_priority = std::min (param.sched_priority, 85);
++
+         return pthread_setschedparam ((pthread_t) handle, policy, &param) == 0;
+     }
+ #endif

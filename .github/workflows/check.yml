@@ -12,3 +12,4 @@ jobs:
       - run: python3 tools/check_catalog.py .
       - run: sudo apt-get update && sudo apt-get install -y qemu-user-static libc6-arm64-cross libstdc++6-arm64-cross libgomp1-arm64-cross
       - run: chmod +x store/bin/* && sudo python3 tests/test_musicpi.py
+      - run: python3 tests/test_realtime.py

@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 08a4640..d532602 100644
+index 08a4640..8f836b4 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -110,6 +110,15 @@ file(GLOB_RECURSE SRC_SAMPLES
@@ -35,12 +35,13 @@ index 08a4640..d532602 100644
  )
  
  target_include_directories(maschinepi PRIVATE
-@@ -196,9 +208,15 @@ target_sources(maschinepi_tests PRIVATE
+@@ -196,9 +208,16 @@ target_sources(maschinepi_tests PRIVATE
    ${TEST_SRC_UI_HW}
    ${TEST_SRC_UI_WIDGET}
    ${TEST_SRC_SAMPLES}
 +  ${SRC_SCRIPT}
    src/app/DataPaths.cpp
++  src/app/Realtime.cpp
    # UiRefresh helper (needed by widget repaint wiring and UiRefreshTests)
    src/ui/UiRefresh.cpp
 +  # Master analysis (used by MasterWidget and EqualiserWidget)
@@ -51,7 +52,15 @@ index 08a4640..d532602 100644
    # AudioEditor operations (used by AudioEditorWidget)
    src/ui/views/operations/SampleRangeOperation.cpp
    src/ui/views/operations/NormalizeOperation.cpp
-@@ -256,6 +274,8 @@ target_link_libraries(maschinepi_tests
+@@ -225,6 +244,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+     ${TEST_SRC_INPUT} ${TEST_SRC_ENGINE} ${TEST_SRC_CONTROL} ${TEST_SRC_DEVICES}
+     ${TEST_SRC_TESTS} ${TEST_SRC_UI_COMPONENTS} ${TEST_SRC_UI_SCREEN} ${TEST_SRC_UI_ASSETS} ${TEST_SRC_UI_HW} ${TEST_SRC_UI_WIDGET}
+     src/app/DataPaths.cpp
++  src/app/Realtime.cpp
+     src/ui/views/operations/SampleRangeOperation.cpp src/ui/views/operations/NormalizeOperation.cpp
+     src/ui/views/operations/SliceOperation.cpp
+     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic;-Wno-unused-parameter"
+@@ -256,6 +276,8 @@ target_link_libraries(maschinepi_tests
      juce::juce_audio_utils
      juce::juce_audio_formats
      maschinepi_ui_assets
@@ -60,7 +69,7 @@ index 08a4640..d532602 100644
      tracktion_engine
      mk3
      GTest::gtest
-@@ -295,6 +315,8 @@ target_link_libraries(maschinepi
+@@ -295,6 +317,8 @@ target_link_libraries(maschinepi
      juce::juce_audio_devices
      juce::juce_audio_basics
      maschinepi_ui_assets
@@ -5280,10 +5289,10 @@ index 0000000..c0abbb5
 +    def up(self, n):
 +        self.c[n]['values']['touch'] = False; self.run(f"onReceiveNotify('up','{n}')")
 diff --git a/src/app/App.cpp b/src/app/App.cpp
-index 3df5f21..08599ff 100644
+index 3df5f21..ef2b636 100644
 --- a/src/app/App.cpp
 +++ b/src/app/App.cpp
-@@ -8,6 +8,7 @@
+@@ -8,9 +8,11 @@
  // the Free Software Foundation. See the LICENSE file in the repository root.
  // MusicPI links JUCE and Tracktion Engine under their GPLv3 terms.
  
@@ -5291,7 +5300,11 @@ index 3df5f21..08599ff 100644
  #include "App.h"
  #include "MainWindow.h"
  #include "DataPaths.h"
-@@ -18,7 +19,7 @@
++#include "Realtime.h"
+ #include <juce_core/juce_core.h>
+ #include <tracktion_graph/tracktion_graph.h>
+ 
+@@ -18,7 +20,7 @@
  
  namespace
  {
@@ -5300,6 +5313,124 @@ index 3df5f21..08599ff 100644
  {
  public:
      int getNumberOfCPUsToUseForAudio() override
+@@ -76,6 +78,7 @@ void App::initialise (const juce::String& commandLine)
+   // Parse command-line arguments
+   juce::StringArray args = juce::JUCEApplication::getCommandLineParameterArray();
+ 
++  realtime::beginProcess();   // before anything starts a thread
+   DataPaths::ensureStructure();
+   configureTracktionThreadPool();
+   
+diff --git a/src/app/Realtime.cpp b/src/app/Realtime.cpp
+new file mode 100644
+index 0000000..6fb0ac6
+--- /dev/null
++++ b/src/app/Realtime.cpp
+@@ -0,0 +1,69 @@
++#include "Realtime.h"
++
++#include <cerrno>
++#include <pthread.h>
++#include <sched.h>
++#include <sys/mman.h>
++#include <sys/resource.h>
++#include <unistd.h>
++
++namespace realtime
++{
++void beginProcess()
++{
++    if (priorityOfThisThread() > 0)
++    {
++        const sched_param none { 0 };
++        if (pthread_setschedparam(pthread_self(), SCHED_OTHER, &none) != 0)
++            juce::Logger::writeToLog("[Realtime] The main thread stays in real time");
++    }
++    // Memory in use is not to be swapped out in the middle of a block. Only where that is allowed without a limit.
++    rlimit l {};
++    if (getrlimit(RLIMIT_MEMLOCK, &l) == 0 && l.rlim_cur == RLIM_INFINITY)
++        if (mlockall(MCL_CURRENT | MCL_FUTURE | MCL_ONFAULT) != 0)
++            juce::Logger::writeToLog("[Realtime] Memory cannot be locked, error " + juce::String(errno));
++    juce::Logger::writeToLog(juce::String("[Realtime] Kernel ") + (kernelIsRealtime() ? "with" : "without") + " PREEMPT_RT");
++}
++
++bool raiseThisThread(int priority)
++{
++    const sched_param p { juce::jlimit(1, 95, priority) };
++    return pthread_setschedparam(pthread_self(), SCHED_FIFO, &p) == 0;
++}
++
++int priorityOfThisThread()
++{
++    int policy = 0;
++    sched_param p {};
++    return pthread_getschedparam(pthread_self(), &policy, &p) == 0 && (policy == SCHED_FIFO || policy == SCHED_RR) ? p.sched_priority : 0;
++}
++
++bool kernelIsRealtime() { return juce::File("/sys/kernel/realtime").loadFileAsString().trim() == "1"; }
++
++juce::File statusFile()
++{
++    const auto dir = juce::SystemStats::getEnvironmentVariable("XDG_RUNTIME_DIR", {});
++    return dir.isEmpty() ? juce::File() : juce::File(dir).getChildFile("musicpi-audio.json");
++}
++
++juce::String toJson(const Status& s)
++{
++    juce::DynamicObject::Ptr o = new juce::DynamicObject();
++    o->setProperty("pid", static_cast<int>(getpid()));
++    o->setProperty("time", juce::Time::currentTimeMillis() / 1000);
++    o->setProperty("rate", s.rate);
++    o->setProperty("buffer", s.buffer);
++    o->setProperty("load", s.load);
++    o->setProperty("highest", s.highest);
++    o->setProperty("dropouts", s.dropouts);
++    o->setProperty("playing", s.playing);
++    o->setProperty("silent", s.silent);
++    return juce::JSON::toString(juce::var(o.get()), true);
++}
++
++void writeStatus(const Status& s)
++{
++    // In memory only, not on the card
++    if (const auto f = statusFile(); f != juce::File()) f.replaceWithText(toJson(s));
++}
++}
+diff --git a/src/app/Realtime.h b/src/app/Realtime.h
+new file mode 100644
+index 0000000..4dd2265
+--- /dev/null
++++ b/src/app/Realtime.h
+@@ -0,0 +1,29 @@
++#pragma once
++
++#include <juce_core/juce_core.h>
++
++/** Who may interrupt whom. The service starts the whole program in real time,
++    and every thread inherits that, so drawing the displays would hold up the
++    sound and, on a real-time kernel, the interrupts of the sound card.
++    From high to low: USB interrupts 90 (musicpi realtime), PipeWire and the audio
++    callback 88, Tracktion's helpers 85, keys and pads of the Maschine 60,
++    everything else without real time. */
++namespace realtime
++{
++constexpr int kControllerPriority = 60;
++
++/** First thing in main: the main thread and all it starts become ordinary ones. */
++void beginProcess();
++/** For the calling thread. False without the right to do so, then nothing changes. */
++bool raiseThisThread(int priority);
++/** 0 for an ordinary thread. */
++int priorityOfThisThread();
++/** True on a kernel with PREEMPT_RT. */
++bool kernelIsRealtime();
++
++/** What "musicpi realtime" reads, once a second: $XDG_RUNTIME_DIR/musicpi-audio.json */
++juce::File statusFile();
++struct Status { double rate = 0; int buffer = 0; double load = 0, highest = 0; int dropouts = 0; bool playing = false, silent = false; };
++juce::String toJson(const Status&);
++void writeStatus(const Status&);
++}
 diff --git a/src/control/ControllerEvents.h b/src/control/ControllerEvents.h
 index 4a48714..818e1da 100644
 --- a/src/control/ControllerEvents.h
@@ -7180,6 +7311,25 @@ index 0000000..2610bed
 +    JUCE_DECLARE_WEAK_REFERENCEABLE(BluetoothMidi)
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BluetoothMidi)
 +};
+diff --git a/src/devices/Mk3Device.cpp b/src/devices/Mk3Device.cpp
+index 9a8dcd9..0538803 100644
+--- a/src/devices/Mk3Device.cpp
++++ b/src/devices/Mk3Device.cpp
+@@ -1,4 +1,5 @@
+ #include "Mk3Device.h"
++#include "../app/Realtime.h"
+ #include "DisplayFrameConversion.h"
+ 
+ #include <juce_core/juce_core.h>
+@@ -404,6 +405,8 @@ void Mk3Device::resetAllLeds()
+ 
+ void Mk3Device::pollLoop()
+ {
++    // Pads are played: they wait for the sound, but not for the drawing
++    realtime::raiseThisThread(realtime::kControllerPriority);
+     while (running.load(std::memory_order_relaxed))
+     {
+         auto* currentDevice = device.load(std::memory_order_acquire);
 diff --git a/src/devices/SilentAudioDevice.h b/src/devices/SilentAudioDevice.h
 new file mode 100644
 index 0000000..5a89a61
@@ -7273,7 +7423,7 @@ index 0000000..5a89a61
 +    bool open_ = false;
 +};
 diff --git a/src/engine/AudioEngine.cpp b/src/engine/AudioEngine.cpp
-index 161483f..1e200f0 100644
+index 161483f..76509db 100644
 --- a/src/engine/AudioEngine.cpp
 +++ b/src/engine/AudioEngine.cpp
 @@ -1,10 +1,20 @@
@@ -7358,7 +7508,7 @@ index 161483f..1e200f0 100644
      deviceManager.enableAllWaveOutputs();
  
      // Disable all wave input devices if there are no input channels to prevent assertions
-@@ -219,6 +253,57 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
+@@ -219,6 +253,75 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
      return true;
  }
  
@@ -7413,10 +7563,28 @@ index 161483f..1e200f0 100644
 +    return false;
 +}
 +
++realtime::Status AudioEngine::getAudioStatus() const
++{
++    const auto& manager = engine.getDeviceManager().deviceManager;
++    realtime::Status s;
++    s.load = manager.getCpuUsage();
++    s.playing = isPlaying();
++    s.silent = isSilent();
++    if (auto* device = manager.getCurrentAudioDevice())
++    {
++        s.rate = device->getCurrentSampleRate();
++        s.buffer = device->getCurrentBufferSizeSamples();
++        // Reported by the card, or blocks that took too long: often the same ones
++        const int card = juce::jmax(0, device->getXRunCount());
++        s.dropouts = juce::jmax(card, manager.getXRunCount() - card);
++    }
++    return s;
++}
++
  bool AudioEngine::setBufferSize(int bufferSize)
  {
      // Shell out to pw-metadata on a background thread so the message thread
-@@ -490,6 +575,9 @@ bool AudioEngine::loadProjectFromFile(const juce::File& file)
+@@ -490,6 +593,9 @@ bool AudioEngine::loadProjectFromFile(const juce::File& file)
      if (keyboardBank_ != nullptr && appState.isValid())
          keyboardBank_->restoreFromState(
              appState.getChildWithName("KeyboardInstrumentBank"));
@@ -7427,10 +7595,16 @@ index 161483f..1e200f0 100644
      // Restore arp settings (mode / rate / oct / gate / latch).
      if (keyboardArp_ != nullptr && appState.isValid())
 diff --git a/src/engine/AudioEngine.h b/src/engine/AudioEngine.h
-index 9da1014..5e9261d 100644
+index 9da1014..cc6f0eb 100644
 --- a/src/engine/AudioEngine.h
 +++ b/src/engine/AudioEngine.h
-@@ -10,8 +10,11 @@ namespace tcc = tracktion::core;
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "../app/Realtime.h"
+ #include <atomic>
+ #include <memory>
+ #include <tracktion_engine/tracktion_engine.h>
+@@ -10,8 +11,11 @@ namespace tcc = tracktion::core;
  class SamplerInstrument;
  class GroupManager;
  class KeyboardInstrumentBank;
@@ -7442,7 +7616,16 @@ index 9da1014..5e9261d 100644
  class T9Dictionary;
  
  class AudioEngine {
-@@ -123,6 +126,16 @@ public:
+@@ -55,6 +59,8 @@ public:
+ 
+     bool initialiseAudioDevice(int sampleRate, int bufferSize);
+     bool setBufferSize(int bufferSize);
++    /** Load and dropouts of the sound card. */
++    realtime::Status getAudioStatus() const;
+     void shutdown();
+ 
+     void createEmptyEdit();
+@@ -123,6 +129,16 @@ public:
      GroupManager& getGroupManager();
      const GroupManager& getGroupManager() const;
  
@@ -7459,7 +7642,7 @@ index 9da1014..5e9261d 100644
      KeyboardInstrumentBank& getKeyboardBank();
      const KeyboardInstrumentBank& getKeyboardBank() const;
  
-@@ -137,6 +150,7 @@ public:
+@@ -137,6 +153,7 @@ public:
          mode/rate/etc settings. */
      Arpeggiator& getKeyboardArp();
      const Arpeggiator& getKeyboardArp() const;
@@ -7467,7 +7650,7 @@ index 9da1014..5e9261d 100644
  
      // Pad levels (delegates to SamplerInstrument)
      float getPadLevelDb(int padIndex) const;
-@@ -197,9 +211,13 @@ private:
+@@ -197,9 +214,13 @@ private:
      static constexpr int kSamplerGroupCount = 8;
      std::array<std::unique_ptr<SamplerInstrument>, kSamplerGroupCount> samplers_;
      std::unique_ptr<KeyboardInstrumentBank> keyboardBank_;
@@ -46728,7 +46911,7 @@ index 8e77905..68ac8cb 100644
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..f456988 100644
+index 5b64b5f..e45d9c7 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
 @@ -2,13 +2,17 @@
@@ -46779,7 +46962,7 @@ index 5b64b5f..f456988 100644
    std::unique_ptr<Widget> keyboardStashRight_;
  
    // Pending MIDI-record state per pad: when a key is pressed in keyboard
-@@ -103,6 +116,44 @@ private:
+@@ -103,6 +116,45 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -46797,7 +46980,8 @@ index 5b64b5f..f456988 100644
 +  juce::String scriptPlace_;
 +  std::array<bool, 16> scriptPads_ {};
 +  bool scriptsOpen_ { false }, macroUsed_ { false };
-+  int scriptTicks_ { 0 };
++  double highestLoad_ = 0;
++    int scriptTicks_ { 0 };
 +  void setupScripts();
 +  ScriptPage* scriptPage();
 +  juce::Array<te::Plugin*> scriptPlugins();
@@ -46824,7 +47008,7 @@ index 5b64b5f..f456988 100644
    juce::String lastModeLedSignature_;
    int modeLedRefreshTicks_ { 0 };
    juce::String describeCurrentPadSource() const;
-@@ -182,6 +233,14 @@ private:
+@@ -182,6 +234,14 @@ private:
    // and later Browser presses cannot dereference a stale component.
    juce::Component::SafePointer<SampleBrowserComponent> sampleBrowser_;
    std::unique_ptr<Widget> sampleBrowserStashLeft_;
@@ -46841,10 +47025,10 @@ index 5b64b5f..f456988 100644
    juce::Image frameBuffer_;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..9627264
+index 0000000..c31e66e
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,581 @@
+@@ -0,0 +1,587 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -47394,7 +47578,13 @@ index 0000000..9627264
 +        updateKeyboardWidget();
 +        if (scripts_ != nullptr) scripts_->refresh();
 +    }
++    highestLoad_ = std::max(highestLoad_, audio.getEngine().getDeviceManager().deviceManager.getCpuUsage());
 +    if (++scriptTicks_ % 60 != 0) return;
++    {
++        auto s = audio.getAudioStatus();
++        s.highest = std::exchange(highestLoad_, 0.0);
++        realtime::writeStatus(s);
++    }
 +    if (scriptTicks_ % 480 == 60 && audio.isSilent())
 +    {
 +        if (audio.lookForSoundCard()) windowManager_.showToast(DisplaySide::Left, ToastKind::Success, "Sound card found");
@@ -53964,7 +54154,7 @@ index 0000000..fc7f39e
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ScriptPage)
 +};
 diff --git a/src/ui/widget/SettingsDialog.cpp b/src/ui/widget/SettingsDialog.cpp
-index 9dcdb0a..ec337f0 100644
+index 9dcdb0a..47d57a3 100644
 --- a/src/ui/widget/SettingsDialog.cpp
 +++ b/src/ui/widget/SettingsDialog.cpp
 @@ -1,6 +1,7 @@
@@ -54126,7 +54316,7 @@ index 9dcdb0a..ec337f0 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kOptionLabel)));
  
      auto drawBullet = [&](const juce::String& text) {
-@@ -217,18 +258,30 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
+@@ -217,18 +258,34 @@ void SettingsDialog::paintGeneralPanel(juce::Graphics& g, juce::Rectangle<int> b
                     line.withTrimmedLeft(8), juce::Justification::centredLeft);
      };
  
@@ -54134,6 +54324,10 @@ index 9dcdb0a..ec337f0 100644
 -    drawBullet("Network: No connection");
 -    drawBullet("Free disk space");
 -    drawBullet("CPU/Memory consumption");
++    const auto audio = engine().getAudioStatus();
++    drawBullet(audio.silent ? juce::String("Audio: no sound card")
++                            : "Audio: load " + juce::String(juce::roundToInt(audio.load * 100)) + " %, " + juce::String(audio.dropouts) + (audio.dropouts == 1 ? " dropout" : " dropouts")
++                              + (realtime::kernelIsRealtime() ? ", real-time kernel" : ""));
 +    const auto clock = engine().getMidiClock().status();
 +    drawBullet("MIDI clock in: " + (clock.isEmpty() ? juce::String("none") : clock));
 +    juce::String address = "no connection";
@@ -54163,7 +54357,7 @@ index 9dcdb0a..ec337f0 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kOptionLabel)));
      g.drawText("To reboot system hold down shift and press STOP 7 times",
                 content.removeFromTop(16), juce::Justification::centredLeft);
-@@ -244,7 +297,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
+@@ -244,7 +301,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
      g.fillRect(titleBar.removeFromLeft(UiTheme::kAccentWidth));
  
      auto titleInner = titleBar.reduced(8, 0);
@@ -54172,7 +54366,7 @@ index 9dcdb0a..ec337f0 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBody, juce::Font::bold)));
      g.drawText("Settings > User", titleInner, juce::Justification::centredLeft);
  
-@@ -257,7 +310,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
+@@ -257,7 +314,7 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
                 static_cast<float>(knobBar.getRight()), static_cast<float>(knobBar.getY()), 1.0f);
  
      auto sectionLabel = knobBar.removeFromTop(12);
@@ -54181,7 +54375,7 @@ index 9dcdb0a..ec337f0 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kSmallLabel)));
      g.drawText("User Preferences", sectionLabel.reduced(8, 0), juce::Justification::centredLeft);
  
-@@ -279,11 +332,11 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
+@@ -279,11 +336,11 @@ void SettingsDialog::paintUserPanel(juce::Graphics& g, juce::Rectangle<int> boun
  
      juce::String username = juce::SystemStats::getLogonName();
  
@@ -54195,7 +54389,7 @@ index 9dcdb0a..ec337f0 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kOptionLabel)));
  
      auto line1 = content.removeFromTop(16);
-@@ -304,11 +357,11 @@ void SettingsDialog::paintKnobSlot(juce::Graphics& g, juce::Rectangle<int> bound
+@@ -304,11 +361,11 @@ void SettingsDialog::paintKnobSlot(juce::Graphics& g, juce::Rectangle<int> bound
  {
      auto inner = bounds.reduced(8, 2);
  
@@ -54209,7 +54403,7 @@ index 9dcdb0a..ec337f0 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBody, juce::Font::bold)));
      g.drawText(value, inner, juce::Justification::centredLeft);
  }
-@@ -322,6 +375,8 @@ void SettingsDialog::applyBlockSize()
+@@ -322,6 +379,8 @@ void SettingsDialog::applyBlockSize()
  {
      int blockSize = kBlockSizes[static_cast<size_t>(blockSizeIndex_)];
      auto settings = engine().getSettingsState();
@@ -54218,7 +54412,7 @@ index 9dcdb0a..ec337f0 100644
      settings.setProperty("audioBlockSize", blockSize, nullptr);
      engine().setBufferSize(blockSize);
  }
-@@ -333,6 +388,13 @@ void SettingsDialog::applyRefreshRate()
+@@ -333,6 +392,13 @@ void SettingsDialog::applyRefreshRate()
      settings.setProperty("refreshRate", rate, nullptr);
  }
  
@@ -56864,6 +57058,44 @@ index ab362a4..58ee239 100644
      ASSERT_NE(slot, nullptr);
      int archivedPatternOneNotes = -1;
      slot->patternBank.readPattern(1, [&](const tracktion::engine::MidiList& list)
+diff --git a/tests/RealtimeTests.cpp b/tests/RealtimeTests.cpp
+new file mode 100644
+index 0000000..5545020
+--- /dev/null
++++ b/tests/RealtimeTests.cpp
+@@ -0,0 +1,32 @@
++#include <gtest/gtest.h>
++
++#include <sched.h>
++#include <thread>
++
++#include "../src/app/Realtime.h"
++
++TEST(Realtime, WhatIsStartedInRealTimeDoesNotPassItOn)
++{
++    std::thread([]
++    {
++        if (! realtime::raiseThisThread(50)) GTEST_SKIP() << "not allowed here";
++        EXPECT_EQ(realtime::priorityOfThisThread(), 50);
++        realtime::beginProcess();
++        EXPECT_EQ(realtime::priorityOfThisThread(), 0);
++        int child = -1, pads = -1;
++        std::thread([&] { child = realtime::priorityOfThisThread(); realtime::raiseThisThread(realtime::kControllerPriority); pads = realtime::priorityOfThisThread(); }).join();
++        EXPECT_EQ(child, 0);
++        EXPECT_EQ(pads, 60);
++    }).join();
++}
++
++TEST(Realtime, StatusCanBeRead)
++{
++    realtime::Status s;
++    s.rate = 48000; s.buffer = 64; s.load = 0.25; s.dropouts = 3; s.playing = true;
++    const auto v = juce::JSON::parse(realtime::toJson(s));
++    EXPECT_EQ(static_cast<int>(v["buffer"]), 64);
++    EXPECT_EQ(static_cast<int>(v["dropouts"]), 3);
++    EXPECT_NEAR(static_cast<double>(v["load"]), 0.25, 0.001);
++    EXPECT_TRUE(static_cast<bool>(v["playing"]));
++}
 diff --git a/tests/ReferenceCurvesTests.cpp b/tests/ReferenceCurvesTests.cpp
 new file mode 100644
 index 0000000..9381df1

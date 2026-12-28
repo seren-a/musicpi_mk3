@@ -10,6 +10,7 @@
   musicpi update daw              the DAW itself (asks for your password)
   musicpi remove ID ...
   musicpi refresh                 fetch the lists again
+  musicpi realtime                the real-time kernel: try it, measure it, keep it or not
   musicpi source [add URL | remove NAME]   the URL of a repo or of one of its branches; add --first: this one wins
 
 Plugins come straight from their authors. The lists say which version was tried
@@ -473,6 +474,10 @@ def main(a):
     cmd, rest = (a[0], a[1:]) if a else ("help", [])
     if cmd in ("help", "-h", "--help"): print(__doc__.strip()); return 0
     if os.getuid() == 0 and not os.environ.get("MUSICPI_TEST"): raise Stop("Please run it without sudo.")
+    if cmd == "realtime":
+        import realtime
+        try: return realtime.main(rest)
+        except realtime.Stop as e: raise Stop(str(e))
     if cmd == "source":
         s = sources()
         first = "--first" in rest; rest = [x for x in rest if x != "--first"]

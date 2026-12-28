@@ -122,6 +122,17 @@ Im Mixer Kanal wählen, dann D7 **Add Dynamics**. Links die Kennlinie, Pegel und
 MACRO zeigt die acht Makros des Plugins, **SHIFT + MACRO** die des Kanals. Beim ersten Mal kommt dafür das Plugin **Relay** in den Kanal. Es klingt selbst nicht. In der Karte stehen dann alle Plugins des Kanals, ein Makro, ein LFO oder eine Automation kann Synth, Delay und Hall gleichzeitig bewegen. Die Makros der einzelnen Plugins laufen weiter, Relay kommt danach. Nochmal SHIFT + MACRO führt zurück.
 
 
+## Echtzeit-Kernel
+Der normale Kernel lässt den Ton manchmal kurz warten, bei kleinen Puffern knackst es dann. Der Echtzeit-Kernel von Raspberry Pi OS begrenzt dieses Warten. Er macht den Pi nicht schneller: Gegen zu viele Plugins hilft er nicht. Nur für Pi 4 und 5, in der VM bringt er nichts.
+
+1. `musicpi realtime on` misst den jetzigen Stand, installiert den Kernel und startet ihn **ein einziges Mal**.
+2. Projekt abspielen und dabei `musicpi realtime test 300`. Das misst fünf Minuten lang, wie spät das System den Ton drannimmt, und zählt die Aussetzer der DAW.
+3. Alles gut: `musicpi realtime keep`. Sonst einfach neu starten, dann läuft wieder der alte.
+
+Kommt der Pi nicht hoch, Strom ab und wieder dran, dann startet der alte Kernel. Zurück geht es jederzeit mit `musicpi realtime off`. `musicpi realtime` zeigt den Stand und alle Messungen nebeneinander.
+
+Reihenfolge der Prioritäten: USB-Interrupts 90, PipeWire und Audio 88, Helfer der DAW 85, Pads und Tasten der Maschine 60, alles andere (Displays, Browser, Suche) ohne Echtzeit. SETTINGS zeigt Last und Aussetzer.
+
 ## Im Browser bedienen
 Beide Displays und die ganze Maschine im Browser, für Maus, Finger und Tastatur, auch neben der echten MK3.
 
@@ -155,7 +166,7 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 ## Pflegen
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
-- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.0.2 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.15.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.1.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.16.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.
