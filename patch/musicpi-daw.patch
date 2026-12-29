@@ -1166,10 +1166,10 @@ index 0000000..a2ed3d7
 +return kit
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..fb12ef9
+index 0000000..fc3d1a1
 --- /dev/null
 +++ b/lua/main.lua
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,120 @@
 +-- What the two displays show and what the controls do. Every page is a script of
 +-- its own (page_*.lua) with some of these functions:
 +--   keys()            eight labels above the displays, "*" in front = lit
@@ -1185,10 +1185,10 @@ index 0000000..fb12ef9
 +local kit = require "kit"
 +local state = require "state"
 +local pages = {}
-+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets" } do pages[n] = require("page_" .. n) end
++for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes" } do pages[n] = require("page_" .. n) end
 +
 +-- These need no plugin and look the same whichever one is loaded
-+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true }
++local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true }
 +
 +local M = {}
 +-- StepFX has a page of its own in place of the plugin page
@@ -1250,7 +1250,7 @@ index 0000000..fb12ef9
 +  with("tick")
 +  -- Moving parts need repainting all the time, the rest only on change. Four times a
 +  -- second is enough to notice a preset or a hand on the plugin's own window.
-+  local busy = state.view == "lfo" or state.view == "auto" or kit.plugin() and (kit.moving() or with("busy"))
++  local busy = state.view == "lfo" or state.view == "auto" or (kit.plugin() and kit.moving()) or ready() and with("busy")
 +  pi.animate(busy == true)
 +  if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
 +end
@@ -1280,6 +1280,7 @@ index 0000000..fb12ef9
 +  elseif name == "auto" then state.go("auto")
 +  elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
 +  elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
++  elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
 +  elseif name == "step" then with("step_key")
 +  elseif name == "plugin" then
 +    if shift then if state.view == "presets" then state.go("plugin") else state.go("presets") end elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
@@ -1289,6 +1290,60 @@ index 0000000..fb12ef9
 +  end
 +end
 +return M
+diff --git a/lua/namer.lua b/lua/namer.lua
+new file mode 100644
+index 0000000..4bcb18b
+--- /dev/null
++++ b/lua/namer.lua
+@@ -0,0 +1,48 @@
++-- Writing a name with the wheel and two knobs. One at a time:
++--   namer.open(name, done)    done(new) returns true if the name can be used
++-- A page with a name in work hands everything on: if namer.on() then return namer.press(i) end
++local kit = require "kit"
++local N = {}
++local LETTERS = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_&+#!()."
++local max, min = math.max, math.min
++local e
++
++function N.open(name, done) e = { old = name, text = name ~= "" and name or "A", at = max(1, #name), done = done } end
++function N.close() e = nil end
++function N.on() return e ~= nil end
++function N.keys() return { "", "", "", "", "*Done", "Cancel", "Delete letter", "" } end
++function N.press(i)
++  if i == 5 then
++    local name = e.text:gsub("^%s+", ""):gsub("%s+$", "")
++    if name == e.old then e = nil; return end
++    local done = e.done
++    if name == "" or not done(name) then pi.toast("This name is taken or cannot be used") else e = nil end
++  elseif i == 6 then e = nil
++  elseif i == 7 and #e.text > 1 then e.text = e.text:sub(1, e.at - 1) .. e.text:sub(e.at + 1); e.at = max(1, min(e.at, #e.text)) end
++end
++function N.push() e.at = e.at + 1; if e.at > #e.text then e.text = e.text .. " " end; pi.redraw() end
++function N.arrow(d) e.at = kit.clamp(e.at + d, 1, #e.text); pi.redraw() end
++function N.wheel(d)
++  local at = LETTERS:find(e.text:sub(e.at, e.at), 1, true) or 1
++  local c = (at - 1 + d) % #LETTERS + 1
++  e.text = e.text:sub(1, e.at - 1) .. LETTERS:sub(c, c) .. e.text:sub(e.at + 1)
++  pi.redraw()
++end
++function N.knob(i, d)
++  if (i - 1) % 4 == 0 then local n = kit.steps("name place", d, 16); if n ~= 0 then N.arrow(n) end
++  elseif (i - 1) % 4 == 1 then local n = kit.steps("name letter", d, 40); if n ~= 0 then N.wheel(n) end end
++end
++function N.draw()
++  local L = kit.look()
++  g.text(240, 92, 14, "Name", L.soft, "center")
++  local x = 240 - g.width(e.text, 26, true) / 2
++  for i = 1, #e.text do
++    local c = e.text:sub(i, i)
++    local w = g.width(c == " " and "_" or c, 26, true)
++    if i == e.at then g.rect(x - 1, 112, w + 2, 36, L.colours[1], 3) end
++    g.text(x, 140, 26, c, i == e.at and L.on or L.text, "left", true)
++    x = x + w
++  end
++  g.text(240, 184, 14, "Wheel or knob 2: letter. Press, arrows or knob 1: place.", L.soft, "center")
++end
++return N
 diff --git a/lua/page_arp.lua b/lua/page_arp.lua
 new file mode 100644
 index 0000000..613958b
@@ -2509,17 +2564,16 @@ index 0000000..5b34908
 +return M
 diff --git a/lua/page_presets.lua b/lua/page_presets.lua
 new file mode 100644
-index 0000000..c92fa71
+index 0000000..00da2d3
 --- /dev/null
 +++ b/lua/page_presets.lua
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,103 @@
 +-- PRESETS of the plugin on show: SHIFT + PLUG-IN. Left and right load the one before or
 +-- after, so that they can be tried out while playing.
 +-- presets.list() load(name, own, number) save(name) remove(name, own) rename(name, new)
-+local kit, S = require "kit", require "state"
++local kit, S, namer = require "kit", require "state", require "namer"
 +local M = { row = 1, show = "all", list = {}, all = {} }
 +local ROWS = 7
-+local LETTERS = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_&+#!()."
 +local max, min = math.max, math.min
 +
 +local function read()
@@ -2529,12 +2583,12 @@ index 0000000..c92fa71
 +  M.row = kit.clamp(M.row, 1, max(1, #M.list))
 +end
 +local function to(name, own) for i, p in ipairs(M.list) do if p.name == name and (own == nil or p.own == own) then M.row = i; return end end end
-+function M.enter() M.edit, M.sure, S.steps = nil, nil, false; read(); if M.now ~= "" then to(M.now) end end
++function M.enter() namer.close(); M.sure, S.steps = nil, false; read(); if M.now ~= "" then to(M.now) end end
 +local function chosen() return M.list[M.row] end
 +local function mine() for _, p in ipairs(M.all) do if p.own and p.name == M.now then return p end end end
 +
 +function M.keys()
-+  if M.edit then return { "", "", "", "", "*Done", "Cancel", "Delete letter", "" } end
++  if namer.on() then return namer.keys() end
 +  local p = chosen()
 +  return { (M.show == "own" and "*" or "") .. "Own", (M.show == "factory" and "*" or "") .. "Factory", mine() and "Save" or "", "Save new",
 +    p and "Load" or "", p and p.own and "Rename" or "", p and p.own and (M.sure and "*Sure?" or "Delete") or "", "Window" }
@@ -2552,20 +2606,11 @@ index 0000000..c92fa71
 +  while taken[base .. " " .. n] do n = n + 1 end
 +  return base .. " " .. n
 +end
-+local function edit(name) M.edit = { old = name, text = name, at = #name } end
++local function edit(name)
++  namer.open(name, function(new) if not presets.rename(name, new) then return false end; read(); to(new, true); return true end)
++end
 +function M.press(i)
-+  if M.edit then
-+    local e = M.edit
-+    if i == 5 then
-+      local name = e.text:gsub("^%s+", ""):gsub("%s+$", "")
-+      if name ~= e.old then
-+        if name == "" or not presets.rename(e.old, name) then pi.toast("This name is taken or cannot be used"); return end
-+      end
-+      M.edit = nil; read(); to(name, true)
-+    elseif i == 6 then M.edit = nil
-+    elseif i == 7 and #e.text > 0 then e.text = e.text:sub(1, e.at - 1) .. e.text:sub(e.at + 1); e.at = max(1, min(e.at, #e.text)) end
-+    return
-+  end
++  if namer.on() then return namer.press(i) end
 +  local p, sure = chosen(), M.sure
 +  M.sure = nil
 +  if i == 1 then M.show = M.show == "own" and "all" or "own"; read(); to(M.now)
@@ -2579,26 +2624,17 @@ index 0000000..c92fa71
 +  elseif i == 7 then if sure then presets.remove(p.name, true); read() else M.sure = true end
 +  elseif i == 8 then pi.command("editor") end
 +end
-+function M.push() if M.edit then M.edit.at = M.edit.at + 1; if M.edit.at > #M.edit.text then M.edit.text = M.edit.text .. " " end else load() end; pi.redraw() end
-+function M.arrow(d) if M.edit then M.edit.at = kit.clamp(M.edit.at + d, 1, #M.edit.text) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)); load() end; pi.redraw() end
-+local function letter(d)
-+  local e = M.edit
-+  local at = LETTERS:find(e.text:sub(e.at, e.at), 1, true) or 1
-+  local c = LETTERS:sub((at - 1 + d) % #LETTERS + 1, (at - 1 + d) % #LETTERS + 1)
-+  e.text = e.text:sub(1, e.at - 1) .. c .. e.text:sub(e.at + 1)
-+end
-+function M.wheel(d) M.sure = nil; if M.edit then letter(d) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)) end; pi.redraw() end
++function M.push() if namer.on() then namer.push() else load() end; pi.redraw() end
++function M.arrow(d) if namer.on() then namer.arrow(d) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)); load() end; pi.redraw() end
++function M.wheel(d) M.sure = nil; if namer.on() then namer.wheel(d) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)) end; pi.redraw() end
 +function M.knob(i, d)
-+  local low = pi.one() and 5 or 1
-+  if M.edit then
-+    if i == low or i == 5 then local n = kit.steps("preset place", d, 16); if n ~= 0 then M.edit.at = kit.clamp(M.edit.at + n, 1, #M.edit.text) end
-+    elseif i == low + 1 or i == 6 then local n = kit.steps("preset letter", d, 40); if n ~= 0 then letter(n) end end
-+  else local n = kit.steps("preset list", d, max(24, #M.list / 3)); if n ~= 0 then M.sure = nil; M.row = kit.clamp(M.row + n, 1, max(1, #M.list)) end end
++  if namer.on() then return namer.knob(i, d) end
++  local n = kit.steps("preset list", d, max(24, #M.list / 3)); if n ~= 0 then M.sure = nil; M.row = kit.clamp(M.row + n, 1, max(1, #M.list)) end
 +end
 +function M.tick()
 +  local P = kit.plugin()
-+  if P and P.name ~= M.of then M.of = P.name; M.row = 1; M.edit = nil; read(); if M.now ~= "" then to(M.now) end end
-+  if not M.edit and pi.time() - (M.read_at or 0) > 2 then M.read_at = pi.time(); local p = chosen(); read(); if p then for i, q in ipairs(M.list) do if q.name == p.name and q.own == p.own and q.number == p.number then M.row = i; break end end end end
++  if P and P.name ~= M.of then M.of = P.name; M.row = 1; namer.close(); read(); if M.now ~= "" then to(M.now) end end
++  if not namer.on() and pi.time() - (M.read_at or 0) > 2 then M.read_at = pi.time(); local p = chosen(); read(); if p then for i, q in ipairs(M.list) do if q.name == p.name and q.own == p.own and q.number == p.number then M.row = i; break end end end end
 +end
 +
 +function M.draw(side)
@@ -2609,26 +2645,13 @@ index 0000000..c92fa71
 +    g.text(34, 40, 15, (L.title ~= "" and L.title or P.name) .. ": Presets", L.on, "left", true, 260)
 +    g.text(470, 40, 13, #M.list .. (M.show == "own" and " own" or M.show == "factory" and " from the plugin" or ""), L.on, "right", true)
 +  end
-+  if side == 1 and not one or M.edit then
-+    if M.edit and (side == 1 or one) then
-+      local e = M.edit
-+      g.text(240, 92, 14, "Name", L.soft, "center")
-+      local x = 240 - g.width(e.text, 26, true) / 2
-+      for i = 1, #e.text do
-+        local c = e.text:sub(i, i)
-+        local w = g.width(c == " " and "_" or c, 26, true)
-+        if i == e.at then g.rect(x - 1, 112, w + 2, 36, L.colours[1], 3) end
-+        g.text(x, 140, 26, c, i == e.at and L.on or L.text, "left", true)
-+        x = x + w
-+      end
-+      g.text(240, 184, 14, "Wheel or knob 2: letter. Press, arrows or knob 1: place.", L.soft, "center")
-+      return
-+    end
++  if side == 1 and not one or namer.on() then
++    if namer.on() and (side == 1 or one) then return namer.draw() end
 +    if side == 1 then
 +      g.text(240, 100, 14, "Loaded", L.soft, "center")
 +      g.text(240, 136, 28, M.now ~= "" and M.now or "None yet", L.text, "center", true, 450)
 +      g.text(240, 184, 14, "◀ ▶ load the one before or after. Play the pads meanwhile.", L.soft, "center")
-+      g.text(240, 204, 13, "Presets keep the sound, not the macros and LFOs.", L.high, "center")
++      g.text(240, 204, 13, "Your own keep the sound and its macros, not the LFOs.", L.high, "center")
 +      return
 +    end
 +  end
@@ -2646,6 +2669,172 @@ index 0000000..c92fa71
 +  end
 +  if #M.list > ROWS then local h = 217 * ROWS / #M.list; g.rect(475, 50, 3, 217, L.line, 1); g.rect(475, 50 + (217 - h) * (first - 1) / (#M.list - ROWS), 3, max(8, h), L.colours[1], 1) end
 +  if #M.list == 0 then g.text(240, 140, 16, "No presets yet. Save new keeps this sound.", L.soft, "center") end
++end
++return M
+diff --git a/lua/page_scenes.lua b/lua/page_scenes.lua
+new file mode 100644
+index 0000000..c5d07c8
+--- /dev/null
++++ b/lua/page_scenes.lua
+@@ -0,0 +1,160 @@
++-- SCENES: which group plays which pattern. A pad launches its scene, all groups change on the
++-- same beat; a pad without one keeps what plays now. The display shows them as they lie on the pads.
++-- pi.scenes() tells how it stands, pi.scenes(what, slot, a, b) changes it (UiHost::changeScene).
++local kit, namer = require "kit", require "namer"
++local M = { at = 1, bank = 0, view = "patterns" }
++local whens = { "Now", "Next beat", "Next bar", "End" }
++local thens = { "Stays", "Next one", "One before", "First one", "Any other" }
++local LEAVE, SILENT = -2, -1
++local min, max, floor = math.min, math.max, math.floor
++
++local state, at_time = nil, -1
++local function now()
++  if not state or pi.time() - at_time > .02 then
++    state, at_time = pi.scenes(), pi.time()
++    state.by = {}
++    for _, s in ipairs(state.list) do state.by[s.slot] = s end
++  end
++  return state
++end
++local function act(what, slot, a, b) local ok = pi.scenes(what, slot, a or 0, b or 0); state = nil; pi.redraw(); return ok end
++local function chosen() return now().by[M.at] end
++local function choose(slot) if slot ~= M.at then M.sure = nil end; M.at = kit.clamp(slot, 1, 64); M.bank = (M.at - 1) // 16 end
++local function launch(slot) if not act("launch", slot) then pi.toast("The song is playing. Switch to pattern mode for scenes") end end
++
++function M.enter() namer.close(); M.sure = nil; state = nil; local s = now(); if s.current > 0 then choose(s.current) end end
++function M.keys()
++  if namer.on() then return namer.keys() end
++  local s, k = now(), chosen()
++  local dirty = k and s.changed and s.current == M.at
++  return { k and "Rename" or "", k and (dirty and "*" or "") .. "Update" or "Save here", k and "Copy" or "", k and (M.sure and "*Sure?" or "Delete") or "",
++    (M.view == "patterns" and "*" or "") .. "Patterns", (M.view == "play" and "*" or "") .. "Playing", "", k and "Launch" or "" }
++end
++function M.press(i)
++  if namer.on() then return namer.press(i) end
++  local s, sure = now(), M.sure
++  M.sure = nil
++  if i == 1 then local slot = M.at; namer.open(chosen().name, function(new) act("rename", slot, new); return true end)
++  elseif i == 2 then act("keep", M.at)
++  elseif i == 3 then
++    for slot = M.at + 1, 64 do if not s.by[slot] then act("copy", M.at, slot); choose(slot); return end end
++    pi.toast("No free pad behind this one")
++  elseif i == 4 then if sure then act("remove", M.at) else M.sure = true end
++  elseif i == 5 then M.view = "patterns" elseif i == 6 then M.view = "play"
++  elseif i == 8 then launch(M.at) end
++end
++function M.push() if namer.on() then namer.push() elseif chosen() then launch(M.at) else act("keep", M.at) end end
++function M.wheel(d) if namer.on() then namer.wheel(d) else choose(M.at + d) end; pi.redraw() end
++function M.arrow(d, nav)
++  if namer.on() then namer.arrow(d) elseif nav then choose(M.at + d) else choose(kit.clamp(M.bank + d, 0, 3) * 16 + (M.at - 1) % 16 + 1) end
++  pi.redraw()
++end
++
++local function part_name(group, part)
++  return part == LEAVE and "As it is" or part == SILENT and "Silent" or group.patterns[part + 1] or "?"
++end
++function M.knob(i, turns)
++  if namer.on() then return namer.knob(i, turns) end
++  local s, k = now(), chosen()
++  if M.view == "play" then
++    if i == 1 then local n = kit.steps("scene when", turns, 8); if n ~= 0 then act("when", M.at, kit.clamp(s.when + n, 1, #whens)) end
++    elseif i == 2 then local n = kit.steps("scene start", turns, 6); if n ~= 0 then act("from_start", M.at, n > 0 and 1 or 0) end
++    elseif i == 5 and k then local n = kit.steps("scene bars", turns, 24); if n ~= 0 then act("bars", M.at, kit.clamp(k.bars + n, 1, 64)) end
++    elseif i == 6 and k then local n = kit.steps("scene then", turns, 8); if n ~= 0 then act("then", M.at, kit.clamp(k.follow + n, 1, #thens)) end end
++    return
++  end
++  local group = s.groups[i]
++  if not k or not group.there then return end
++  local n = kit.steps("scene part " .. i, turns, 12)
++  local to = kit.clamp(k.parts[i] + n, LEAVE, #group.patterns - 1)
++  if to ~= k.parts[i] then act("part", M.at, i, to) end
++end
++
++-- 1 is bottom left on the pads and on the display, pads count from the top left
++local function slot_of(p) return M.bank * 16 + (3 - (p - 1) // 4) * 4 + (p - 1) % 4 + 1 end
++function M.pads()
++  local s, r, L = now(), {}, kit.look()
++  local blink = pi.time() % .5 < .25
++  for p = 1, 16 do
++    local slot = slot_of(p)
++    if not s.by[slot] then r[p] = { 0, false }
++    elseif slot == s.cued then r[p] = { L.colours[1], blink }
++    else r[p] = { L.colours[1], slot == s.current } end
++  end
++  return r
++end
++function M.pad_down(p)
++  if namer.on() then return end
++  local slot = slot_of(p)
++  choose(slot)
++  if now().by[slot] then launch(slot) else act("keep", slot) end
++end
++function M.busy() return pi.playing() or now().cued > 0 end
++
++local X, Y, W, H = 4, 50, 118, 44
++function M.area() if not namer.on() then return 0, Y, 480, H * 4 end end
++function M.pointer(kind, x, y, amount)
++  if kind == "wheel" then return M.wheel(amount > 0 and -1 or 1) end
++  if kind ~= "down" then return end
++  local p = kit.clamp((y - Y) // H, 0, 3) * 4 + kit.clamp((x - X) // W, 0, 3) + 1
++  M.pad_down(floor(p))
++end
++
++function M.draw(side)
++  local L, s, k = kit.look(), now(), chosen()
++  if side == 1 then
++    if namer.on() then kit.head("Scene " .. M.at, ""); return namer.draw() end
++    local cur = s.by[s.current]
++    kit.head(s.cued > 0 and s.by[s.cued] and "Next: " .. s.by[s.cued].name or cur and cur.name .. (s.changed and " (changed)" or "") or "Scenes",
++      "Pads " .. M.bank * 16 + 1 .. "-" .. M.bank * 16 + 16)
++    for p = 1, 16 do
++      local slot = slot_of(p)
++      local it = s.by[slot]
++      local x, y = X + (p - 1) % 4 * W, Y + (p - 1) // 4 * H
++      local on = slot == s.current
++      if it then
++        g.rect(x + 2, y + 2, W - 4, H - 4, on and L.colours[1] or L.high, 4)
++        g.text(x + 9, y + 18, 14, it.name, on and L.on or L.text, "left", true, W - 18)
++        -- One mark per group: a line for a pattern, a dot for silence, nothing where it stays as it is
++        for i = 1, 8 do
++          local px, part = x + 9 + (i - 1) * 13, it.parts[i]
++          if s.groups[i].there then
++            if part >= 0 then g.text(px + 4, y + 35, 11, part + 1, on and L.on or L.soft, "center")
++            elseif part == SILENT then g.circle(px + 4, y + 31, 1.5, on and L.on or L.soft) end
++          end
++        end
++        if on and it.follow > 1 and s.beat >= 0 then g.rect(x + 2, y + H - 5, (W - 4) * min(1, s.beat / (it.bars * 4)), 3, L.on) end
++      else g.frame(x + 2, y + 2, W - 4, H - 4, L.line, 4, 1) end
++      if slot == s.cued then g.frame(x + 1, y + 1, W - 2, H - 2, pi.time() % .5 < .25 and L.text or L.colours[1], 5, 2)
++      elseif slot == M.at then g.frame(x + 1, y + 1, W - 2, H - 2, L.text, 5, 1.5) end
++    end
++  else
++    kit.head(k and k.name or "Pad " .. M.at .. " is free", k and (k.follow > 1 and k.bars .. (k.bars == 1 and " bar, then: " or " bars, then: ") .. thens[k.follow] or "") or "")
++    if not k then
++      g.text(240, 124, 16, "Press the pad to keep what plays now", L.text, "center", true)
++      g.text(240, 148, 14, "A scene remembers the pattern of every group.", L.soft, "center")
++    else
++      for i, group in ipairs(s.groups) do
++        local y = 50 + (i - 1) * 22
++        local part = k.parts[i]
++        g.rect(6, y + 2, 20, 18, group.there and part ~= LEAVE and L.colours[1] or L.line, 3)
++        g.text(16, y + 16, 13, group.name, group.there and part ~= LEAVE and L.on or L.soft, "center", true)
++        g.text(36, y + 16, 14, group.there and part_name(group, part) or "No group", group.there and part ~= LEAVE and L.text or L.soft, "left", group.there and part >= 0, 220)
++        if group.there and part ~= LEAVE and group.now ~= part and s.current == M.at and s.cued <= 0 then g.text(470, y + 16, 13, "plays " .. part_name(group, group.now), L.soft, "right", false, 200) end
++      end
++    end
++  end
++  local knobs = {}
++  if namer.on() then
++  elseif M.view == "play" then
++    knobs[1] = { "Launch", whens[s.when], v = (s.when - 1) / (#whens - 1) }
++    knobs[2] = { "Patterns", s.from_start and "From step 1" or "Keep place", v = s.from_start and 1 or 0 }
++    if k then knobs[5] = { "Length", k.bars .. (k.bars == 1 and " bar" or " bars"), v = k.bars / 64 }; knobs[6] = { "Then", thens[k.follow], v = (k.follow - 1) / (#thens - 1) } end
++  elseif k then
++    for i, group in ipairs(s.groups) do
++      if group.there then knobs[i] = { "Group " .. group.name, part_name(group, k.parts[i]), v = (k.parts[i] + 2) / max(1, #group.patterns + 1) } end
++    end
++  end
++  kit.strip(side, knobs, L.colours[1])
 +end
 +return M
 diff --git a/lua/page_stepfx.lua b/lua/page_stepfx.lua
@@ -8150,7 +8339,7 @@ index 0000000..5a89a61
 +    bool open_ = false;
 +};
 diff --git a/src/engine/AudioEngine.cpp b/src/engine/AudioEngine.cpp
-index 161483f..d0c0d4c 100644
+index 161483f..d6777e6 100644
 --- a/src/engine/AudioEngine.cpp
 +++ b/src/engine/AudioEngine.cpp
 @@ -1,10 +1,21 @@
@@ -8339,17 +8528,27 @@ index 161483f..d0c0d4c 100644
      paused = false;
  
      // Tear down any materialized song-timeline clips so the pad timeline
+@@ -1528,6 +1638,8 @@ void AudioEngine::ensureStateChildren()
+     mixerState = ensureChild(appState, kStateMixerNode);
+     uiState = ensureChild(appState, kStateUiNode);
+     settingsState = ensureChild(appState, kStateSettingsNode);
++    scenesState_ = ensureChild(appState, "scenes");
++    scenes_.projectChanged();
+ }
+ 
+ void AudioEngine::seedTransportDefaults(bool force)
 diff --git a/src/engine/AudioEngine.h b/src/engine/AudioEngine.h
-index 9da1014..cc6f0eb 100644
+index 9da1014..a2bbd3e 100644
 --- a/src/engine/AudioEngine.h
 +++ b/src/engine/AudioEngine.h
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  #pragma once
++#include "SceneBank.h"
 +#include "../app/Realtime.h"
  #include <atomic>
  #include <memory>
  #include <tracktion_engine/tracktion_engine.h>
-@@ -10,8 +11,11 @@ namespace tcc = tracktion::core;
+@@ -10,8 +12,11 @@ namespace tcc = tracktion::core;
  class SamplerInstrument;
  class GroupManager;
  class KeyboardInstrumentBank;
@@ -8361,7 +8560,7 @@ index 9da1014..cc6f0eb 100644
  class T9Dictionary;
  
  class AudioEngine {
-@@ -55,6 +59,8 @@ public:
+@@ -55,6 +60,8 @@ public:
  
      bool initialiseAudioDevice(int sampleRate, int bufferSize);
      bool setBufferSize(int bufferSize);
@@ -8370,12 +8569,13 @@ index 9da1014..cc6f0eb 100644
      void shutdown();
  
      void createEmptyEdit();
-@@ -123,6 +129,16 @@ public:
+@@ -123,6 +130,17 @@ public:
      GroupManager& getGroupManager();
      const GroupManager& getGroupManager() const;
  
 +    /** The chosen sound; the keys, the steps, the browser and the plugin page work on it. */
 +    SoundFocus& getFocus() const { return *focus_; }
++    SceneBank& getScenes() { return scenes_; }
 +    ChannelRouting& getRouting() const { return *routing_; }
 +
 +    /** There is no sound card, only the time runs. */
@@ -8387,7 +8587,7 @@ index 9da1014..cc6f0eb 100644
      KeyboardInstrumentBank& getKeyboardBank();
      const KeyboardInstrumentBank& getKeyboardBank() const;
  
-@@ -137,6 +153,7 @@ public:
+@@ -137,6 +155,7 @@ public:
          mode/rate/etc settings. */
      Arpeggiator& getKeyboardArp();
      const Arpeggiator& getKeyboardArp() const;
@@ -8395,7 +8595,21 @@ index 9da1014..cc6f0eb 100644
  
      // Pad levels (delegates to SamplerInstrument)
      float getPadLevelDb(int padIndex) const;
-@@ -197,9 +214,13 @@ private:
+@@ -152,6 +171,7 @@ public:
+     [[nodiscard]] juce::ValueTree getMixerState() const { return mixerState; }
+     [[nodiscard]] juce::ValueTree getUiState() const { return uiState; }
+     [[nodiscard]] juce::ValueTree getSettingsState() const { return settingsState; }
++    [[nodiscard]] juce::ValueTree getScenesState() const { return scenesState_; }
+ 
+     T9Dictionary& getT9Dictionary();
+     const T9Dictionary& getT9Dictionary() const;
+@@ -193,13 +213,19 @@ private:
+     juce::ValueTree mixerState;
+     juce::ValueTree uiState;
+     juce::ValueTree settingsState;
++    juce::ValueTree scenesState_;
++    SceneBank scenes_ { *this };
+ 
      static constexpr int kSamplerGroupCount = 8;
      std::array<std::unique_ptr<SamplerInstrument>, kSamplerGroupCount> samplers_;
      std::unique_ptr<KeyboardInstrumentBank> keyboardBank_;
@@ -9428,6 +9642,50 @@ index 0000000..52187ad
 +
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DynamicsPlugin)
 +};
+diff --git a/src/engine/GroupManager.cpp b/src/engine/GroupManager.cpp
+index eb467f2..ca5f8c9 100644
+--- a/src/engine/GroupManager.cpp
++++ b/src/engine/GroupManager.cpp
+@@ -1,6 +1,7 @@
+ #include "GroupManager.h"
+ 
+ #include "AudioEngine.h"
++#include "mod/PatternMap.h"
+ 
+ #include <juce_core/juce_core.h>
+ 
+@@ -12,6 +13,7 @@ GroupManager::GroupManager(AudioEngine& engine)
+     groups[0].exists = true;
+     groups[0].isActive = true;
+     groups[0].color = generateRandomColor();
++    mod::PatternMap::select(0);
+ }
+ 
+ bool GroupManager::saveCurrentState(int groupIndex)
+@@ -45,6 +47,7 @@ bool GroupManager::recallGroup(int groupIndex)
+     }
+ 
+     activeGroupIndex = groupIndex;
++    mod::PatternMap::select(groupIndex);
+     groups[static_cast<size_t>(groupIndex)].isActive = true;
+     updateGroupState(groupIndex);
+     updateActiveGroupState();
+@@ -102,6 +105,7 @@ void GroupManager::clearGroup(int groupIndex)
+         recallGroup(fallback);
+ 
+     audioEngine.removeSamplerGroup(groupIndex);
++    audioEngine.getScenes().groupRemoved(groupIndex);
+     auto& group = groups[static_cast<size_t>(groupIndex)];
+     group.exists = false;
+     group.isActive = false;
+@@ -172,6 +176,7 @@ void GroupManager::refreshStateBinding()
+         groups[0].color = generateRandomColor();
+ 
+     activeGroupIndex = storedActive;
++    mod::PatternMap::select(storedActive);
+     groups[static_cast<size_t>(activeGroupIndex)].isActive = true;
+ 
+     for (int i = 0; i < kGroupCount; ++i)
 diff --git a/src/engine/KeyboardInstrumentBank.cpp b/src/engine/KeyboardInstrumentBank.cpp
 index c12fc2e..3fd9016 100644
 --- a/src/engine/KeyboardInstrumentBank.cpp
@@ -11870,10 +12128,10 @@ index 0000000..f67ca8e
 +};
 diff --git a/src/engine/PresetStore.cpp b/src/engine/PresetStore.cpp
 new file mode 100644
-index 0000000..11bd509
+index 0000000..1e23e24
 --- /dev/null
 +++ b/src/engine/PresetStore.cpp
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,293 @@
 +#include "PresetStore.h"
 +
 +#include <algorithm>
@@ -11882,6 +12140,7 @@ index 0000000..11bd509
 +#include <map>
 +
 +#include "StepFxPlugin.h"
++#include "mod/ModBank.h"
 +
 +namespace
 +{
@@ -12074,6 +12333,10 @@ index 0000000..11bd509
 +        // A module that is still loading a sound tells the old values, so what the knobs say is kept too
 +        juce::StringArray values;
 +        for (auto* q : i->getParameters()) values.add(juce::String(q->getValue(), 6));
++        // Where the knob stands, not where a macro or an LFO has moved it to
++        for (auto* q : p.getAutomatableParameters())
++            if (const int n = q != nullptr && q->paramID.containsOnly("0123456789") ? q->paramID.getIntValue() : -1; juce::isPositiveAndBelow(n, values.size()) && std::abs(q->getCurrentValue() - q->getCurrentBaseValue()) > 1.0e-6f)
++                values.set(n, juce::String(q->getCurrentBaseValue(), 6));
 +        v.setProperty("knobs", values.joinIntoString(" "), nullptr);
 +    }
 +    else
@@ -12091,6 +12354,9 @@ index 0000000..11bd509
 +        if (values.size() == all.size())
 +            for (int k = 0; k < all.size(); ++k)
 +                if (std::abs(all[k]->getValue() - values[k].getFloatValue()) > 1.0e-5f) all[k]->setValueNotifyingHost(values[k].getFloatValue());
++        for (auto* q : p.getAutomatableParameters())
++            if (const int n = q != nullptr && q->paramID.containsOnly("0123456789") ? q->paramID.getIntValue() : -1; juce::isPositiveAndBelow(n, values.size()) && values.size() == all.size() && std::abs(q->getCurrentBaseValue() - values[n].getFloatValue()) > 1.0e-5f)
++                q->setParameter(values[n].getFloatValue(), juce::sendNotificationSync);
 +    }
 +    p.changed();
 +}
@@ -12101,11 +12367,14 @@ index 0000000..11bd509
 +    {
 +        auto xml = juce::parseXML(preset.file);
 +        const auto tree = xml != nullptr ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
-+        if (! tree.hasType(kPreset) || tree["plugin"].toString() != p.getName() || tree.getNumChildren() != 1) return false;
++        if (! tree.hasType(kPreset) || tree["plugin"].toString() != p.getName() || tree.getNumChildren() < 1) return false;
 +        auto* c = new Change(p, tree.getChild(0).createCopy(), preset.name);
-+        if (um != nullptr) return um->perform(c);
-+        const std::unique_ptr<Change> mine(c);
-+        return mine->perform();
++        if (um != nullptr) um->perform(c);
++        else std::unique_ptr<Change>(c)->perform();
++        // A preset without macros leaves those that are there alone
++        if (const auto macros = tree.getChildWithName(ModBank::kMacros); macros.isValid())
++            if (auto* bank = ModBank::of(p, true)) bank->setMacros(macros, um);
++        return true;
 +    }
 +    if (dynamic_cast<StepFxPlugin*>(&p) != nullptr)
 +    {
@@ -12140,6 +12409,8 @@ index 0000000..11bd509
 +    juce::ValueTree t(kPreset);
 +    t.setProperty("plugin", p.getName(), nullptr);
 +    t.appendChild(capture(p), nullptr);
++    if (auto* bank = ModBank::of(p, false))
++        if (const auto macros = bank->macros(); macros.isValid()) t.appendChild(macros, nullptr);
 +    const auto xml = t.createXml();
 +    if (xml == nullptr || ! xml->writeTo(folderOf(p).getChildFile(legal + ".preset"))) return false;
 +    p.state.setProperty(kCurrent, legal, nullptr);
@@ -12156,7 +12427,7 @@ index 0000000..11bd509
 +}
 diff --git a/src/engine/PresetStore.h b/src/engine/PresetStore.h
 new file mode 100644
-index 0000000..cdb4fca
+index 0000000..6b9f3f8
 --- /dev/null
 +++ b/src/engine/PresetStore.h
 @@ -0,0 +1,55 @@
@@ -12202,7 +12473,7 @@ index 0000000..cdb4fca
 +    /** The one loaded or saved last, kept with the project. */
 +    static juce::String current(te::Plugin&);
 +
-+    /** The sound of a plugin and nothing else: no place, no macros, no automation. */
++    /** The sound of a plugin and nothing else: no place, no LFOs, no automation. Macros are added by save(). */
 +    static juce::ValueTree capture(te::Plugin&);
 +    static void apply(te::Plugin&, const juce::ValueTree&);
 +
@@ -12339,7 +12610,7 @@ index b495855..5e0de5a 100644
      std::atomic<int> layerCount_ { 1 };
      std::atomic<int> policy_ { static_cast<int>(Policy::Disabled) };
 diff --git a/src/engine/SamplerInstrument.cpp b/src/engine/SamplerInstrument.cpp
-index e143d02..545061a 100644
+index e143d02..6bc8fcf 100644
 --- a/src/engine/SamplerInstrument.cpp
 +++ b/src/engine/SamplerInstrument.cpp
 @@ -1,4 +1,6 @@
@@ -12399,8 +12670,8 @@ index e143d02..545061a 100644
      edit_ = nullptr;
      selectedPad_ = -1;
      activePatternIndex_ = 0;
-+    mod::PatternMap::shared().setActive(0);
-+    mod::PatternMap::shared().setSong({});
++    mod::PatternMap::group(groupIndex_).setActive(0);
++    mod::PatternMap::group(groupIndex_).setSong({});
      numPatterns_ = 1;
      stepsPerBar_ = 16;
      bars_ = 1;
@@ -12710,7 +12981,7 @@ index e143d02..545061a 100644
              current = view.isStepOn(step);
          });
      }
-@@ -1710,11 +1789,248 @@ std::optional<bool> SamplerInstrument::toggleStep(int patternIndex, int padIndex
+@@ -1710,33 +1789,302 @@ std::optional<bool> SamplerInstrument::toggleStep(int patternIndex, int padIndex
      return newState;
  }
  
@@ -12820,11 +13091,22 @@ index e143d02..545061a 100644
 +{
 +    auto* pad = getPad(padIndex);
 +    if (pad == nullptr || !juce::isPositiveAndBelow(patternIndex, numPatterns_)) return false;
++    const auto before = gridOf(patternIndex, padIndex);
 +    if (metre) pad->metres[patternIndex] = metre->valid();
 +    else pad->metres.erase(patternIndex);
++    lanesFollow(*pad, patternIndex, before);
 +    if (patternIndex == activePatternIndex_) giveLoop(*pad);
 +    updateMaterializedClipsForPattern(patternIndex);
 +    return true;
++}
++
++void SamplerInstrument::lanesFollow(PadInfo& pad, int pattern, const StepGrid& before)
++{
++    const auto now = gridOf(pattern, pad.index);
++    if (pad.track == nullptr || (std::abs(now.songBeats() - before.songBeats()) < 1.0e-9 && now.factor == before.factor)) return;
++    for (auto* p : pad.track->pluginList.getPlugins())
++        if (p != nullptr)
++            if (auto* bank = ModBank::of(*p, false)) bank->patternResized(pattern, before.songBeats(), now.songBeats(), before.factor / now.factor);
 +}
 +
 +ArpSettings SamplerInstrument::getArp(int padIndex) const { const auto* pad = getPad(padIndex); return pad != nullptr ? pad->arp : ArpSettings {}; }
@@ -12916,10 +13198,10 @@ index e143d02..545061a 100644
 +void SamplerInstrument::tellSounding()
 +{
 +    const auto now = clock_->now();
-+    if (now.sounding != activePatternIndex_ || sounding_ == activePatternIndex_) return;
-+    sounding_ = activePatternIndex_;
-+    if (&engine_.getSampler() == this || edit_ == nullptr) mod::PatternMap::shared().setActive(sounding_, now.origin);
-+    engine_.getKeyboardBank().setActivePatternIndex(sounding_);
++    if (now.sounding != activePatternIndex_ || (sounding_ == activePatternIndex_ && origin_ == now.origin)) return;
++    sounding_ = activePatternIndex_; origin_ = now.origin;                 // the same one can also begin again
++    mod::PatternMap::group(groupIndex_).setActive(sounding_, now.origin);
++    if (&engine_.getSampler() == this) engine_.getKeyboardBank().setActivePatternIndex(sounding_);
 +}
 +
 +std::vector<double> SamplerInstrument::hitsOf(int padIndex) const
@@ -12959,9 +13241,14 @@ index e143d02..545061a 100644
  void SamplerInstrument::setActivePatternIndex(int index)
  {
      if (numPatterns_ <= 0)
-@@ -1724,19 +2040,9 @@ void SamplerInstrument::setActivePatternIndex(int index)
-     if (newIndex == activePatternIndex_)
          return;
+ 
+     const int newIndex = juce::jlimit(0, numPatterns_ - 1, index);
+-    if (newIndex == activePatternIndex_)
++    const bool resting = isResting();                                 // the same one again wakes the group
++    if (newIndex == activePatternIndex_ && ! resting)
+         return;
++    showPattern(newIndex);
  
 -    // Pause the transport across the swap so the audio thread can't read a
 -    // half-updated state (old pattern half-cleared + new pattern half-
@@ -12975,14 +13262,42 @@ index e143d02..545061a 100644
 -    const bool wasPlaying = edit != nullptr && edit->getTransport().isPlaying();
 -    if (wasPlaying)
 -        edit->getTransport().stop (false, false);
--
++    const bool playing = edit_ != nullptr && edit_->getTransport().isPlaying() && !clock_->song();
++    if (playing && clock_->now().sounding != newIndex) clock_->cue(newIndex, switching_.when, switching_.fromStart, 4.0 * bars_);
++    else if (playing) clock_->cue(newIndex, PatternClock::When::Now, false, 0);   // back again before the change
++    else clock_->reset(newIndex);
++    tellSounding();
++}
++
++bool SamplerInstrument::isResting() const
++{
++    const auto now = clock_->now();
++    return (now.cued >= 0 ? now.cued : now.sounding) == PatternClock::kRest;
++}
++
++void SamplerInstrument::playPattern(int index, std::optional<double> beat, bool fromStart)
++{
++    if (index >= numPatterns_) return;
++    if (index >= 0) showPattern(index);
++    const int next = index >= 0 ? index : PatternClock::kRest;
++    // What plays on stays where it is, unless all shall begin together
++    if (beat && ! fromStart && clock_->now().sounding == next) clock_->cue(next, PatternClock::When::Now, false, 0);
++    else if (beat) clock_->cueAt(next, *beat, fromStart);
++    else clock_->reset(next);
++    tellSounding();
++}
+ 
++/** The notes of another pattern into the clips. What sounds is another matter. */
++void SamplerInstrument::showPattern(int newIndex)
++{
++    if (newIndex == activePatternIndex_) return;
 +    // What sounds comes from the players, which have copies. So the pattern on
 +    // show can change at once, and the one that sounds when its time has come.
 +    giveLoops(false);
      for (auto& pad : pads_)
          if (pad.patternClip != nullptr)
              pad.patternBank.storePattern (activePatternIndex_,
-@@ -1744,36 +2050,24 @@ void SamplerInstrument::setActivePatternIndex(int index)
+@@ -1744,36 +2092,18 @@ void SamplerInstrument::setActivePatternIndex(int index)
  
      activePatternIndex_ = newIndex;
  
@@ -13003,8 +13318,7 @@ index e143d02..545061a 100644
          seq.removeAllControllers(nullptr);
 +        pad.patternBank.restorePattern (activePatternIndex_, seq);
      }
-+    giveLoops(false);
- 
+-
 -    for (auto& pad : pads_)
 -        if (pad.patternClip != nullptr)
 -            pad.patternBank.restorePattern (activePatternIndex_,
@@ -13020,15 +13334,11 @@ index e143d02..545061a 100644
 -        edit->getTransport().setPosition (loop.getStart());
 -        edit->getTransport().play (false);
 -    }
-+    const bool playing = edit_ != nullptr && edit_->getTransport().isPlaying() && !clock_->song();
-+    if (playing && clock_->now().sounding != newIndex) clock_->cue(newIndex, switching_.when, switching_.fromStart, 4.0 * bars_);
-+    else if (playing) clock_->cue(newIndex, PatternClock::When::Now, false, 0);   // back again before the change
-+    else clock_->reset(newIndex);
-+    tellSounding();
++    giveLoops(false);
  }
  
  bool SamplerInstrument::clearPattern(int patternIndex)
-@@ -1817,35 +2111,74 @@ bool SamplerInstrument::deletePattern(int patternIndex)
+@@ -1817,35 +2147,75 @@ bool SamplerInstrument::deletePattern(int patternIndex)
      if (numPatterns_ <= 1)
          return clearPattern(patternIndex);
  
@@ -13090,9 +13400,10 @@ index e143d02..545061a 100644
 +    if (activePatternIndex_ > patternIndex || activePatternIndex_ >= numPatterns_)
 +        --activePatternIndex_;
 +    sounding_ = activePatternIndex_;
-+    mod::PatternMap::shared().setActive(activePatternIndex_);
++    mod::PatternMap::group(groupIndex_).setActive(activePatternIndex_);
 +    if (edit_ != nullptr)
-+        ModBank::patternRemoved(*edit_, patternIndex);
++        ModBank::patternRemoved(*edit_, groupIndex_, patternIndex);
++    engine_.getScenes().patternRemoved(groupIndex_, patternIndex);
 +
 +    // Clear the live clip before restore so an empty bank slot doesn't
 +    // leave stale notes behind (restorePattern is a no-op on empty slots).
@@ -13120,7 +13431,7 @@ index e143d02..545061a 100644
      return true;
  }
  
-@@ -1862,6 +2195,13 @@ double SamplerInstrument::getPlayheadStep() const
+@@ -1862,6 +2232,13 @@ double SamplerInstrument::getPlayheadStep() const
      if (stepCount <= 0)
          return 0.0;
  
@@ -13134,15 +13445,21 @@ index e143d02..545061a 100644
      auto range = getPatternEditTimeRange();
      if (!range.has_value())
          return 0.0;
-@@ -1947,6 +2287,7 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
+@@ -1945,8 +2322,13 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
+     // We currently apply pattern length globally (not per-pattern-index). The
+     // parameter is retained for API compatibility with callers that always
      // pass patternIndex = active pattern.
++    const StepGrid before { 4.0 / juce::jmax(1, stepsPerBar_), stepsPerBar_ * bars_, 1.0 };
      stepsPerBar_ = stepsPerBar;
      bars_ = bars;
 +    tellStepTrig();
++    for (auto& pad : pads_)
++        for (int i = 0; i < numPatterns_; ++i)
++            if (! pad.metres.contains(i)) lanesFollow(pad, i, before);
  
      const auto firstClipStart = [&]
      {
-@@ -1965,6 +2306,8 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
+@@ -1965,6 +2347,8 @@ bool SamplerInstrument::setPatternLength(int patternIndex, int bars, int stepsPe
          if (pad.patternClip != nullptr)
              pad.patternClip->setLength(newLength, false);
  
@@ -13151,7 +13468,7 @@ index e143d02..545061a 100644
      // Keep keyboard slots in lockstep — same coupling model as setActivePatternIndex.
      engine_.getKeyboardBank().setPatternLength(patternIndex, bars, stepsPerBar);
  
-@@ -1997,10 +2340,11 @@ namespace
+@@ -1997,10 +2381,11 @@ namespace
  
      // Copy every note from `src` into `dest`. Caller is expected to have
      // cleared `dest` first.
@@ -13165,7 +13482,7 @@ index e143d02..545061a 100644
                           n->getVelocity(), n->getColour(), nullptr);
      }
  }
-@@ -2043,9 +2387,6 @@ void SamplerInstrument::materializeSongTimeline()
+@@ -2043,9 +2428,6 @@ void SamplerInstrument::materializeSongTimeline()
          beatsPerBar = juce::jmax(1, ts->numerator.get());
  
      const int nativeBars = juce::jmax(1, bars_);
@@ -13175,7 +13492,7 @@ index e143d02..545061a 100644
      const int totalBars = getSongTotalBars();
  
      // Park position for the live clip: well past the song end so TE doesn't
-@@ -2096,13 +2437,15 @@ void SamplerInstrument::materializeSongTimeline()
+@@ -2096,13 +2478,15 @@ void SamplerInstrument::materializeSongTimeline()
                  {
                      auto& destSeq = newClip->getSequence();
                      clearMidiList(destSeq);
@@ -13193,7 +13510,7 @@ index e143d02..545061a 100644
  
                      // Match the live-clip swing setup.
                      if (newClip->getGrooveTemplate().isEmpty())
-@@ -2114,6 +2457,15 @@ void SamplerInstrument::materializeSongTimeline()
+@@ -2114,6 +2498,15 @@ void SamplerInstrument::materializeSongTimeline()
              }
          }
      }
@@ -13204,21 +13521,21 @@ index e143d02..545061a 100644
 +        for (const auto& block : lane.blocks)
 +            plan.push_back({ static_cast<double>(juce::jmax(0, block.startBar) * beatsPerBar),
 +                             static_cast<double>(juce::jmax(1, block.bars) * beatsPerBar), block.patternIndex });
-+    mod::PatternMap::shared().setSong(std::move(plan));
++    mod::PatternMap::group(groupIndex_).setSong(std::move(plan));
 +    clock_->setSong(true);
  }
  
  void SamplerInstrument::dematerializeSongTimeline()
-@@ -2136,6 +2488,8 @@ void SamplerInstrument::dematerializeSongTimeline()
+@@ -2136,6 +2529,8 @@ void SamplerInstrument::dematerializeSongTimeline()
          pad.materializedSlotClips.clear();
      }
  
-+    mod::PatternMap::shared().setSong({});
++    mod::PatternMap::group(groupIndex_).setSong({});
 +    clock_->setSong(false);
      if (!anyMaterialized)
          return;
  
-@@ -2170,6 +2524,8 @@ void SamplerInstrument::updateMaterializedClipsForPattern(int patternIndex)
+@@ -2170,6 +2565,8 @@ void SamplerInstrument::updateMaterializedClipsForPattern(int patternIndex)
  {
      if (!juce::isPositiveAndBelow(patternIndex, numPatterns_))
          return;
@@ -13227,7 +13544,7 @@ index e143d02..545061a 100644
  
      // Fast exit when nothing is materialized (the common Pattern-mode case).
      bool anyMaterialized = false;
-@@ -2427,6 +2783,12 @@ int SamplerInstrument::insertPattern(int atIndex)
+@@ -2427,6 +2824,12 @@ int SamplerInstrument::insertPattern(int atIndex)
      engine_.getKeyboardBank().insertPatternSlot(clampedAt);
  
      ++numPatterns_;
@@ -13240,20 +13557,21 @@ index e143d02..545061a 100644
  
      // Mirror the scene-list widening that createPattern does, so per-track
      // slot counts survive round-tripping through Edit state.
-@@ -2443,6 +2805,12 @@ int SamplerInstrument::insertPattern(int atIndex)
+@@ -2443,6 +2846,13 @@ int SamplerInstrument::insertPattern(int atIndex)
      // so the live clip still references the same logical pattern.
      if (activePatternIndex_ >= clampedAt)
          ++activePatternIndex_;
 +    clock_->renumber(activePatternIndex_);
 +    giveLoops(true);
 +    sounding_ = activePatternIndex_;
-+    mod::PatternMap::shared().setActive(activePatternIndex_, clock_->now().origin);
++    mod::PatternMap::group(groupIndex_).setActive(activePatternIndex_, clock_->now().origin);
 +    if (edit_ != nullptr)
-+        ModBank::patternInserted(*edit_, clampedAt);
++        ModBank::patternInserted(*edit_, groupIndex_, clampedAt);
++    engine_.getScenes().patternInserted(groupIndex_, clampedAt);
  
      // Shift every song-block reference whose pattern was renumbered by the
      // insertion, across every lane.
-@@ -2502,6 +2870,9 @@ int SamplerInstrument::clonePattern(int srcIndex)
+@@ -2502,6 +2912,9 @@ int SamplerInstrument::clonePattern(int srcIndex)
      engine_.getKeyboardBank().snapshotPattern(srcIndex, perKeyboardNotes);
  
      insertPattern(destIndex);
@@ -13263,16 +13581,16 @@ index e143d02..545061a 100644
  
      // Paint the captured notes into the freshly inserted bank slot.
      for (size_t padIdx = 0; padIdx < pads_.size(); ++padIdx)
-@@ -2521,6 +2892,8 @@ int SamplerInstrument::clonePattern(int srcIndex)
+@@ -2521,6 +2934,8 @@ int SamplerInstrument::clonePattern(int srcIndex)
      // Replay snapshotted keyboard notes into the newly inserted bank slot on
      // every keyboard slot — mirrors the per-pad replay loop above.
      engine_.getKeyboardBank().writePattern(destIndex, perKeyboardNotes);
 +    if (edit_ != nullptr)
-+        ModBank::patternCopied(*edit_, srcIndex, destIndex);
++        ModBank::patternCopied(*edit_, groupIndex_, srcIndex, destIndex);
  
      return destIndex;
  }
-@@ -2588,13 +2961,13 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2588,13 +3003,13 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
          & static_cast<unsigned>(SnapshotContent::Levels)) != 0;
      const bool levelsOnly = includeLevels && !includePatterns
                           && content == SnapshotContent::Levels;
@@ -13287,7 +13605,7 @@ index e143d02..545061a 100644
          snapshot.gainDb = pad.volume != nullptr ? pad.volume->getVolumeDb() : 0.0f;
  
          if (!levelsOnly)
-@@ -2656,9 +3029,11 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2656,9 +3071,11 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
              PadSnapshot::PatternSnapshot ps;
              ps.patternIndex = pi;
              ps.channelIndex = pad.index;
@@ -13301,7 +13619,7 @@ index e143d02..545061a 100644
              for (int step = 0; step < numSteps; ++step)
              {
                  if (view.isStepOn(step))
-@@ -2666,6 +3041,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2666,6 +3083,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
                      ps.steps.setBit(step);
                      ps.velocities[static_cast<size_t>(step)] =
                          static_cast<uint8_t>(juce::jlimit(midi::kVelocityMin, midi::kVelocityMax, view.getStepVelocity(step)));
@@ -13309,7 +13627,7 @@ index e143d02..545061a 100644
                  }
              }
              snapshot.patterns.push_back(std::move(ps));
-@@ -2690,7 +3066,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
+@@ -2690,7 +3108,7 @@ std::vector<SamplerInstrument::PadSnapshot> SamplerInstrument::getPadsSnapshot(
                      PadSnapshot::PatternSnapshot ps;
                      ps.patternIndex = pi;
                      ps.channelIndex = pad.index;
@@ -13318,7 +13636,7 @@ index e143d02..545061a 100644
                      snapshot.patterns.push_back(std::move(ps));
                  }
              }
-@@ -2869,15 +3245,17 @@ void SamplerInstrument::timerCallback()
+@@ -2869,15 +3287,17 @@ void SamplerInstrument::timerCallback()
  {
      if (edit_ == nullptr || edit_->isLoading())
          return;
@@ -13339,7 +13657,7 @@ index e143d02..545061a 100644
  
          // Silence any ringing samples when playback stops
          // (TE sends noteOff at clip boundaries, but stop mid-note needs explicit cutoff)
-@@ -2890,86 +3268,44 @@ void SamplerInstrument::timerCallback()
+@@ -2890,86 +3310,44 @@ void SamplerInstrument::timerCallback()
      if (!isPlaying)
          return;
  
@@ -13458,7 +13776,7 @@ index e143d02..545061a 100644
      }
  }
  
-@@ -2999,6 +3335,8 @@ const juce::Identifier kPadPrimaryLayerVelocityCurveProp { "primaryLayerVelocity
+@@ -2999,6 +3377,8 @@ const juce::Identifier kPadPrimaryLayerVelocityCurveProp { "primaryLayerVelocity
  const juce::Identifier kPadPrimaryLayerVelocityMinimumProp { "primaryLayerVelocityMinimum" };
  const juce::Identifier kPadPrimaryLayerVelocityMaximumProp { "primaryLayerVelocityMaximum" };
  const juce::Identifier kPadGainDbProp { "gainDb" };
@@ -13467,7 +13785,7 @@ index e143d02..545061a 100644
  const juce::Identifier kPadRangeStartProp { "rangeStartSeconds" };
  const juce::Identifier kPadRangeEndProp { "rangeEndSeconds" };
  const juce::Identifier kPadNormalizationGainProp { "normalizationGainDb" };
-@@ -3039,12 +3377,18 @@ bool SamplerInstrument::serializePadsToState(juce::ValueTree& padsState,
+@@ -3039,12 +3419,18 @@ bool SamplerInstrument::serializePadsToState(juce::ValueTree& padsState,
      padsState.setProperty(kPadsRootNumPatternsProp, numPatterns_, nullptr);
      padsState.setProperty(kPadsRootStepsPerBarProp, stepsPerBar_, nullptr);
      padsState.setProperty(kPadsRootBarsProp, bars_, nullptr);
@@ -13486,7 +13804,7 @@ index e143d02..545061a 100644
          padNode.setProperty(kPadChokeGroupProp, pad.chokeGroup, nullptr);
          padNode.setProperty(kPadTriggerModeProp,
                              static_cast<int>(pad.triggerMode), nullptr);
-@@ -3212,6 +3556,9 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
+@@ -3212,6 +3598,9 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
      // save files that lack these props still load cleanly.
      stepsPerBar_ = juce::jmax(1, static_cast<int>(padsState.getProperty(kPadsRootStepsPerBarProp, 16)));
      bars_        = juce::jmax(1, static_cast<int>(padsState.getProperty(kPadsRootBarsProp, 1)));
@@ -13496,7 +13814,7 @@ index e143d02..545061a 100644
      numPatterns_ = juce::jmax(1, static_cast<int>(padsState.getProperty(kPadsRootNumPatternsProp, 1)));
      const int savedActiveIndex = juce::jlimit(0, numPatterns_ - 1,
          static_cast<int>(padsState.getProperty(kPadsRootActivePatternProp, 0)));
-@@ -3252,6 +3599,12 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
+@@ -3252,6 +3641,12 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
          if (pad.track != nullptr)
              pad.track->setName(pad.name);
  
@@ -13509,18 +13827,18 @@ index e143d02..545061a 100644
          // Restore choke group
          const int chokeGroup = padNode.getProperty(kPadChokeGroupProp, 0);
          pad.chokeGroup = juce::jlimit(-1, 8, chokeGroup);
-@@ -3368,6 +3721,10 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
+@@ -3368,6 +3763,10 @@ void SamplerInstrument::restorePadsFromState(const juce::ValueTree& padsState,
      }
  
      activePatternIndex_ = savedActiveIndex;
-+    mod::PatternMap::shared().setActive(savedActiveIndex);
++    mod::PatternMap::group(groupIndex_).setActive(savedActiveIndex);
 +    sounding_ = savedActiveIndex;
 +    clock_->reset(savedActiveIndex);
 +    giveLoops(true);
  
      // Song-mode grid. Prefer the multi-lane format; fall back to the legacy
      // <song>/<slot> format by flattening into lane 0 with cumulative startBar.
-@@ -3457,6 +3814,8 @@ void SamplerInstrument::applySwing(float strength)
+@@ -3457,6 +3856,8 @@ void SamplerInstrument::applySwing(float strength)
          pad.patternClip->setGrooveStrength(clamped);
      }
  
@@ -13530,7 +13848,7 @@ index e143d02..545061a 100644
      engine_.getKeyboardBank().applySwing(clamped);
  }
 diff --git a/src/engine/SamplerInstrument.h b/src/engine/SamplerInstrument.h
-index 70e478f..c5d95ad 100644
+index 70e478f..3c02d70 100644
 --- a/src/engine/SamplerInstrument.h
 +++ b/src/engine/SamplerInstrument.h
 @@ -3,9 +3,13 @@
@@ -13606,7 +13924,7 @@ index 70e478f..c5d95ad 100644
  
      // Triggering
      void trigger(int padIndex, float velocity = 1.0f);
-@@ -281,10 +297,48 @@ public:
+@@ -281,10 +297,53 @@ public:
      int createPattern(const juce::String& name = {});
      bool setStep(int patternIndex, int padIndex, int step, bool enabled);
      bool setStepVelocity(int patternIndex, int padIndex, int step, int velocity127);
@@ -13649,25 +13967,33 @@ index 70e478f..c5d95ad 100644
 +    Switching getSwitching() const { return switching_; }
 +    void setSwitching(Switching s) { switching_ = s; }
 +    /** The pattern that waits for its turn, -1 if none. */
-+    int getCuedPattern() const { return clock_->now().cued; }
++    int getCuedPattern() const { const int c = clock_->now().cued; return c == PatternClock::kRest ? -1 : c; }
++    /** Silent as a scene wants it, or about to be. Choosing a pattern ends that. */
++    bool isResting() const;
++    PatternClock& clockForTests() { return *clock_; }
++    /** For scenes. index -1: rest. beat: since PLAY; none: at once, while nothing plays. */
++    void playPattern(int index, std::optional<double> beat, bool fromStart);
 +    int getSoundingPattern() const { return clock_->now().sounding; }
 +
      /** Which pattern index is being played/edited. Callback-triggered pad
          sequencing reads from this pattern. Clamped to [0, numPatterns-1]. */
      [[nodiscard]] int getActivePatternIndex() const noexcept { return activePatternIndex_; }
-@@ -485,6 +539,19 @@ private:
+@@ -485,6 +544,22 @@ private:
  
      void ensurePadPatternClip(PadInfo& pad);
  
 +    std::shared_ptr<PatternClock> clock_ { std::make_shared<PatternClock>() };
 +    Switching switching_;
 +    int ticks_ = 0;
++    double origin_ = 0;
 +    int sounding_ = -1;                  // what the automation and the keyboard were last told
 +    static bool playsClip(te::MidiClip&);
 +    static std::vector<SamplerInstrument*>& all();
 +    void findPlayers();                  // the plugins of a track change
 +    void giveLoop(PadInfo&);             // the pattern on show, to the player
 +    void giveLoops(bool renumbered);
++    void showPattern(int);
++    void lanesFollow(PadInfo&, int pattern, const StepGrid& before);
 +    void tellSounding();
 +    std::array<int, kMaxPads> lastStep_ {};
 +    void crossed(const std::vector<int>& pads);
@@ -13675,7 +14001,7 @@ index 70e478f..c5d95ad 100644
      std::vector<PadInfo> pads_;
      int selectedPad_ { -1 };
      int activePatternIndex_ { 0 };
-@@ -492,6 +559,7 @@ private:
+@@ -492,6 +567,7 @@ private:
      // One entry per pattern index. Parallel to numPatterns_: empty string =
      // "use the default Pattern N" so unnamed patterns cost nothing to store.
      std::vector<juce::String> patternNames_ { juce::String() };
@@ -13683,7 +14009,7 @@ index 70e478f..c5d95ad 100644
      int stepsPerBar_ { 16 };
      int bars_ { 1 };
      // Fresh songs start with 5 empty lanes (UI default). detach() reseeds to
-@@ -503,7 +571,6 @@ private:
+@@ -503,7 +579,6 @@ private:
      juce::ListenerList<Listener> listeners_;
  
      // UI feedback for pad trigger events (no audio triggering — TE handles that natively)
@@ -13691,7 +14017,7 @@ index 70e478f..c5d95ad 100644
      bool wasPlaying_ { false };
  
      // Meter reads are lock-free: te::LevelMeasurer::Client serializes
-@@ -512,6 +579,9 @@ private:
+@@ -512,6 +587,9 @@ private:
      // make the message thread block on the audio thread for no gain.
  
      bool ensureInfrastructure();
@@ -13701,7 +14027,7 @@ index 70e478f..c5d95ad 100644
      te::AudioTrack* createPadTrack(int padIndex, const juce::String& name);
      void restorePadTracksFromEdit();
      void setupTrackPlugins(PadInfo& pad);
-@@ -533,7 +603,6 @@ private:
+@@ -533,7 +611,6 @@ private:
  
      // Timer callback for UI feedback and choke-group pad-track triggering
      void timerCallback() override;
@@ -13709,6 +14035,321 @@ index 70e478f..c5d95ad 100644
  
      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SamplerInstrument)
  };
+diff --git a/src/engine/SceneBank.cpp b/src/engine/SceneBank.cpp
+new file mode 100644
+index 0000000..b0a7996
+--- /dev/null
++++ b/src/engine/SceneBank.cpp
+@@ -0,0 +1,227 @@
++#include "SceneBank.h"
++
++#include <cmath>
++
++#include "AudioEngine.h"
++#include "GroupManager.h"
++#include "SamplerInstrument.h"
++#include "StepPlayer.h"
++
++namespace
++{
++const juce::Identifier kScene { "scene" }, kSlot { "slot" }, kName { "name" }, kBars { "bars" }, kThen { "then" }, kWhen { "when" }, kFromStart { "fromStart" };
++const juce::Identifier& partId(int g)
++{
++    static const std::array<juce::Identifier, SceneBank::kGroups> ids { "a", "b", "c", "d", "e", "f", "g", "h" };
++    return ids[static_cast<size_t>(g)];
++}
++/** Beats since PLAY, never before the first. Empty until the audio has begun. */
++std::optional<double> playPosition()
++{
++    const double p = PlayClock::shared().position;
++    if (std::isnan(p)) return {};
++    return juce::jmax(0.0, p);
++}
++}
++
++juce::ValueTree SceneBank::node() const { return engine_.getScenesState(); }
++
++juce::ValueTree SceneBank::nodeOf(int slot) const { return node().getChildWithProperty(kSlot, slot); }
++
++std::optional<SceneBank::Scene> SceneBank::get(int slot) const
++{
++    const auto t = nodeOf(slot);
++    if (! t.isValid()) return {};
++    Scene s;
++    s.name = t.getProperty(kName, defaultName(slot));
++    for (int g = 0; g < kGroups; ++g) s.parts[static_cast<size_t>(g)] = juce::jmax(kAsItIs, static_cast<int>(t.getProperty(partId(g), kAsItIs)));
++    s.bars = juce::jlimit(1, 64, static_cast<int>(t.getProperty(kBars, s.bars)));
++    s.then = static_cast<Then>(juce::jlimit(0, 4, static_cast<int>(t.getProperty(kThen, 0))));
++    return s;
++}
++
++void SceneBank::set(int slot, const Scene& s)
++{
++    if (! juce::isPositiveAndBelow(slot, kSlots)) return;
++    auto* um = &engine_.getUndoManager();
++    auto t = nodeOf(slot);
++    const bool fresh = ! t.isValid();
++    if (fresh) { t = juce::ValueTree(kScene); t.setProperty(kSlot, slot, nullptr); }
++    auto* how = fresh ? nullptr : um;
++    t.setProperty(kName, s.name.trim().isEmpty() ? defaultName(slot) : s.name.trim(), how);
++    for (int g = 0; g < kGroups; ++g) t.setProperty(partId(g), s.parts[static_cast<size_t>(g)], how);
++    t.setProperty(kBars, juce::jlimit(1, 64, s.bars), how);
++    t.setProperty(kThen, static_cast<int>(s.then), how);
++    if (fresh) node().appendChild(t, um);
++}
++
++void SceneBank::remove(int slot)
++{
++    if (auto t = nodeOf(slot); t.isValid()) node().removeChild(t, &engine_.getUndoManager());
++    if (current_ == slot) current_ = -1;
++    if (before_ == slot) before_ = -1;
++}
++
++SceneBank::Scene SceneBank::fromGroups() const
++{
++    Scene s;
++    for (int g = 0; g < kGroups; ++g)
++        if (const auto* pads = engine_.getSamplerForGroup(g); pads != nullptr && engine_.getGroupManager().hasGroupData(g))
++            s.parts[static_cast<size_t>(g)] = pads->isResting() ? kSilent : pads->getActivePatternIndex();
++    return s;
++}
++
++SceneBank::Launching SceneBank::launching() const
++{
++    return { static_cast<When>(juce::jlimit(0, 3, static_cast<int>(node().getProperty(kWhen, static_cast<int>(When::Bar))))), node().getProperty(kFromStart, true) };
++}
++
++void SceneBank::setLaunching(Launching l)
++{
++    node().setProperty(kWhen, static_cast<int>(l.when), nullptr);
++    node().setProperty(kFromStart, l.fromStart, nullptr);
++}
++
++void SceneBank::settle()
++{
++    // PLAY was pressed again: what waited has begun, everything counts from there
++    if (const int epoch = PlayClock::shared().epoch; epoch != epoch_)
++    {
++        epoch_ = epoch;
++        if (cued_ >= 0) { if (cued_ != current_) before_ = current_; current_ = cued_; cued_ = -1; }
++        begin_ = 0;
++        return;
++    }
++    if (const auto p = playPosition(); cued_ >= 0 && (! p || *p >= at_))
++    {
++        if (cued_ != current_) before_ = current_;
++        current_ = cued_; cued_ = -1; begin_ = p ? at_ : 0;
++    }
++}
++
++std::optional<double> SceneBank::beat() const
++{
++    const auto p = playPosition();
++    if (! p || ! engine_.isPlaying() || current_ < 0) return {};
++    return juce::jmax(0.0, *p - begin_);
++}
++
++bool SceneBank::changed() const
++{
++    const auto s = get(current_);
++    if (! s) return false;
++    const auto now = fromGroups();
++    for (size_t g = 0; g < kGroups; ++g)
++        if (cued_ < 0 && s->parts[g] != kAsItIs && now.parts[g] != kAsItIs && s->parts[g] != now.parts[g]) return true;
++    return false;
++}
++
++std::optional<double> SceneBank::nextLine()
++{
++    const auto p = engine_.isPlaying() ? playPosition() : std::nullopt;
++    if (! p) return {};
++    // A line that is a hair away is too late for its first step
++    const double now = *p + 0.05;
++    const auto line = [now](double from, double size) { return from + (std::floor((now - from) / size) + 1.0) * size; };
++    switch (launching().when)
++    {
++        case When::Now: return now;
++        case When::Beat: return line(0, 1);
++        case When::Bar: return line(0, 4);
++        case When::End: break;
++    }
++    int bars = 1;
++    for (int g = 0; g < kGroups; ++g)
++        if (const auto* pads = engine_.getSamplerForGroup(g); pads != nullptr && ! pads->isResting()) bars = juce::jmax(bars, pads->getBarsPerPattern());
++    if (const auto c = get(current_); c && c->then != Then::Stay) bars = c->bars;
++    return line(begin_, 4.0 * bars);
++}
++
++bool SceneBank::launch(int slot)
++{
++    if (! get(slot)) return false;
++    settle();
++    return launchAt(slot, nextLine());
++}
++
++void SceneBank::setPart(int slot, int group, int part)
++{
++    auto s = get(slot);
++    if (! s || ! juce::isPositiveAndBelow(group, kGroups)) return;
++    s->parts[static_cast<size_t>(group)] = part;
++    set(slot, *s);
++    settle();
++    if (slot != current_ || cued_ >= 0 || part == kAsItIs || engine_.getPlayMode() == AudioEngine::PlayMode::Track) return;
++    if (auto* pads = engine_.getSamplerForGroup(group)) pads->playPattern(part, nextLine(), launching().fromStart);
++}
++
++void SceneBank::keep(int slot)
++{
++    auto s = fromGroups();
++    if (const auto old = get(slot)) { s.name = old->name; s.bars = old->bars; s.then = old->then; }
++    set(slot, s);
++    settle();
++    if (cued_ < 0) { if (slot != current_) before_ = current_; current_ = slot; }
++}
++
++bool SceneBank::launchAt(int slot, std::optional<double> at)
++{
++    const auto s = get(slot);
++    if (! s) return false;
++    if (engine_.getPlayMode() == AudioEngine::PlayMode::Track)
++    {
++        if (engine_.isPlaying()) return false;                  // the song decides what plays
++        engine_.setPlayMode(AudioEngine::PlayMode::Pattern);
++    }
++    for (int g = 0; g < kGroups; ++g)
++        if (auto* pads = engine_.getSamplerForGroup(g); pads != nullptr && engine_.getGroupManager().hasGroupData(g))
++            if (const int part = s->parts[static_cast<size_t>(g)]; part != kAsItIs && part < pads->getNumPatterns())
++                pads->playPattern(part, at, launching().fromStart);
++    if (at) { cued_ = slot; at_ = *at; epoch_ = PlayClock::shared().epoch; }
++    else { if (slot != current_) before_ = current_; current_ = slot; cued_ = -1; begin_ = 0; }
++    return true;
++}
++
++int SceneBank::following(int slot, Then then) const
++{
++    std::vector<int> there;
++    for (int i = 0; i < kSlots; ++i) if (nodeOf(i).isValid()) there.push_back(i);
++    if (there.empty()) return -1;
++    switch (then)
++    {
++        case Then::Stay: return -1;
++        case Then::First: return there.front();
++        case Then::Back: return nodeOf(before_).isValid() ? before_ : -1;
++        case Then::Next:
++            for (const int i : there) if (i > slot) return i;
++            return there.front();
++        case Then::Random:
++        {
++            std::erase(there, slot);
++            return there.empty() ? slot : there[static_cast<size_t>(const_cast<juce::Random&>(dice_).nextInt(static_cast<int>(there.size())))];
++        }
++    }
++    return -1;
++}
++
++void SceneBank::tick()
++{
++    settle();
++    if (cued_ >= 0 || current_ < 0 || ! engine_.isPlaying() || engine_.getPlayMode() == AudioEngine::PlayMode::Track) return;
++    const auto p = playPosition();
++    const auto s = get(current_);
++    if (! p || ! s || s->then == Then::Stay) return;
++    // Told a little early, the players then change over at exactly that beat
++    const double end = begin_ + 4.0 * s->bars, early = juce::jmax(0.25, 0.35 * (engine_.getEdit() != nullptr ? engine_.getEdit()->tempoSequence.getTempo(0)->getBpm() : 120.0) / 60.0);
++    if (*p < end - early) return;
++    if (const int next = following(current_, s->then); next >= 0) launchAt(next, juce::jmax(end, *p + 0.05));
++}
++
++void SceneBank::eachPart(int group, const std::function<int(int)>& f)
++{
++    for (auto t : node())
++        if (const int now = t.getProperty(partId(group), kAsItIs); now >= 0 && f(now) != now) t.setProperty(partId(group), f(now), nullptr);
++}
++void SceneBank::patternRemoved(int group, int pattern) { eachPart(group, [=](int p) { return p == pattern ? kAsItIs : p > pattern ? p - 1 : p; }); }
++void SceneBank::patternInserted(int group, int pattern) { eachPart(group, [=](int p) { return p >= pattern ? p + 1 : p; }); }
++void SceneBank::groupRemoved(int group) { eachPart(group, [](int) { return kAsItIs; }); }
+diff --git a/src/engine/SceneBank.h b/src/engine/SceneBank.h
+new file mode 100644
+index 0000000..b31b29e
+--- /dev/null
++++ b/src/engine/SceneBank.h
+@@ -0,0 +1,76 @@
++#pragma once
++
++#include <array>
++#include <optional>
++
++#include <juce_data_structures/juce_data_structures.h>
++
++class AudioEngine;
++
++/** Which group plays which pattern, up to 64 times. Launching one changes all groups at the
++    same beat. Kept in the project; edits can be undone. Message thread. */
++class SceneBank
++{
++public:
++    static constexpr int kSlots = 64, kGroups = 8, kAsItIs = -2, kSilent = -1;
++    enum class When { Now, Beat, Bar, End };                    // End: of the longest pattern, or of the scene's own length
++    enum class Then { Stay, Next, Back, First, Random };        // Back: to the one before
++
++    struct Scene
++    {
++        juce::String name;
++        std::array<int, kGroups> parts;                         // a pattern, kSilent or kAsItIs
++        int bars = 4;                                           // counts when something follows
++        Then then = Then::Stay;
++        Scene() { parts.fill(kAsItIs); }
++        bool operator== (const Scene&) const = default;
++    };
++    struct Launching { When when = When::Bar; bool fromStart = true; };
++
++    explicit SceneBank(AudioEngine& e) : engine_(e) {}
++
++    std::optional<Scene> get(int slot) const;
++    void set(int slot, const Scene&);
++    void remove(int slot);
++    /** What the groups play now, or are about to. */
++    Scene fromGroups() const;
++    juce::String defaultName(int slot) const { return "Scene " + juce::String(slot + 1); }
++
++    Launching launching() const;
++    void setLaunching(Launching);
++
++    /** One group of a scene; if that is playing the group changes over as well. */
++    void setPart(int slot, int group, int part);
++    /** What plays now becomes this scene, without starting anything again. */
++    void keep(int slot);
++    /** False if there is none, or the song is playing. */
++    bool launch(int slot);
++    /** Looks after what follows by itself. Often. */
++    void tick();
++
++    int current() const { return current_; }                    // -1: none
++    int cued() const { return cued_; }
++    /** The groups have been changed by hand since. */
++    bool changed() const;
++    /** Beats since the current one began; empty while nothing plays. */
++    std::optional<double> beat() const;
++
++    void patternRemoved(int group, int pattern);
++    void patternInserted(int group, int pattern);
++    void groupRemoved(int group);
++    void projectChanged() { current_ = cued_ = before_ = -1; begin_ = 0; }
++
++private:
++    juce::ValueTree node() const;
++    juce::ValueTree nodeOf(int slot) const;
++    void eachPart(int group, const std::function<int(int)>&);
++    bool launchAt(int slot, std::optional<double> beat);
++    int following(int slot, Then) const;
++    std::optional<double> nextLine();                           // when a launch now would take effect
++    void settle();                                              // the cued one may have begun
++
++    AudioEngine& engine_;
++    int current_ = -1, cued_ = -1, before_ = -1, epoch_ = 0;
++    double begin_ = 0, at_ = 0;
++    juce::Random dice_;
++};
 diff --git a/src/engine/SoundFocus.cpp b/src/engine/SoundFocus.cpp
 new file mode 100644
 index 0000000..1567dcd
@@ -14623,10 +15264,10 @@ index 0000000..4e12d3f
 +};
 diff --git a/src/engine/StepPlayer.cpp b/src/engine/StepPlayer.cpp
 new file mode 100644
-index 0000000..c7beff1
+index 0000000..8aa779e
 --- /dev/null
 +++ b/src/engine/StepPlayer.cpp
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,252 @@
 +#include "StepPlayer.h"
 +
 +#include <algorithm>
@@ -14727,6 +15368,14 @@ index 0000000..c7beff1
 +    const auto line = [&](double from, double size) { return from + (std::floor((now + 0.05 - from) / size) + 1.0) * size; };
 +    next_ = pattern;
 +    at_ = when == When::Now ? kNone : when == When::Beat ? line(0, 1) : when == When::Bar ? line(0, 4) : line(origin_, juce::jmax(0.25, groupBeats));
++    nextOrigin_ = fromStart ? kNone : origin_;
++}
++
++void PatternClock::cueAt(int pattern, double beat, bool fromStart)
++{
++    const juce::SpinLock::ScopedLockType sl(lock_);
++    follow();
++    next_ = pattern; at_ = beat; taken_ = false;
 +    nextOrigin_ = fromStart ? kNone : origin_;
 +}
 +
@@ -14873,10 +15522,10 @@ index 0000000..c7beff1
 +}
 diff --git a/src/engine/StepPlayer.h b/src/engine/StepPlayer.h
 new file mode 100644
-index 0000000..f34230a
+index 0000000..a64c776
 --- /dev/null
 +++ b/src/engine/StepPlayer.h
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,109 @@
 +#pragma once
 +
 +#include <array>
@@ -14928,6 +15577,8 @@ index 0000000..f34230a
 +    void renumber(int pattern);                    // the same one has another number now
 +    /** groupBeats: length of the group's pattern, for End. */
 +    void cue(int pattern, When, bool fromStart, double groupBeats);
++    void cueAt(int pattern, double beat, bool fromStart);
++    static constexpr int kRest = 1 << 20;          // a pattern nobody has: silence
 +
 +    struct Now { int sounding, cued; double origin; };     // cued -1: none
 +    Now now();
@@ -17566,7 +18217,7 @@ index 0000000..a80b95d
 +}
 diff --git a/src/engine/mod/KnobRecorder.cpp b/src/engine/mod/KnobRecorder.cpp
 new file mode 100644
-index 0000000..fe4e2ca
+index 0000000..0e17dbb
 --- /dev/null
 +++ b/src/engine/mod/KnobRecorder.cpp
 @@ -0,0 +1,110 @@
@@ -17615,7 +18266,7 @@ index 0000000..fe4e2ca
 +        }
 +        else t.value = t.base;
 +        t.start = bank.isActive() && t.old ? bank.laneBeat(id) : *beat;
-+        t.pattern = mod::PatternMap::shared().active();
++        t.pattern = bank.patterns().active();
 +        t.startedAt = seconds();
 +        bank.suspendLane(id, true);
 +        takes_.push_back(std::move(t));
@@ -17646,7 +18297,7 @@ index 0000000..fe4e2ca
 +    for (auto it = takes_.begin(); it != takes_.end();)
 +    {
 +        // Without a finger to tell by (E16), half a second of rest is letting go
-+        const bool over = !on || it->pattern != mod::PatternMap::shared().active() || (!it->held && now - it->lastMove > 0.5);
++        const bool over = !on || it->pattern != ModBank::of(*it->plugin, true)->patterns().active() || (!it->held && now - it->lastMove > 0.5);
 +        if (!over) { sample(*it); ++it; continue; }
 +        auto t = std::move(*it);
 +        it = takes_.erase(it);
@@ -17750,17 +18401,17 @@ index 0000000..67acd96
 +};
 diff --git a/src/engine/mod/ModBank.cpp b/src/engine/mod/ModBank.cpp
 new file mode 100644
-index 0000000..93d5cbe
+index 0000000..12599be
 --- /dev/null
 +++ b/src/engine/mod/ModBank.cpp
-@@ -0,0 +1,735 @@
+@@ -0,0 +1,837 @@
 +#include "ModBank.h"
 +
 +#include "../ChannelInsertUtils.h"
 +#include "../RelayPlugin.h"
 +#include "../RoundRobinMidiPlugin.h"
 +
-+const juce::Identifier ModBank::kBank { "MODBANK" }, ModBank::kMacro { "MACROKNOB" }, ModBank::kLfo { "MODLFO" },
++const juce::Identifier ModBank::kBank { "MODBANK" }, ModBank::kMacro { "MACROKNOB" }, ModBank::kMacros { "MACROS" }, ModBank::kLfo { "MODLFO" },
 +    ModBank::kLane { "MODLANE" }, ModBank::kTarget { "MODTARGET" }, ModBank::kPoint { "MODPOINT" }, ModBank::kParam { "param" };
 +
 +namespace
@@ -17864,6 +18515,16 @@ index 0000000..93d5cbe
 +    if (auto* relay = dynamic_cast<const RelayPlugin*>(&plugin_))
 +        for (auto* p : relay->reach()) r << p->itemID.toString() << " ";
 +    return r;
++}
++
++mod::PatternMap& ModBank::patterns() const
++{
++    mod::PatternMap* its = nullptr;
++    if (auto* track = plugin_.getOwnerTrack(); track != nullptr && track->state.hasProperty("padIndex"))
++        if (auto* folder = track->getParentFolderTrack(); folder != nullptr && folder->state.hasProperty("samplerGroupIndex"))
++            its = &mod::PatternMap::group(folder->state["samplerGroupIndex"]);
++    patterns_.store(its, std::memory_order_relaxed);
++    return its != nullptr ? *its : mod::PatternMap::shared();
 +}
 +
 +juce::String ModBank::key(const te::AutomatableParameter& p) const
@@ -17982,6 +18643,77 @@ index 0000000..93d5cbe
 +
 +void ModBank::setMacro(int index, float v) { source(Source::Macro, index).setProperty(kValue, mod::unit(v), nullptr); }
 +
++namespace
++{
++/** "12:cutoff" and "Name#1:cutoff": the plugin by its number in this project, or as the first of that name in the channel. */
++juce::String placeOf(te::PluginList& list, const juce::String& id)
++{
++    std::map<juce::String, int> seen;
++    for (auto* p : list)
++        if (p != nullptr)
++            if (const int n = ++seen[p->getName()]; p->itemID.toString() == id.upToFirstOccurrenceOf(":", false, false))
++                return p->getName().removeCharacters(":#") + "#" + juce::String(n) + ":" + id.fromFirstOccurrenceOf(":", false, false);
++    return {};
++}
++juce::String numberOf(te::PluginList& list, const juce::String& place)
++{
++    std::map<juce::String, int> seen;
++    for (auto* p : list)
++        if (p != nullptr)
++            if (const int n = ++seen[p->getName()]; place.startsWith(p->getName().removeCharacters(":#") + "#" + juce::String(n) + ":"))
++                return p->itemID.toString() + ":" + place.fromFirstOccurrenceOf(":", false, false);
++    return {};
++}
++}
++
++juce::ValueTree ModBank::macros() const
++{
++    juce::ValueTree all(kMacros);
++    bool any = false;
++    for (int i = 0; i < mod::kNumMacros; ++i)
++    {
++        auto t = sourceIfAny(Source::Macro, i).createCopy();
++        if (! t.isValid()) continue;
++        for (int k = t.getNumChildren(); --k >= 0;)
++        {
++            auto target = t.getChild(k);
++            const auto id = target[kParam].toString();
++            if (! target.hasType(kTarget) || ! id.containsChar(':')) continue;
++            const auto place = plugin_.getOwnerList() != nullptr ? placeOf(*plugin_.getOwnerList(), id) : juce::String();
++            if (place.isEmpty()) t.removeChild(k, nullptr); else target.setProperty(kParam, place, nullptr);
++        }
++        any = any || t.getNumChildren() > 0;
++        all.appendChild(t, nullptr);
++    }
++    return any ? all : juce::ValueTree();
++}
++
++void ModBank::setMacros(const juce::ValueTree& all, juce::UndoManager* um)
++{
++    if (! all.hasType(kMacros)) return;
++    batch_ = true;
++    auto b = source(Source::Macro, 0).getParent(); // makes the bank if there is none
++    for (int i = b.getNumChildren(); --i >= 0;)
++        if (b.getChild(i).hasType(kMacro)) b.removeChild(i, um);
++    for (const auto& from : all)
++    {
++        const int index = from.getProperty(kIndex, -1);
++        if (! from.hasType(kMacro) || ! juce::isPositiveAndBelow(index, mod::kNumMacros) || sourceIfAny(Source::Macro, index).isValid()) continue;
++        auto t = from.createCopy();
++        for (int k = t.getNumChildren(); --k >= 0;)
++        {
++            auto target = t.getChild(k);
++            const auto id = target[kParam].toString();
++            if (! id.containsChar(':')) continue;
++            const auto here = plugin_.getOwnerList() != nullptr ? numberOf(*plugin_.getOwnerList(), id) : juce::String();
++            if (here.isEmpty()) t.removeChild(k, nullptr); else target.setProperty(kParam, here, nullptr); // that plugin is not in this channel
++        }
++        b.appendChild(t, um);
++    }
++    batch_ = false;
++    changed();
++}
++
 +int ModBank::macroOf(const juce::String& id)
 +{
 +    const int i = id.startsWith("macro:") ? id.substring(6).getIntValue() - 1 : -1;
@@ -18041,7 +18773,7 @@ index 0000000..93d5cbe
 +
 +std::vector<juce::ValueTree> ModBank::lanes(int pattern) const
 +{
-+    if (pattern == kShown) pattern = mod::PatternMap::shared().active();
++    if (pattern == kShown) pattern = patterns().active();
 +    std::vector<juce::ValueTree> r;
 +    for (const auto& t : bank())
 +    {
@@ -18086,15 +18818,15 @@ index 0000000..93d5cbe
 +                bank().removeChild(i, undo());
 +        t.removeProperty(kPattern, undo());
 +    }
-+    else t.setProperty(kPattern, mod::PatternMap::shared().active(), undo());
++    else t.setProperty(kPattern, patterns().active(), undo());
 +    batch_ = false;
 +    changed();
 +}
 +
-+void ModBank::eachLane(te::Edit& edit, const std::function<void(juce::ValueTree)>& f)
++void ModBank::eachLane(te::Edit& edit, int group, const std::function<void(juce::ValueTree)>& f)
 +{
 +    for (size_t i = 0; i < all().size(); ++i)
-+        if (auto* b = all()[i]; &b->plugin_.edit == &edit && b->bank().isValid())
++        if (auto* b = all()[i]; &b->plugin_.edit == &edit && b->bank().isValid() && &b->patterns() == &mod::PatternMap::group(group))
 +        {
 +            b->batch_ = true;
 +            for (int k = 0, n = b->bank().getNumChildren(); k < n; ++k)
@@ -18106,21 +18838,21 @@ index 0000000..93d5cbe
 +// Not steps of undo, as with the patterns themselves. A lane that has lost its
 +// pattern stays where it is until the project is loaded again: earlier steps of
 +// undo go by the position in the tree.
-+void ModBank::patternRemoved(te::Edit& edit, int index)
++void ModBank::patternRemoved(te::Edit& edit, int group, int index)
 +{
-+    eachLane(edit, [=](juce::ValueTree t)
++    eachLane(edit, group, [=](juce::ValueTree t)
 +    {
 +        if (const int its = patternOf(t); its == index) t.setProperty(kPattern, kGone, nullptr);
 +        else if (its > index) t.setProperty(kPattern, its - 1, nullptr);
 +    });
 +}
-+void ModBank::patternInserted(te::Edit& edit, int index)
++void ModBank::patternInserted(te::Edit& edit, int group, int index)
 +{
-+    eachLane(edit, [=](juce::ValueTree t) { if (const int its = patternOf(t); its >= index) t.setProperty(kPattern, its + 1, nullptr); });
++    eachLane(edit, group, [=](juce::ValueTree t) { if (const int its = patternOf(t); its >= index) t.setProperty(kPattern, its + 1, nullptr); });
 +}
-+void ModBank::patternCopied(te::Edit& edit, int from, int to)
++void ModBank::patternCopied(te::Edit& edit, int group, int from, int to)
 +{
-+    eachLane(edit, [=](juce::ValueTree t)
++    eachLane(edit, group, [=](juce::ValueTree t)
 +    {
 +        if (patternOf(t) != from) return;
 +        auto copy = t.createCopy();
@@ -18129,10 +18861,27 @@ index 0000000..93d5cbe
 +    });
 +}
 +
++void ModBank::patternResized(int pattern, double from, double to, double stretch)
++{
++    if (! bank().isValid() || to > mod::kMaxLaneBeats) return;
++    batch_ = true;
++    bool any = false;
++    for (auto t : bank())
++    {
++        if (! t.hasType(kLane) || patternOf(t) != pattern || std::abs(static_cast<double>(t.getProperty(kLength, 4.0)) - from) > 1.0e-3) continue;
++        any = true;
++        t.setProperty(kLength, to, nullptr);
++        if (std::abs(stretch - 1.0) > 1.0e-9)
++            for (auto c : t) if (c.hasType(kPoint)) c.setProperty(kBeat, static_cast<double>(c[kBeat]) * stretch, nullptr);
++    }
++    batch_ = false;
++    if (any) changed();
++}
++
 +bool ModBank::addLane(const juce::String& id, int pattern)
 +{
 +    auto* p = parameter(id);
-+    if (pattern == kShown) pattern = mod::PatternMap::shared().active();
++    if (pattern == kShown) pattern = patterns().active();
 +    if ((p == nullptr && macroOf(id) < 0) || lanes(pattern).size() >= static_cast<size_t>(mod::kMaxLanes) || laneFor(id, pattern).isValid()) return false;
 +    auto b = bank();
 +    if (!b.isValid())
@@ -18191,6 +18940,8 @@ index 0000000..93d5cbe
 +    {
 +        if (!c.hasType(kPoint) || static_cast<int>(l.points.size()) >= mod::kMaxPoints) continue;
 +        mod::Point p;
++        // Behind the end of a pattern that has become shorter; back when it is longer again
++        if (static_cast<double>(c[kBeat]) >= l.length - 1.0e-9 && ! l.points.empty()) continue;
 +        p.beat = std::clamp(static_cast<double>(c[kBeat]), 0.0, l.length);
 +        p.value = number(c, kValue, 0.5f, 0, 1);
 +        p.out = number(c, kOut, 0, -1, 1);
@@ -18254,6 +19005,7 @@ index 0000000..93d5cbe
 +
 +void ModBank::rebuild()
 +{
++    patterns();                                                    // it may have been put into a channel only now
 +    TRACKTION_ASSERT_MESSAGE_THREAD
 +    ++revision_;
 +    auto next = std::make_shared<Program>();
@@ -18385,7 +19137,8 @@ index 0000000..93d5cbe
 +    lastBeat_ = beat;
 +    laneBeatShown_.store(laneBeats_, std::memory_order_relaxed);
 +    {
-+        auto& patterns = mod::PatternMap::shared();
++        auto* its = patterns_.load(std::memory_order_relaxed);
++        auto& patterns = its != nullptr ? *its : mod::PatternMap::shared();
 +        numSounding_ = patterns.at(beat, laneBeats_, sounding_);
 +        double shown = laneBeats_;
 +        for (int i = 0; i < numSounding_; ++i)
@@ -18491,10 +19244,10 @@ index 0000000..93d5cbe
 +}
 diff --git a/src/engine/mod/ModBank.h b/src/engine/mod/ModBank.h
 new file mode 100644
-index 0000000..f69166a
+index 0000000..32fe028
 --- /dev/null
 +++ b/src/engine/mod/ModBank.h
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,173 @@
 +#pragma once
 +
 +#include <atomic>
@@ -18534,6 +19287,8 @@ index 0000000..f69166a
 +    /** id: a parameter of the plugin itself, or "<item>:<id>" for one of another plugin in the same channel. */
 +    te::AutomatableParameter* parameter(const juce::String& id) const;
 +    juce::String key(const te::AutomatableParameter&) const;
++    /** Which pattern sounds in the group this plugin belongs to. */
++    mod::PatternMap& patterns() const;
 +    /** Changes whenever the settings do. */
 +    int revision() const { return revision_; }
 +
@@ -18555,6 +19310,10 @@ index 0000000..f69166a
 +    static int macroOf(const juce::String& id);
 +    /** Where the macro is right now: its lane's value if there is one. */
 +    float macroNow(int index) const;
++    /** All macros with what they move, for a preset. Nothing if none moves anything. The parameters
++        of a Relay belong to other plugins and are named by their place in the channel. */
++    juce::ValueTree macros() const;
++    void setMacros(const juce::ValueTree&, juce::UndoManager*);
 +    mod::Lfo lfo(int index) const;
 +    void setLfo(int index, const mod::Lfo&);
 +
@@ -18568,9 +19327,12 @@ index 0000000..f69166a
 +    /** Makes the lane on show count for all patterns, or only for this one. */
 +    void setEveryPattern(const juce::String& parameterId, bool);
 +    /** Patterns are known by their number, and numbers move. */
-+    static void patternRemoved(te::Edit&, int index);
-+    static void patternInserted(te::Edit&, int index);
-+    static void patternCopied(te::Edit&, int from, int to);
++    static void patternRemoved(te::Edit&, int group, int index);
++    static void patternInserted(te::Edit&, int group, int index);
++    static void patternCopied(te::Edit&, int group, int from, int to);
++    /** The steps of a pattern are counted differently now: lanes that were as long as the pattern
++        still are, and keep to their steps. Goes back exactly by asking for the way back. */
++    void patternResized(int pattern, double fromBeats, double toBeats, double stretch);
 +    bool addLane(const juce::String& parameterId, int pattern = kShown);
 +    void removeLane(int index);
 +    static mod::Lane lane(const juce::ValueTree&);
@@ -18601,7 +19363,7 @@ index 0000000..f69166a
 +    /** Plays the pattern of a pad with a synth; pads with a sample have one in their round robin. */
 +    StepPlayer player;
 +
-+    static const juce::Identifier kBank, kMacro, kLfo, kLane, kTarget, kPoint, kParam;
++    static const juce::Identifier kBank, kMacro, kMacros, kLfo, kLane, kTarget, kPoint, kParam;
 +
 +private:
 +    explicit ModBank(te::Plugin&);
@@ -18614,7 +19376,7 @@ index 0000000..f69166a
 +
 +    juce::UndoManager* undo() const { return &plugin_.edit.getUndoManager(); }
 +    std::vector<juce::ValueTree> lanes(int pattern = kShown) const;
-+    static void eachLane(te::Edit&, const std::function<void(juce::ValueTree)>&);
++    static void eachLane(te::Edit&, int group, const std::function<void(juce::ValueTree)>&);
 +    juce::ValueTree bank() const { return state_.getChildWithName(kBank); }
 +    juce::ValueTree sourceIfAny(Source, int index) const;
 +    void processOwn(te::AutomatableParameter&, float& base, float& modifier);
@@ -18649,6 +19411,7 @@ index 0000000..f69166a
 +    steptrig::Gate gate_;                 // for melodies; the pads have one in their round robin
 +
 +    std::atomic<bool> active_ { false };
++    mutable std::atomic<mod::PatternMap*> patterns_ { nullptr };  // null: of no group, the one on show counts
 +    std::array<std::atomic<float>, mod::kNumMacros> macros_ {}, macroShown_ {};
 +    std::array<std::atomic<double>, mod::kNumLfos> lfoPosition_ {};
 +    std::array<std::atomic<float>, mod::kNumLfos> lfoOutput_ {};
@@ -19073,10 +19836,10 @@ index 0000000..c16525f
 +}
 diff --git a/src/engine/mod/PatternMap.h b/src/engine/mod/PatternMap.h
 new file mode 100644
-index 0000000..c257846
+index 0000000..d340898
 --- /dev/null
 +++ b/src/engine/mod/PatternMap.h
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,70 @@
 +#pragma once
 +
 +#include <algorithm>
@@ -19100,7 +19863,12 @@ index 0000000..c257846
 +    static constexpr int kMaxAtOnce = 8;
 +    using Sounding = std::array<Now, kMaxAtOnce>;
 +
-+    static PatternMap& shared() { static PatternMap map; return map; }
++    /** Every group has patterns of its own. shared() is the one of the group on show, also for
++        what belongs to none: sends and the master. */
++    static constexpr int kGroups = 8;
++    static PatternMap& group(int i) { static std::array<PatternMap, kGroups> maps; return maps[static_cast<size_t>(std::clamp(i, 0, kGroups - 1))]; }
++    static PatternMap& shared() { return group(selected().load(std::memory_order_relaxed)); }
++    static void select(int i) { selected().store(i, std::memory_order_relaxed); }
 +
 +    /** The pattern on show, and the only one that plays outside of a song. */
 +    void setActive(int pattern, double origin = 0) { origin_ = origin; active_.store(pattern, std::memory_order_relaxed); }   // origin: beat it began at
@@ -19135,6 +19903,7 @@ index 0000000..c257846
 +    }
 +
 +private:
++    static std::atomic<int>& selected() { static std::atomic<int> s { 0 }; return s; }
 +    mutable juce::SpinLock lock_;
 +    std::shared_ptr<const std::vector<Block>> song_;
 +    std::atomic<int> active_ { 0 };
@@ -19400,10 +20169,10 @@ index c14df2e..6449e7a 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..e76bc13
+index 0000000..ceb03c8
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1459 @@
+@@ -0,0 +1,1470 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/DynamicsPlugin.h"
@@ -19995,7 +20764,7 @@ index 0000000..e76bc13
 +        return 1;
 +    }
 +    static int letGo(lua_State* L) { if (const int m = macroAt(L, 1); m >= 0) { if (auto* own = host(L).plugin_) host(L).recorder_.letGoMacro(*own, m); return 0; } if (auto* p = par(L, 1)) host(L).recorder_.letGo(*p); return 0; }
-+    static int pattern(lua_State* L) { lua_pushinteger(L, mod::PatternMap::shared().active() + 1); return 1; }
++    static int pattern(lua_State* L) { auto* b = host(L).plugin_ != nullptr ? ModBank::of(*host(L).plugin_, false) : nullptr; lua_pushinteger(L, (b != nullptr ? b->patterns() : mod::PatternMap::shared()).active() + 1); return 1; }
 +    static int recording(lua_State* L) { lua_pushboolean(L, host(L).recorder_.recording()); return 1; }
 +    static int steps(lua_State* L) // { count, per_bar, now, on = { ... } }
 +    {
@@ -20040,6 +20809,14 @@ index 0000000..e76bc13
 +        auto& links = host(L).links_;
 +        if (lua_gettop(L) >= 2) { if (links.setMetre) links.setMetre(luaL_checkstring(L, 1), luaL_checknumber(L, 2), lua_toboolean(L, 3)); return 0; }
 +        if (links.metre) push(L, links.metre()); else lua_newtable(L);
++        return 1;
++    }
++    static int scenes(lua_State* L) // scenes([what, slot, a, b]) : see page_scenes.lua
++    {
++        auto& links = host(L).links_;
++        const auto any = [L](int i) { return lua_type(L, i) == LUA_TNUMBER ? juce::var(lua_tonumber(L, i)) : juce::var(juce::String::fromUTF8(luaL_optstring(L, i, ""))); };
++        if (lua_gettop(L) >= 2) { lua_pushboolean(L, links.changeScene && links.changeScene(luaL_checkstring(L, 1), static_cast<int>(luaL_checkinteger(L, 2)), any(3), any(4))); return 1; }
++        if (links.scenes) push(L, links.scenes()); else lua_newtable(L);
 +        return 1;
 +    }
 +    static int arp(lua_State* L) // arp([key, value, all]) : see page_arp.lua
@@ -20467,7 +21244,7 @@ index 0000000..e76bc13
 +                                { "fill", fill }, { "text", text }, { "width", measure }, { "mix", mix }, { "alpha", alpha }, { nullptr, nullptr } };
 +        const luaL_Reg pi[] { { "plugin", plugin }, { "params", params }, { "base", base }, { "live", live }, { "rest", rest }, { "set", turn }, { "text", value },
 +                              { "default", fresh }, { "step", step }, { "toast", toast }, { "command", command }, { "next_plugin", nextPlugin }, { "setting", setting },
-+                              { "time", time }, { "playing", playing }, { "record", record }, { "let_go", letGo }, { "recording", recording }, { "steps", steps }, { "toggle_step", toggleStep }, { "focus", focus }, { "one", one }, { "channel", channel }, { "metre", metre }, { "arp", arp }, { "midi_effects", midiEffects }, { "known", known }, { "pattern", pattern }, { "redraw", redraw }, { "animate", animate }, { nullptr, nullptr } };
++                              { "time", time }, { "playing", playing }, { "record", record }, { "let_go", letGo }, { "recording", recording }, { "steps", steps }, { "toggle_step", toggleStep }, { "focus", focus }, { "one", one }, { "channel", channel }, { "metre", metre }, { "arp", arp }, { "scenes", scenes }, { "midi_effects", midiEffects }, { "known", known }, { "pattern", pattern }, { "redraw", redraw }, { "animate", animate }, { nullptr, nullptr } };
 +        const luaL_Reg modulation[] { { "targets", targets }, { "assign", assign }, { "release", release }, { "map", map }, { "macro", macro }, { "lfo", lfo },
 +                                      { "lfo_now", lfoNow }, { "wave", wave }, { "waves", waves }, { "rates", rates }, { "lanes", lanes }, { "lane", lane },
 +                                      { "lock", lock }, { "locks", locks }, { "unlock", unlock }, { "lane_all", laneAll }, { "lane_gap", laneGap }, { "lane_length", laneLength }, { "lane_add", laneAdd }, { "lane_curve", laneCurve },
@@ -20534,6 +21311,8 @@ index 0000000..e76bc13
 +
 +bool ScriptHost::reload()
 +{
++    // The page on show stays on show. After a mistake it is the one from before
++    if (lua_ != nullptr && error_.isEmpty()) if (const auto v = view(); v.isNotEmpty()) lastView_ = v;
 +    if (lua_ != nullptr) { call("surface", "goodbye", 0); lua_close(lua_); }
 +    error_.clear();
 +    watched_.clear();
@@ -20559,6 +21338,7 @@ index 0000000..e76bc13
 +        else
 +            lua_setglobal(lua_, global);
 +    }
++    if (error_.isEmpty() && lastView_.isNotEmpty()) open(lastView_);
 +    return error_.isEmpty();
 +}
 +
@@ -20865,10 +21645,10 @@ index 0000000..e76bc13
 +}
 diff --git a/src/script/ScriptHost.h b/src/script/ScriptHost.h
 new file mode 100644
-index 0000000..413274e
+index 0000000..16439d3
 --- /dev/null
 +++ b/src/script/ScriptHost.h
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,136 @@
 +#pragma once
 +
 +#include <functional>
@@ -20913,6 +21693,8 @@ index 0000000..413274e
 +        std::function<void(bool group, const juce::String&, const juce::var&)> setChannel;
 +        std::function<juce::var()> metre;                       // of the chosen pad and its group
 +        std::function<void(const juce::String&, double, bool all)> setMetre;
++        std::function<juce::var()> scenes;                      // see SceneBank
++        std::function<bool(const juce::String& what, int slot, const juce::var&, const juce::var&)> changeScene;
 +        std::function<juce::var()> arp, midiEffects;           // the same for its arpeggiator
 +        std::function<void(const juce::String&, double, bool all)> setArp;
 +        std::function<juce::var()> known;                       // plugins the store does not know, in its form
@@ -20986,7 +21768,7 @@ index 0000000..413274e
 +    KnobRecorder recorder_ { [this] { return links_.recordingBeat ? links_.recordingBeat() : std::nullopt; }, [] { return steptrig::patternBeats.load(); } };
 +    juce::File folder_;
 +    lua_State* lua_ = nullptr;
-+    juce::String error_;
++    juce::String error_, lastView_;
 +    std::map<juce::String, juce::Time> watched_;
 +    bool redraw_ = true, animated_ = false;
 +    juce::Graphics* graphics_ = nullptr;
@@ -50045,7 +50827,7 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..7773a6e 100644
+index 8e77905..169f861 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
 @@ -1,11 +1,15 @@
@@ -50642,7 +51424,7 @@ index 8e77905..7773a6e 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,8 +1461,78 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,8 +1461,79 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
@@ -50718,10 +51500,11 @@ index 8e77905..7773a6e 100644
  void UiHost::timerCallback()
  {
 +    DataPaths::keepHome();
++    audio.getScenes().tick();
      const double callbackStarted = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
      double updateFinished = callbackStarted;
-@@ -1528,6 +1585,9 @@ void UiHost::timerCallback()
+@@ -1528,6 +1586,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -50731,7 +51514,7 @@ index 8e77905..7773a6e 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -1643,7 +1703,7 @@ void UiHost::showSampleBrowser()
+@@ -1643,7 +1704,7 @@ void UiHost::showSampleBrowser()
      sampleBrowser_->setSelectLabels("Load", "Open");
      sampleBrowser_->setPathDisplayName("samples");
      sampleBrowser_->setDefaultRootDirectory(DataPaths::getSamplesDir());
@@ -50740,7 +51523,7 @@ index 8e77905..7773a6e 100644
      sampleBrowser_->setOnBrowseModeChanged([this](SampleBrowserComponent::BrowseMode mode)
      {
          audio.getUiState().setProperty(
-@@ -1665,15 +1725,11 @@ void UiHost::showSampleBrowser()
+@@ -1665,15 +1726,11 @@ void UiHost::showSampleBrowser()
          {
              if (safeThis == nullptr)
                  return;
@@ -50761,7 +51544,7 @@ index 8e77905..7773a6e 100644
          });
      });
      sampleBrowser_->setOnCancel([safeThis]() mutable
-@@ -1715,8 +1771,31 @@ void UiHost::showSampleBrowser()
+@@ -1715,8 +1772,31 @@ void UiHost::showSampleBrowser()
                                             : SampleBrowserComponent::BrowseMode::Folders);
      sampleBrowser_->setSampleIndex(sampleIndexer_->snapshot());
      sampleBrowser_->setScanning(sampleIndexer_->isScanning());
@@ -50793,7 +51576,7 @@ index 8e77905..7773a6e 100644
  }
  
  void UiHost::hideSampleBrowser()
-@@ -1724,14 +1803,20 @@ void UiHost::hideSampleBrowser()
+@@ -1724,14 +1804,20 @@ void UiHost::hideSampleBrowser()
      if (sampleBrowser_ == nullptr)
          return;
  
@@ -50814,7 +51597,7 @@ index 8e77905..7773a6e 100644
      grabKeyboardFocus();
  }
  
-@@ -1980,9 +2065,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
+@@ -1980,9 +2066,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
      details->setOnSetInstrumentRequested([this](int padIndex) {
          showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
              [this, padIndex](const juce::PluginDescription& desc) {
@@ -50826,7 +51609,7 @@ index 8e77905..7773a6e 100644
              });
      });
      details->setOnClearInstrumentRequested([this](int padIndex) {
-@@ -2163,6 +2247,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2163,6 +2248,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
          return;
      }
  
@@ -50834,7 +51617,7 @@ index 8e77905..7773a6e 100644
      showSampleBrowser();
  
      // Override the file-chosen callback to load onto the specific pad
-@@ -2187,9 +2272,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2187,9 +2273,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
                                 : juce::String("Could not add layer"));
                      return;
                  }
@@ -50846,7 +51629,7 @@ index 8e77905..7773a6e 100644
                  safeThis->windowManager_.showToast(DisplaySide::Left, ToastKind::Success,
                      "Pad " + juce::String(padId + 1) + ": "
                          + file.getFileNameWithoutExtension());
-@@ -2283,6 +2367,7 @@ void UiHost::openFilePreviewOnRight()
+@@ -2283,6 +2368,7 @@ void UiHost::openFilePreviewOnRight()
      rawPreview->setOnRenameRequested([browser](const juce::File& file) {
          browser->beginRename(file);
      });
@@ -50854,7 +51637,7 @@ index 8e77905..7773a6e 100644
      rawPreview->setOnDeleteRequested([this, browser](const juce::File& file) {
          pushDeleteConfirm(file, browser);
      });
-@@ -2318,7 +2403,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
+@@ -2318,7 +2404,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
  {
      showOptionDialog(
          "Load Project",
@@ -50863,7 +51646,7 @@ index 8e77905..7773a6e 100644
          {
              OptionDialogComponent::Button{
                  .label = "Load",
-@@ -2381,6 +2466,7 @@ void UiHost::dismissFileDialog()
+@@ -2381,6 +2467,7 @@ void UiHost::dismissFileDialog()
  std::unique_ptr<PatternWidget> UiHost::createPatternWidget()
  {
      auto widget = std::make_unique<PatternWidget>();
@@ -50871,7 +51654,7 @@ index 8e77905..7773a6e 100644
      widget->setOnPianoRollRequested(
          [this]() { openPianoRollForSelectedChannel(); });
      return widget;
-@@ -2396,27 +2482,11 @@ void UiHost::openPianoRollForSelectedChannel()
+@@ -2396,27 +2483,11 @@ void UiHost::openPianoRollForSelectedChannel()
      if (pattern == nullptr)
          return;
  
@@ -50904,7 +51687,7 @@ index 8e77905..7773a6e 100644
  
      if (midiClip == nullptr)
          return;
-@@ -2443,65 +2513,30 @@ void UiHost::enterKeyboardMode()
+@@ -2443,65 +2514,30 @@ void UiHost::enterKeyboardMode()
      keyboardModeActive_ = true;
      updateKeyboardLed();
  
@@ -50987,7 +51770,7 @@ index 8e77905..7773a6e 100644
      });
  
      windowManager_.open(std::move(widget), DisplaySide::Right);
-@@ -2516,20 +2551,13 @@ void UiHost::exitKeyboardMode()
+@@ -2516,20 +2552,13 @@ void UiHost::exitKeyboardMode()
      updateKeyboardLed();
      updateFixedVelocityLed();
  
@@ -51012,7 +51795,7 @@ index 8e77905..7773a6e 100644
          pitch = -1;
          keyboardPendingRec_[i].active = false;
      }
-@@ -2554,33 +2582,67 @@ void UiHost::emergencyPanic()
+@@ -2554,33 +2583,67 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -51095,7 +51878,7 @@ index 8e77905..7773a6e 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2660,8 @@ void UiHost::updateModeLeds()
+@@ -2598,7 +2661,8 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -51105,7 +51888,7 @@ index 8e77905..7773a6e 100644
                           + (stepModeActive ? "step" : "no-step");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2680,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2681,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -51114,7 +51897,7 @@ index 8e77905..7773a6e 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2700,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2701,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -51122,7 +51905,7 @@ index 8e77905..7773a6e 100644
      control.endLedBatch();
  }
  
-@@ -2658,38 +2722,14 @@ juce::String UiHost::describeCurrentPadSource() const
+@@ -2658,38 +2723,14 @@ juce::String UiHost::describeCurrentPadSource() const
      // Legacy helper — the widget now reads slot info directly from the bank
      // via updateKeyboardWidget. Kept for other call sites that may still
      // want a source label.
@@ -51165,7 +51948,7 @@ index 8e77905..7773a6e 100644
  }
  
  void UiHost::togglePluginEditor()
-@@ -2703,18 +2743,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2744,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -51186,7 +51969,7 @@ index 8e77905..7773a6e 100644
          return;
      }
  
-@@ -2753,6 +2786,12 @@ public:
+@@ -2753,6 +2787,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -51200,7 +51983,7 @@ index 8e77905..7773a6e 100644
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..ad06d41 100644
+index 5b64b5f..1547a9c 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
 @@ -2,13 +2,17 @@
@@ -51251,7 +52034,7 @@ index 5b64b5f..ad06d41 100644
    std::unique_ptr<Widget> keyboardStashRight_;
  
    // Pending MIDI-record state per pad: when a key is pressed in keyboard
-@@ -103,6 +116,53 @@ private:
+@@ -103,6 +116,55 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -51290,6 +52073,8 @@ index 5b64b5f..ad06d41 100644
 +  juce::var knownPlugins() const;
 +  te::AudioTrack* sendOnShow();
 +  void openSend(int index);
++  juce::var sceneState();
++  bool changeScene(const juce::String& what, int slot, const juce::var&, const juce::var&);
 +  juce::var metreState();
 +  juce::var arpState();
 +  juce::var midiEffects();
@@ -51305,7 +52090,7 @@ index 5b64b5f..ad06d41 100644
    juce::String lastModeLedSignature_;
    int modeLedRefreshTicks_ { 0 };
    juce::String describeCurrentPadSource() const;
-@@ -116,8 +176,6 @@ private:
+@@ -116,8 +178,6 @@ private:
  
    // Arpeggiator controls wired to the noteRepeatArp button.
    void toggleArp();
@@ -51314,7 +52099,7 @@ index 5b64b5f..ad06d41 100644
  
    // Piano-roll toggle: navPush in keyboard mode opens the piano roll for
    // the selected instrument channel; navPush again closes it.
-@@ -182,6 +240,14 @@ private:
+@@ -182,6 +242,14 @@ private:
    // and later Browser presses cannot dereference a stale component.
    juce::Component::SafePointer<SampleBrowserComponent> sampleBrowser_;
    std::unique_ptr<Widget> sampleBrowserStashLeft_;
@@ -51331,10 +52116,10 @@ index 5b64b5f..ad06d41 100644
    juce::Image frameBuffer_;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..6225b0e
+index 0000000..2683298
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,783 @@
+@@ -0,0 +1,854 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -51354,6 +52139,7 @@ index 0000000..6225b0e
 +#include "../engine/commands/InsertEffectPluginCommand.h"
 +#include "../engine/commands/ToggleSequencerStepCommand.h"
 +
++#include "../engine/GroupManager.h"
 +#include "../engine/SamplerInstrument.h"
 +#include "widget/PadOverviewWidget.h"
 +#include "widget/PatternWidget.h"
@@ -51464,6 +52250,74 @@ index 0000000..6225b0e
 +        }
 +        audio.getUndoManager().perform(new SetMetreCommand(audio, pattern, i, m));
 +    }
++}
++
++/** What the SCENE page shows; scenes, groups and choices count from 1. Patterns from 0, -1 silent, -2 as it is. */
++juce::var UiHost::sceneState()
++{
++    auto& bank = audio.getScenes();
++    auto* o = new juce::DynamicObject();
++    const auto partsOf = [](const SceneBank::Scene& s) { juce::Array<juce::var> r; for (const int p : s.parts) r.add(p); return r; };
++    juce::Array<juce::var> list, groups;
++    for (int i = 0; i < SceneBank::kSlots; ++i)
++        if (const auto s = bank.get(i))
++        {
++            auto* t = new juce::DynamicObject();
++            t->setProperty("slot", i + 1); t->setProperty("name", s->name); t->setProperty("parts", partsOf(*s));
++            t->setProperty("bars", s->bars); t->setProperty("follow", static_cast<int>(s->then) + 1);
++            list.add(juce::var(t));
++        }
++    const auto now = bank.fromGroups();
++    for (int g = 0; g < SceneBank::kGroups; ++g)
++    {
++        auto* t = new juce::DynamicObject();
++        auto* pads = audio.getSamplerForGroup(g);
++        const bool there = pads != nullptr && audio.getGroupManager().hasGroupData(g);
++        juce::Array<juce::var> names;
++        for (int i = 0; there && i < pads->getNumPatterns(); ++i) names.add(pads->getPatternName(i));
++        t->setProperty("name", juce::String::charToString(static_cast<juce::juce_wchar>('A' + g))); t->setProperty("there", there);
++        t->setProperty("patterns", names); t->setProperty("now", now.parts[static_cast<size_t>(g)]);
++        groups.add(juce::var(t));
++    }
++    const auto how = bank.launching();
++    o->setProperty("list", list); o->setProperty("groups", groups); o->setProperty("current", bank.current() + 1); o->setProperty("cued", bank.cued() + 1);
++    o->setProperty("changed", bank.changed()); o->setProperty("beat", bank.beat().value_or(-1.0));
++    o->setProperty("when", static_cast<int>(how.when) + 1); o->setProperty("from_start", how.fromStart);
++    return juce::var(o);
++}
++
++bool UiHost::changeScene(const juce::String& what, int slot, const juce::var& a, const juce::var& b)
++{
++    auto& bank = audio.getScenes();
++    --slot;
++    const int n = juce::roundToInt(static_cast<double>(a));
++    if (what == "launch") return bank.launch(slot);
++    if (what == "when" || what == "from_start")
++    {
++        auto how = bank.launching();
++        if (what == "when") how.when = static_cast<SceneBank::When>(juce::jlimit(0, 3, n - 1)); else how.fromStart = n != 0;
++        bank.setLaunching(how);
++        return true;
++    }
++    // One turn of a knob is one step of undo
++    const auto time = juce::Time::getMillisecondCounter();
++    const auto key = "scene " + what + juce::String(slot) + (what == "part" ? a.toString() : juce::String());
++    if (key != metreKey_ || time - metreTime_ > 1000) audio.getUndoManager().beginNewTransaction("Scene");
++    metreKey_ = key; metreTime_ = time;
++    if (what == "keep") { bank.keep(slot); return true; }
++    auto s = bank.get(slot);
++    if (! s) return false;
++    if (what == "remove") bank.remove(slot);
++    else if (what == "part") bank.setPart(slot, n - 1, juce::roundToInt(static_cast<double>(b)));
++    else if (what == "copy") { s->name = bank.defaultName(n - 1); bank.set(n - 1, *s); }
++    else
++    {
++        if (what == "rename") s->name = a.toString();
++        else if (what == "bars") s->bars = n;
++        else if (what == "then") s->then = static_cast<SceneBank::Then>(juce::jlimit(0, 4, n - 1));
++        bank.set(slot, *s);
++    }
++    return true;
 +}
 +
 +/** What the ARP page shows; counted from 1 again. */
@@ -51717,6 +52571,8 @@ index 0000000..6225b0e
 +    links.setChannel = [this](bool group, const juce::String& key, const juce::var& value) { audio.getRouting().set(group, key, value); };
 +    links.metre = [this] { return metreState(); };
 +    links.setMetre = [this](const juce::String& key, double value, bool all) { setMetre(key, value, all); };
++    links.scenes = [this] { return sceneState(); };
++    links.changeScene = [this](const juce::String& what, int slot, const juce::var& a, const juce::var& b) { return changeScene(what, slot, a, b); };
 +    links.arp = [this] { return arpState(); };
 +    links.midiEffects = [this] { return midiEffects(); };
 +    links.setArp = [this](const juce::String& key, double value, bool all) { setArp(key, value, all); };
@@ -51737,7 +52593,7 @@ index 0000000..6225b0e
 +    using Priority = InputManager::HandlerPriority;
 +    auto active = [this] { return scriptPage() != nullptr && !windowManager_.hasDialog(); };
 +
-+    for (auto [button, view] : { std::pair { "macroSet", "macro" }, { "mod", "lfo" }, { "auto", "auto" }, { "plugin", "plugin" }, { "channelMidi", "channel" } })
++    for (auto [button, view] : { std::pair { "macroSet", "macro" }, { "mod", "lfo" }, { "auto", "auto" }, { "plugin", "plugin" }, { "channelMidi", "channel" }, { "scene", "scenes" } })
 +    {
 +        const juce::String name = button, page = view;
 +        control.setButtonActive(button, true);
@@ -53211,7 +54067,7 @@ index 1efd35a..4be3fc1 100644
          if (!slot.isEnabled)
          {
 diff --git a/src/ui/components/ListComponent.cpp b/src/ui/components/ListComponent.cpp
-index 9b7f8fa..d0ebcdd 100644
+index 9b7f8fa..f3d6073 100644
 --- a/src/ui/components/ListComponent.cpp
 +++ b/src/ui/components/ListComponent.cpp
 @@ -16,8 +16,8 @@ const juce::Colour kRowEvenColour   = UiTheme::kBackgroundDark.brighter(0.05f);
@@ -53225,7 +54081,15 @@ index 9b7f8fa..d0ebcdd 100644
  
  juce::Colour rowColourForIndex(int index, bool isSelected)
  {
-@@ -458,6 +458,14 @@ void ListComponent::moveSelection(int delta)
+@@ -79,6 +79,7 @@ ListComponent::ListComponent()
+     content = std::make_unique<Content>(*this);
+     viewport.setViewedComponent(content.get(), false);
+     addAndMakeVisible(viewport);
++    viewport.setScrollBarsShown(true, false); // rows end where the view does
+ 
+     setWantsKeyboardFocus(true);
+ }
+@@ -458,6 +459,14 @@ void ListComponent::moveSelection(int delta)
      setSelectedIndex(newIndex);
  }
  
@@ -53240,6 +54104,15 @@ index 9b7f8fa..d0ebcdd 100644
  void ListComponent::activateSelection()
  {
      if (selectedIndex < 0 || selectedIndex >= static_cast<int>(visibleItems.size()))
+@@ -809,7 +818,7 @@ void ListComponent::updateContentSize()
+     const int contentHeight = juce::jmax(rowHeight * static_cast<int>(visibleItems.size()),
+                                          rowHeight);
+ 
+-    content->setSize(juce::jmax(viewWidth, viewport.getWidth()), contentHeight);
++    content->setSize(viewport.getWidth() - (contentHeight > viewport.getHeight() ? viewport.getScrollBarThickness() : 0), contentHeight);
+ 
+     const int maxX = juce::jmax(0, content->getWidth() - viewWidth);
+     const int maxY = juce::jmax(0, contentHeight - viewHeight);
 diff --git a/src/ui/components/ListComponent.h b/src/ui/components/ListComponent.h
 index bf46353..e47d11a 100644
 --- a/src/ui/components/ListComponent.h
@@ -57636,7 +58509,7 @@ index 446b2ac..9855009 100644
      // ── Child components ─────────────────────────────────────────────────
  
 diff --git a/src/ui/widget/PatternWidget.cpp b/src/ui/widget/PatternWidget.cpp
-index 2d362eb..98603b1 100644
+index 2d362eb..c7a0701 100644
 --- a/src/ui/widget/PatternWidget.cpp
 +++ b/src/ui/widget/PatternWidget.cpp
 @@ -6,10 +6,12 @@
@@ -57934,7 +58807,7 @@ index 2d362eb..98603b1 100644
  void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int> bounds)
  {
      if (page != 0)
-@@ -432,8 +559,12 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -432,8 +559,13 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
          }
          else
          {
@@ -57943,13 +58816,14 @@ index 2d362eb..98603b1 100644
 +            titleText = "Group " + engine().getFocus().place().substring(0, 1) + ": " + engine().getSampler().getPatternName(currentPatternNumber_);
 +            if (const int cued = engine().getSampler().getCuedPattern(); cued >= 0 && transportSnapshot_.isPlaying)
 +                titleText = "Next: " + engine().getSampler().getPatternName(cued);
++            else if (engine().getSampler().isResting()) titleText = "Silent: " + engine().getSampler().getPatternName(currentPatternNumber_);
 +            else if (stepModeActive_ && getStepCount() > 16)
 +                titleText = "Steps " + juce::String(stepPage_ * 16 * zoom_ + 1) + "-" + juce::String(juce::jmin(getStepCount(), (stepPage_ + 1) * 16 * zoom_)) + (zoom_ > 1 ? "  1:" + juce::String(zoom_) : juce::String());
 +            g.setColour(UiTheme::kTitlebarText);
          }
          g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kTitlebarTitle, juce::Font::bold)));
          g.drawText(titleText, inner.removeFromLeft(160), juce::Justification::centredLeft, false);
-@@ -442,7 +573,7 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -442,7 +574,7 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
          // Active recording / count-in status is rendered separately so it can
          // be bolded + coloured red without bleeding into the rest of the row.
          juce::String statusText;
@@ -57958,7 +58832,7 @@ index 2d362eb..98603b1 100644
          juce::Font statusFont { juce::FontOptions(UiTheme::Fonts::kTitlebarSubtitle) };
  
          if (!transportSnapshot_.hasEdit)
-@@ -487,16 +618,16 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -487,16 +619,16 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
          juce::String tempoText = hasTempo ? juce::String(transportSnapshot_.tempoBpm, 1) + " BPM"
                                            : "-- BPM";
  
@@ -57978,7 +58852,7 @@ index 2d362eb..98603b1 100644
          const int tailWidth = juce::GlyphArrangement::getStringWidthInt(tailFont, tailText);
          g.drawText(tailText,
                     inner.removeFromRight(tailWidth + 2),
-@@ -510,10 +641,6 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -510,10 +642,6 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
  
      auto contentArea = bounds.reduced(8).withTrimmedTop(4);
  
@@ -57989,7 +58863,7 @@ index 2d362eb..98603b1 100644
      // A Row abstracts a pattern-view channel so the paint loop works for
      // both drum-kit rows (sample pads, step display) and instrument rows
      // (keyboard-bank slots, melodic display).
-@@ -533,37 +660,21 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -533,37 +661,21 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
      // use-after-free that only materialised once a pad actually had a sample.
      std::vector<SamplerInstrument::PadSnapshot> padSnapshots;
  
@@ -58041,7 +58915,7 @@ index 2d362eb..98603b1 100644
      }
  
      const int rows = static_cast<int>(rowList.size());
-@@ -576,16 +687,19 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -576,16 +688,19 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
          groupColour = UiTheme::ledIndexToColour(gm.getGroupColor(ag));
  
      const auto offColour = UiTheme::kPadEmpty;
@@ -58066,7 +58940,7 @@ index 2d362eb..98603b1 100644
                           contentArea,
                           juce::Justification::centred,
                           1);
-@@ -596,36 +710,51 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -596,36 +711,51 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
          const auto labelColumn = contentArea.removeFromLeft(labelColumnWidth);
          const auto gridArea = contentArea;
  
@@ -58129,7 +59003,7 @@ index 2d362eb..98603b1 100644
                          instrumentNoteStartPitch[(size_t) first] = n->getNoteNumber();
                  }
              }
-@@ -639,7 +768,7 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -639,7 +769,7 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
                  rowHeight);
  
              const bool isSelected = (row.id == selectedChannelPadId_);
@@ -58138,7 +59012,7 @@ index 2d362eb..98603b1 100644
              auto labelFont = g.getCurrentFont();
              labelFont.setBold(isSelected);
              g.setFont(labelFont);
-@@ -653,16 +782,27 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -653,16 +783,27 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
                  juce::Rectangle<float> cell(
                      static_cast<float>(gridArea.getX()) + c * cellWidth + 1.0f,
                      yPosition + 1.0f,
@@ -58171,7 +59045,7 @@ index 2d362eb..98603b1 100644
                  if (isBarStart)
                      colour = colour.brighter(lit ? 0.15f : 0.35f);
  
-@@ -674,6 +814,11 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -674,6 +815,11 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
                      g.fillRect(cell);
                  else
                      g.fillRoundedRectangle(cell, 4.0f);
@@ -58183,7 +59057,7 @@ index 2d362eb..98603b1 100644
  
                  if (row.isInstrument && lit)
                  {
-@@ -697,42 +842,50 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -697,42 +843,50 @@ void PatternWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
                      }
                  }
  
@@ -58253,7 +59127,7 @@ index 2d362eb..98603b1 100644
  }
  
  void PatternWidget::resized()
-@@ -768,7 +921,8 @@ void PatternWidget::handlePad(const controller_events::PadEvent& e)
+@@ -768,7 +922,8 @@ void PatternWidget::handlePad(const controller_events::PadEvent& e)
              const int stepCount = getStepCount();
              if (stepCount <= 0)
                  return;
@@ -58263,7 +59137,7 @@ index 2d362eb..98603b1 100644
              repaint();
              return;
          }
-@@ -819,22 +973,51 @@ void PatternWidget::handleButton(const controller_events::ButtonEvent& e)
+@@ -819,22 +974,51 @@ void PatternWidget::handleButton(const controller_events::ButtonEvent& e)
          return;
      }
  
@@ -58321,7 +59195,7 @@ index 2d362eb..98603b1 100644
      }
  
      if (localIndex == 0)
-@@ -853,7 +1036,12 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
+@@ -853,7 +1037,12 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
      else if (localIndex == 1)
      {
          // Steps per bar (resolution)
@@ -58335,7 +59209,7 @@ index 2d362eb..98603b1 100644
          if (newSteps != stepsPerBar_)
          {
              stepsPerBar_ = newSteps;
-@@ -863,6 +1051,25 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
+@@ -863,6 +1052,25 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
              repaint();
          }
      }
@@ -58361,7 +59235,7 @@ index 2d362eb..98603b1 100644
      else if (localIndex == 3)
      {
          // K4: velocity of selected step (1..127)
-@@ -873,8 +1080,8 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
+@@ -873,8 +1081,8 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
          const int unit = 2;
          if (std::abs(knobAccumulator_[3]) < unit)
              return;
@@ -58372,7 +59246,7 @@ index 2d362eb..98603b1 100644
  
          auto& sampler = engine().getSampler();
          auto snapshots = sampler.getPadsSnapshot(
-@@ -914,6 +1121,7 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
+@@ -914,6 +1122,7 @@ void PatternWidget::handleKnob(int localIndex, int16_t delta, uint16_t /*absolut
  void PatternWidget::onUiHostTick()
  {
      transportSnapshot_ = engine().getTransportSnapshot();
@@ -58380,7 +59254,7 @@ index 2d362eb..98603b1 100644
  
      const int cursorStep = static_cast<int>(std::floor(getPlayheadStep()));
      if (cursorStep != lastCursorStep_)
-@@ -951,7 +1159,14 @@ std::size_t PatternWidget::computeRepaintSignature() const
+@@ -951,7 +1160,15 @@ std::size_t PatternWidget::computeRepaintSignature() const
      mix(static_cast<std::size_t>(barsPerPattern_));
      mix(static_cast<std::size_t>(stepsPerBar_));
      mix(static_cast<std::size_t>(lastCursorStep_ + 1));
@@ -58388,6 +59262,7 @@ index 2d362eb..98603b1 100644
 +    mix(static_cast<std::size_t>(stepPage_));
 +    mix(static_cast<std::size_t>(zoom_));
 +    mix(static_cast<std::size_t>(engine().getSampler().getCuedPattern() + 1));
++    mix(engine().getSampler().isResting() ? 1u : 0u);
 +    for (int i = 0; i < 16; ++i)
 +        if (const auto m = engine().getSampler().getMetre(currentPatternNumber_, i))
 +            mix(static_cast<std::size_t>(i + 16 * (m->grid + 5 * (m->tuplet + 10 * (m->speed + 9 * m->steps)))));
@@ -58396,7 +59271,7 @@ index 2d362eb..98603b1 100644
      mix(static_cast<std::size_t>(replaceMode_ ? 1 : 0));
      mix(static_cast<std::size_t>(engine().isRecordArmed() ? 1 : 0));
      mix(static_cast<std::size_t>(engine().isCountingIn() ? 1 : 0));
-@@ -983,23 +1198,19 @@ void PatternWidget::toggleStepAtPad(int padIndex)
+@@ -983,23 +1200,19 @@ void PatternWidget::toggleStepAtPad(int padIndex)
      if (stepCount <= 0)
          return;
  
@@ -58430,7 +59305,7 @@ index 2d362eb..98603b1 100644
      // Toggle via undoable command
      auto* edit = engine().getEdit();
      if (edit == nullptr)
-@@ -1009,7 +1220,12 @@ void PatternWidget::toggleStepAtPad(int padIndex)
+@@ -1009,7 +1222,12 @@ void PatternWidget::toggleStepAtPad(int padIndex)
      um.beginNewTransaction("Toggle Step");
      um.perform(new ToggleSequencerStepCommand(engine(), selectedPatternIndex_,
                                                 selectedChannelPadId_, stepIndex, !currentState));
@@ -58443,7 +59318,7 @@ index 2d362eb..98603b1 100644
      refreshPadLedState();
      repaint();
  }
-@@ -1027,6 +1243,7 @@ void PatternWidget::selectChannel(int padId)
+@@ -1027,6 +1245,7 @@ void PatternWidget::selectChannel(int padId)
          if (static_cast<int>(pad.patterns.size()) > currentPatternNumber_)
          {
              selectedChannelPadId_ = padId;
@@ -58451,7 +59326,7 @@ index 2d362eb..98603b1 100644
              selectedPatternIndex_ = pad.patterns[static_cast<size_t>(currentPatternNumber_)].patternIndex;
              selectedStep_ = -1;
              updateStepButtonLed();
-@@ -1048,16 +1265,13 @@ void PatternWidget::toggleStepMode()
+@@ -1048,16 +1267,13 @@ void PatternWidget::toggleStepMode()
  {
      stepModeActive_ = !stepModeActive_;
  
@@ -58473,7 +59348,7 @@ index 2d362eb..98603b1 100644
      }
  
      updateStepButtonLed();
-@@ -1068,20 +1282,9 @@ void PatternWidget::toggleStepMode()
+@@ -1068,20 +1284,9 @@ void PatternWidget::toggleStepMode()
  void PatternWidget::navigateChannel(int direction)
  {
      std::vector<int> loadedPadIds;
@@ -58496,7 +59371,7 @@ index 2d362eb..98603b1 100644
  
      if (loadedPadIds.empty())
          return;
-@@ -1155,6 +1358,7 @@ void PatternWidget::cycleSelectedStep(int direction)
+@@ -1155,6 +1360,7 @@ void PatternWidget::cycleSelectedStep(int direction)
      }
  
      selectedStep_ = activeSteps[static_cast<size_t>(newIdx)];
@@ -58504,7 +59379,7 @@ index 2d362eb..98603b1 100644
      refreshPadLedState();
      repaint();
  }
-@@ -1211,36 +1415,50 @@ void PatternWidget::selectNextPattern()
+@@ -1211,36 +1417,50 @@ void PatternWidget::selectNextPattern()
  
  void PatternWidget::autoSelectFirstChannel()
  {
@@ -58578,7 +59453,7 @@ index 2d362eb..98603b1 100644
      refreshPadLedState();
      repaint();
  }
-@@ -1267,9 +1485,9 @@ void PatternWidget::refreshPadLedState()
+@@ -1267,9 +1487,9 @@ void PatternWidget::refreshPadLedState()
          for (int i = 0; i < 16; ++i)
          {
              const bool populated = i < static_cast<int>(snapshots.size())
@@ -58590,7 +59465,7 @@ index 2d362eb..98603b1 100644
                          ownerId);
          }
          return;
-@@ -1296,26 +1514,25 @@ void PatternWidget::refreshPadLedState()
+@@ -1296,26 +1516,25 @@ void PatternWidget::refreshPadLedState()
          if (ag >= 0)
              groupColor = gm.getGroupColor(ag);
  
@@ -58629,7 +59504,7 @@ index 2d362eb..98603b1 100644
  
          break;
      }
-@@ -1337,23 +1554,32 @@ void PatternWidget::updateStepButtonLed()
+@@ -1337,23 +1556,32 @@ void PatternWidget::updateStepButtonLed()
  
  int PatternWidget::getStepCount() const
  {
@@ -58673,7 +59548,7 @@ index 2d362eb..98603b1 100644
  }
  
  void PatternWidget::recordStepAtPlayhead(int padIndex)
-@@ -1364,12 +1590,12 @@ void PatternWidget::recordStepAtPlayhead(int padIndex)
+@@ -1364,12 +1592,12 @@ void PatternWidget::recordStepAtPlayhead(int padIndex)
      if (selectedPatternIndex_ < 0)
          return;
  
@@ -61953,10 +62828,10 @@ index 0000000..1ea3097
 +}
 diff --git a/tests/PatternLaneTests.cpp b/tests/PatternLaneTests.cpp
 new file mode 100644
-index 0000000..10d0943
+index 0000000..907c24c
 --- /dev/null
 +++ b/tests/PatternLaneTests.cpp
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,248 @@
 +#include <gtest/gtest.h>
 +
 +#include "harness/EngineHarness.h"
@@ -62178,6 +63053,33 @@ index 0000000..10d0943
 +        EXPECT_EQ(notes[0]->getNoteNumber(), want[i]) << i;
 +    }
 +}
++
++TEST(PatternLanes, KeepToTheStepsWhenTheMetreChanges)
++{
++    Patterns p(2);
++    auto osc = p.h.audio().getEdit()->getPluginCache().createNewPlugin(te::FourOscPlugin::xmlTypeName, {});
++    p.pads().getPad(0)->track->pluginList.insertPlugin(osc, 0, nullptr);
++    auto& bank = *ModBank::of(*osc, true);
++    mod::Lane l; l.length = 4; l.points = { { 0, 0.2f, 0, 0, false }, { 1, 0.5f, 0, 0, false }, { 3.5, 0.9f, 0, 0, false } };
++    p.pads().setActivePatternIndex(0);
++    ASSERT_TRUE(bank.writeLane("filterFreq", l));
++    auto two = l; two.length = 2; two.points.pop_back();
++    ASSERT_TRUE(bank.writeLane("filterResonance", two));           // a length of its own, on purpose
++    const auto lane = [&](const char* id = "filterFreq") { return ModBank::lane(bank.laneFor(id)); };
++
++    auto m = Metre::like(16, 1); m.steps = 13;
++    p.pads().setMetre(0, 0, m);
++    EXPECT_NEAR(lane().length, 3.25, 1e-9); EXPECT_EQ(lane().points.size(), 2u);
++    EXPECT_NEAR(lane("filterResonance").length, 2.0, 1e-9);
++    m.speed += 1; m = m.valid();                                    // faster: the same steps, sooner
++    const double by = 1.0 / m.factor();
++    p.pads().setMetre(0, 0, m);
++    EXPECT_NEAR(lane().length, 3.25 * by, 1e-9); EXPECT_NEAR(lane().points[1].beat, by, 1e-9);
++    p.pads().setMetre(0, 0, {});
++    EXPECT_NEAR(lane().length, 4.0, 1e-9); ASSERT_EQ(lane().points.size(), 3u); EXPECT_NEAR(lane().points[2].beat, 3.5, 1e-9);
++    p.pads().setPatternLength(0, 2, 16);
++    EXPECT_NEAR(lane().length, 8.0, 1e-9);
++}
 diff --git a/tests/PatternWidgetTests.cpp b/tests/PatternWidgetTests.cpp
 index 5d7c972..446d8a5 100644
 --- a/tests/PatternWidgetTests.cpp
@@ -62319,16 +63221,17 @@ index 8bceabc..a6d80d6 100644
      w.moveSelection(-1);
 diff --git a/tests/PresetStoreTests.cpp b/tests/PresetStoreTests.cpp
 new file mode 100644
-index 0000000..de69172
+index 0000000..8cd6eb9
 --- /dev/null
 +++ b/tests/PresetStoreTests.cpp
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,164 @@
 +#include <gtest/gtest.h>
 +
 +#include "../src/app/DataPaths.h"
 +#include "../src/engine/AudioEngine.h"
 +#include "../src/engine/PresetStore.h"
 +#include "../src/engine/StepFxPlugin.h"
++#include "../src/engine/mod/ModBank.h"
 +#include "harness/EngineHarness.h"
 +#include "harness/JuceHarness.h"
 +
@@ -62454,8 +63357,40 @@ index 0000000..de69172
 +    EXPECT_TRUE(PresetStore::valuesIn("nothing").isEmpty());
 +    EXPECT_TRUE(PresetStore::choosesSounds("p_preset")); EXPECT_TRUE(PresetStore::choosesSounds("syx_bank_index")); EXPECT_FALSE(PresetStore::choosesSounds("p_attack"));
 +}
++
++TEST_F(Presets, TakeTheMacrosAlong)
++{
++    auto& um = harness.audio().getUndoManager();
++    auto osc = make(te::FourOscPlugin::xmlTypeName);
++    te::getAudioTracks(*harness.audio().getEdit())[0]->pluginList.insertPlugin(osc, 0, nullptr);
++    ASSERT_TRUE(store.save(*osc, "Bare"));
++    auto* bank = ModBank::of(*osc, true);
++    mod::Mapping m; m.fixed = true; m.low = 0.2f; m.high = 0.7f;
++    ASSERT_TRUE(bank->addTarget(ModBank::Source::Macro, 2, "filterFreq", m)); bank->setMacro(2, 0.4f);
++    ASSERT_TRUE(bank->addTarget(ModBank::Source::Lfo, 0, "filterResonance"));
++    ASSERT_TRUE(store.save(*osc, "Moved"));
++
++    um.beginNewTransaction("Change");
++    bank->removeTarget(ModBank::Source::Macro, 2, "filterFreq");
++    ASSERT_TRUE(bank->addTarget(ModBank::Source::Macro, 0, "filterResonance")); bank->setMacro(2, 0.9f);
++    ASSERT_TRUE(store.load(*osc, store.list(*osc)[0], &um));                    // Bare has none and leaves them
++    EXPECT_EQ(bank->targets(ModBank::Source::Macro, 0).size(), 1u);
++
++    um.beginNewTransaction("Load");
++    ASSERT_TRUE(store.load(*osc, store.list(*osc)[1], &um));
++    EXPECT_TRUE(bank->targets(ModBank::Source::Macro, 0).empty());
++    ASSERT_EQ(bank->targets(ModBank::Source::Macro, 2).size(), 1u);
++    EXPECT_NEAR(ModBank::mapping(bank->target(ModBank::Source::Macro, 2, "filterFreq")).high, 0.7f, 1e-4);
++    EXPECT_NEAR(bank->macro(2), 0.4f, 1e-4);
++    EXPECT_EQ(bank->targets(ModBank::Source::Lfo, 0).size(), 1u);
++    um.undo();
++    EXPECT_EQ(bank->targets(ModBank::Source::Macro, 0).size(), 1u); EXPECT_TRUE(bank->targets(ModBank::Source::Macro, 2).empty());
++    EXPECT_NEAR(bank->macro(2), 0.9f, 1e-4);
++    um.undo();
++    EXPECT_EQ(bank->targets(ModBank::Source::Macro, 2).size(), 1u);
++}
 diff --git a/tests/QaFeatureTests.cpp b/tests/QaFeatureTests.cpp
-index ab362a4..58ee239 100644
+index ab362a4..5c90ea5 100644
 --- a/tests/QaFeatureTests.cpp
 +++ b/tests/QaFeatureTests.cpp
 @@ -9,6 +9,7 @@
@@ -62466,6 +63401,15 @@ index ab362a4..58ee239 100644
  #include "../src/engine/RoundRobinMidiPlugin.h"
  #include "../src/engine/SamplerInstrument.h"
  #include "../src/engine/GroupManager.h"
+@@ -130,7 +131,7 @@ TEST(QaProjectSaveLoad, SaveAndReloadProject)
+     const auto packagedSamples = projFile.getSiblingFile(
+         projFile.getFileNameWithoutExtension() + ".samples");
+     EXPECT_TRUE(packagedSamples.isDirectory());
+-    EXPECT_TRUE(packagedSamples.getChildFile("1-proj_test.wav").existsAsFile());
++    EXPECT_TRUE(packagedSamples.getChildFile("g1-p1-proj_test.wav").existsAsFile());
+     ASSERT_TRUE(sampleFile.deleteFile());
+ 
+     harness.audio().shutdown();
 @@ -313,14 +314,12 @@ TEST(QaProjectSaveLoad, BuiltInKeyboardInstrumentAndNotesRoundTrip)
      harness.audio().shutdown();
      ASSERT_TRUE(harness.audio().loadProjectFromFile(projectFile));
@@ -62597,10 +63541,10 @@ index 0000000..9381df1
 +}
 diff --git a/tests/RelayTests.cpp b/tests/RelayTests.cpp
 new file mode 100644
-index 0000000..4fbb5e0
+index 0000000..054df53
 --- /dev/null
 +++ b/tests/RelayTests.cpp
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,213 @@
 +#include <gtest/gtest.h>
 +
 +#include "harness/EngineHarness.h"
@@ -62795,6 +63739,24 @@ index 0000000..4fbb5e0
 +    EXPECT_NEAR(ModBank::liveValue(*p), 0.1f, 0.02f);
 +    c.bank = nullptr;
 +    file.deleteFile();
++}
++
++TEST(Relay, ItsMacrosFindThePluginsOfAnotherChannel)
++{
++    Channel c;
++    auto& q = Channel::p(*c.relay->reach()[0]);
++    ASSERT_TRUE(c.bank->addTarget(ModBank::Source::Macro, 1, c.bank->key(q)));
++    ASSERT_TRUE(c.bank->addTarget(ModBank::Source::Macro, 1, c.bank->key(Channel::p(*c.relay->reach()[1]))));
++    const auto kept = c.bank->macros();
++    ASSERT_EQ(kept.getChild(0).getNumChildren(), 2);
++    EXPECT_FALSE(kept.toXmlString().contains(c.bank->key(q)));     // no numbers of this project in it
++
++    Channel other;
++    other.harness.audio().getUndoManager().perform(new RemovePluginCommand(other.harness.audio(), other.list(), other.list().indexOf(other.relay->reach()[1])));
++    other.bank->setMacros(kept, nullptr);
++    const auto t = other.bank->targets(ModBank::Source::Macro, 1);
++    ASSERT_EQ(t.size(), 1u);                                        // the reverb is not there
++    EXPECT_EQ(t[0]["param"].toString(), other.bank->key(Channel::p(*other.relay->reach()[0])));
 +}
 diff --git a/tests/RemoteControlTests.cpp b/tests/RemoteControlTests.cpp
 new file mode 100644
@@ -63004,6 +63966,164 @@ index 0000000..e84d152
 +    s.tablet->send({ "/source", static_cast<int>(RemoteControl::Groups) });
 +    s.run();
 +    EXPECT_EQ(s.value("/st/list", 1), RemoteControl::Groups);
++}
+diff --git a/tests/SceneBankTests.cpp b/tests/SceneBankTests.cpp
+new file mode 100644
+index 0000000..9d23cf9
+--- /dev/null
++++ b/tests/SceneBankTests.cpp
+@@ -0,0 +1,152 @@
++#include <gtest/gtest.h>
++
++#include "../src/engine/AudioEngine.h"
++#include "../src/engine/GroupManager.h"
++#include "../src/engine/SamplerInstrument.h"
++#include "../src/engine/SceneBank.h"
++#include "../src/engine/StepPlayer.h"
++#include "../src/engine/mod/ModBank.h"
++#include "harness/EngineHarness.h"
++#include "harness/JuceHarness.h"
++
++using Scene = SceneBank::Scene;
++
++class Scenes : public ::testing::Test
++{
++protected:
++    void SetUp() override
++    {
++        PlayClock::shared().restart();
++        harness.createEmptyEdit();
++        groups().createGroup(1);
++        for (int g : { 0, 1 }) for (int i = 0; i < 3; ++i) pads(g).createPattern();
++        groups().recallGroup(0);
++        Scene s;
++        s.name = "One"; s.parts[0] = 0; s.parts[1] = 0; bank().set(0, s);
++        s.name = "Two"; s.parts[0] = 2; s.parts[1] = SceneBank::kSilent; bank().set(1, s);
++        s.name = "";    s.parts[0] = SceneBank::kAsItIs; s.parts[1] = 3; bank().set(5, s);
++    }
++    void TearDown() override { harness.audio().stop(); PlayClock::shared().restart(); }
++    AudioEngine& audio() { return harness.audio(); }
++    SceneBank& bank() { return audio().getScenes(); }
++    GroupManager& groups() { return audio().getGroupManager(); }
++    SamplerInstrument& pads(int g) { return *audio().getSamplerForGroup(g); }
++    /** What a group plays at a beat, as the audio thread finds it. */
++    int at(int g, double beat)
++    {
++        PlayClock::shared().position = beat;
++        std::array<PatternClock::Part, 2> parts;
++        const int n = clock(g).parts(beat, beat + 0.01, parts);
++        origin = parts[static_cast<size_t>(n - 1)].origin;
++        const int p = parts[static_cast<size_t>(n - 1)].pattern;
++        return p == PatternClock::kRest ? -1 : p;
++    }
++    PatternClock& clock(int g) { return pads(g).clockForTests(); }
++    double origin = 0;
++    testharness::JuceFrameworkContext context; testharness::EngineHarness harness;
++};
++
++TEST_F(Scenes, AllGroupsChangeOnTheSameBeat)
++{
++    ASSERT_TRUE(bank().launch(0));
++    EXPECT_EQ(bank().current(), 0);
++    audio().play(); ASSERT_TRUE(audio().isPlaying());
++    PlayClock::shared().position = 1.5;
++    ASSERT_TRUE(bank().launch(1));
++    EXPECT_EQ(bank().cued(), 1); EXPECT_EQ(bank().current(), 0);
++    EXPECT_EQ(at(0, 3.9), 0); EXPECT_EQ(at(1, 3.9), 0);
++    EXPECT_EQ(at(0, 4.0), 2); EXPECT_NEAR(origin, 4.0, 1e-9);
++    EXPECT_EQ(at(1, 4.0), -1);
++    bank().tick();
++    EXPECT_EQ(bank().current(), 1); EXPECT_EQ(bank().cued(), -1); EXPECT_FALSE(bank().changed());
++    EXPECT_TRUE(pads(1).isResting());
++
++    PlayClock::shared().position = 5.0;
++    ASSERT_TRUE(bank().launch(5));                       // leaves A alone
++    EXPECT_EQ(at(0, 8.0), 2); EXPECT_NEAR(origin, 4.0, 1e-9); EXPECT_EQ(at(1, 8.0), 3);
++    bank().tick();
++    pads(0).setActivePatternIndex(1);
++    EXPECT_FALSE(bank().changed());                      // A does not belong to it
++    pads(1).setActivePatternIndex(0);
++    EXPECT_TRUE(bank().changed());
++    EXPECT_FALSE(bank().launch(9));
++}
++
++TEST_F(Scenes, ChoosingAPatternWakesASilentGroup)
++{
++    pads(1).setActivePatternIndex(2);
++    ASSERT_TRUE(bank().launch(1));
++    EXPECT_TRUE(pads(1).isResting()); EXPECT_EQ(pads(1).getActivePatternIndex(), 2); EXPECT_EQ(pads(1).getCuedPattern(), -1);
++    EXPECT_EQ(bank().fromGroups().parts[1], SceneBank::kSilent);
++    pads(1).setActivePatternIndex(2);
++    EXPECT_FALSE(pads(1).isResting()); EXPECT_EQ(at(1, 0), 2);
++}
++
++TEST_F(Scenes, FollowEachOther)
++{
++    for (int i : { 0, 1, 5 }) { auto s = *bank().get(i); s.bars = i == 0 ? 2 : 1; s.then = i == 5 ? SceneBank::Then::Back : SceneBank::Then::Next; bank().set(i, s); }
++    ASSERT_TRUE(bank().launch(0));
++    audio().play();
++    const auto step = [&](double beat) { at(0, beat); at(1, beat); bank().tick(); };
++    step(6.0); EXPECT_EQ(bank().cued(), -1);
++    step(7.7); EXPECT_EQ(bank().cued(), 1);
++    EXPECT_EQ(at(0, 7.99), 0); step(8.0); EXPECT_EQ(bank().current(), 1); EXPECT_EQ(at(0, 8.1), 2);
++    step(11.7); step(12.0); EXPECT_EQ(bank().current(), 5);
++    step(15.7); step(16.0); EXPECT_EQ(bank().current(), 1);   // back
++    EXPECT_NEAR(*bank().beat(), 0.0, 1e-9);
++}
++
++TEST_F(Scenes, WaitForTheLineTheyAreTold)
++{
++    ASSERT_TRUE(bank().launch(0));
++    audio().play();
++    bank().setLaunching({ SceneBank::When::Beat, true });
++    at(0, 2.2); bank().launch(1); EXPECT_EQ(at(0, 2.99), 0); EXPECT_EQ(at(0, 3.0), 2);
++    bank().tick();
++    bank().setLaunching({ SceneBank::When::Now, false });
++    at(0, 4.4); at(1, 4.4); bank().launch(0); EXPECT_EQ(at(0, 4.46), 0); EXPECT_NEAR(origin, 3.0, 1e-9);   // keeps its place
++    bank().tick();
++    pads(1).setPatternLength(pads(1).getActivePatternIndex(), 4, 16);
++    bank().setLaunching({ SceneBank::When::End, true });
++    at(0, 6.0); at(1, 6.0); bank().launch(1); EXPECT_EQ(at(0, 16.4), 0); EXPECT_EQ(at(0, 20.5), 2);
++}
++
++TEST_F(Scenes, KeepUpWithPatternsUndoAndTheProject)
++{
++    pads(0).insertPattern(1);
++    EXPECT_EQ(bank().get(1)->parts[0], 3); EXPECT_EQ(bank().get(1)->parts[1], SceneBank::kSilent);
++    EXPECT_EQ(bank().get(5)->parts[1], 3);                                  // another group
++    pads(0).deletePattern(3); EXPECT_EQ(bank().get(1)->parts[0], SceneBank::kAsItIs);
++    EXPECT_EQ(bank().get(5)->name, "Scene 6");
++    auto& um = audio().getUndoManager();
++    um.beginNewTransaction("Delete"); bank().remove(5); EXPECT_FALSE(bank().get(5).has_value());
++    um.undo(); EXPECT_EQ(bank().get(5)->parts[1], 3);
++    const auto file = juce::File::createTempFile("scenes.mpi");
++    ASSERT_TRUE(audio().saveProjectToFile(file));
++    bank().remove(0); bank().remove(5);
++    ASSERT_TRUE(audio().loadProjectFromFile(file));
++    ASSERT_TRUE(bank().get(0) && bank().get(5));
++    EXPECT_EQ(bank().get(0)->name, "One"); EXPECT_EQ(bank().get(5)->parts[1], 3); EXPECT_EQ(bank().current(), -1);
++    groups().clearGroup(1); EXPECT_EQ(bank().get(5)->parts[1], SceneBank::kAsItIs);
++    file.deleteFile();
++}
++
++TEST_F(Scenes, AutomationBelongsToThePatternOfItsOwnGroup)
++{
++    auto& map0 = mod::PatternMap::group(0); auto& map1 = mod::PatternMap::group(1);
++    pads(0).setActivePatternIndex(1); pads(1).setActivePatternIndex(3);
++    EXPECT_EQ(map0.active(), 1); EXPECT_EQ(map1.active(), 3);
++    EXPECT_EQ(&mod::PatternMap::shared(), &map0);
++    groups().recallGroup(1); EXPECT_EQ(&mod::PatternMap::shared(), &map1);
++    auto osc = audio().getEdit()->getPluginCache().createNewPlugin(te::FourOscPlugin::xmlTypeName, {});
++    pads(1).getPad(0)->track->pluginList.insertPlugin(osc, 0, nullptr);
++    auto* b = ModBank::of(*osc, true);
++    ASSERT_TRUE(b->addLane("filterFreq"));
++    EXPECT_EQ(ModBank::patternOf(b->laneTree(0)), 3);
++    groups().recallGroup(0);
++    EXPECT_EQ(b->numLanes(), 1);                                            // still its own group's
++    pads(0).deletePattern(0);
++    EXPECT_EQ(ModBank::patternOf(b->laneTree(0)), 3);
++    pads(1).deletePattern(0);
++    EXPECT_EQ(ModBank::patternOf(b->laneTree(0)), 2);
 +}
 diff --git a/tests/ScriptHostTests.cpp b/tests/ScriptHostTests.cpp
 new file mode 100644

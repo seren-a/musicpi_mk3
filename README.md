@@ -38,6 +38,7 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | NOTE RP | **Arp**: Arpeggiator und MIDI-Effekte des Pads. SHIFT + NOTE RP schaltet den Arpeggiator an und aus |
 | PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays |
 | SHIFT + PLUG-IN | **Presets** des Plugins: durchblättern, laden, speichern |
+| SCENE | **Scenes**: welche Gruppe welches Pattern spielt, alle zusammen umschalten |
 | PERFORM | **StepFX** auf dem gewählten Pad. SHIFT + PERFORM: auf dem Master |
 | CHANNEL | was in das Pad hineingeht und wohin es geht: MIDI, Audio, Sends, Ausgang |
 
@@ -152,6 +153,22 @@ Rechts stehen die MIDI-Effekte vor dem Klang, zuerst die auf diesem Pad, darunte
 
 Bei der Aufnahme landen die gehaltenen Tasten im Pattern, nicht die Noten des Arpeggiators. Er spielt sie dann wieder, und die Einstellungen lassen sich später noch ändern.
 
+## Scenes
+Eine Scene merkt sich, welches Pattern jede Gruppe spielt. **SCENE** öffnet die Seite, die Pads sind die Scenes, unten links ist die erste.
+
+- **Freies Pad drücken:** hält fest, was die Gruppen gerade spielen.
+- **Belegtes Pad drücken:** startet die Scene. Alle Gruppen wechseln auf demselben Schlag. Bis dahin blinkt sie.
+- **Nav-Rad** wählt eine Scene, ohne sie zu starten. Nav drücken oder D8 startet sie. Die Pfeiltasten blättern zu den Pads 17 bis 64.
+
+| Bedienung | |
+|---|---|
+| Regler 1 bis 8 (D5 **Patterns**) | das Pattern der Gruppen A bis H. **Silent**: die Gruppe schweigt. **As it is**: sie spielt weiter, was sie gerade spielt |
+| D6 **Playing**, Regler 1 und 2 | wann eine Scene startet (Now, Next beat, Next bar, End) und ob ihre Patterns bei Step 1 beginnen |
+| D6 **Playing**, Regler 5 und 6 | Länge in Takten und was danach kommt: Stays, Next one, One before, First one, Any other. So laufen Scenes von selbst hintereinander |
+| D1 bis D4 | Rename, Update (übernimmt, was jetzt spielt), Copy, Delete |
+
+Wählst du auf der Patternseite von Hand ein anderes Pattern, steht bei der Scene „changed“. Update übernimmt es, ein Druck auf das Pad stellt die Scene wieder her. Im Song-Modus bestimmt der Song, was spielt.
+
 ## StepFX: acht Effekte mit eigenen Patterns
 **PERFORM** öffnet StepFX auf dem gewählten Pad und legt es beim ersten Mal an, **SHIFT + PERFORM** macht dasselbe auf dem Master. D1 bis D8 sind die acht Slots, der Klang läuft von links nach rechts hindurch. Am Anfang stehen dort Drive, Filter, Bits, Warble, Motion, Repeat, Delay und Reverb, alle aus. Jeder Slot kann auch mehrmals denselben Effekt haben.
 
@@ -179,7 +196,7 @@ Neben den acht eigenen Effekten lassen sich installierte in einen Slot laden, zu
 | D6 **Rename**, D7 **Delete** | bei eigenen |
 | D8 **Window** | alle Parameter des Plugins als Liste (früher SHIFT + PLUG-IN) |
 
-Die eigenen liegen als Dateien in `~/maschinepi/presets/NAME DES PLUGINS/` und lassen sich kopieren und sichern. Ein Preset enthält den Klang, nicht die Makros, LFOs und Automationen des Pads. Bei Modulen, die schon installiert waren, liest die DAW die Namen beim ersten Start einmal im Hintergrund. Manche Module nennen keine Namen, dann stehen dort Nummern oder nichts.
+Die eigenen liegen als Dateien in `~/maschinepi/presets/NAME DES PLUGINS/` und lassen sich kopieren und sichern. Ein eigenes Preset enthält den Klang und die Makros: was sie bewegen, in welchem Bereich und wo sie stehen. LFOs und Automationen bleiben beim Pad. Hat ein Preset keine Makros, bleiben die vorhandenen, wie sie sind. Bei Relay sucht das Preset die Plugins im neuen Kanal nach Namen; fehlt eins, fällt nur dieses Ziel weg. Bei Modulen, die schon installiert waren, liest die DAW die Namen beim ersten Start einmal im Hintergrund. Manche Module nennen keine Namen, dann stehen dort Nummern oder nichts.
 
 **Helm und Vial:** Bis DAW 0.18 haben die beiden den Heimatordner für das ganze Programm verstellt. Was danach gespeichert wurde, landete unter `~/Schwung/schwung/helm-config` oder `vial-config` und war im Load-Dialog nicht zu finden. Das ist behoben, und beim ersten Start kopiert die DAW solche Projekte, Samples und Presets zurück nach `~/maschinepi`.
 
@@ -237,6 +254,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.2.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.19.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.20.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

@@ -1,10 +1,9 @@
 -- PRESETS of the plugin on show: SHIFT + PLUG-IN. Left and right load the one before or
 -- after, so that they can be tried out while playing.
 -- presets.list() load(name, own, number) save(name) remove(name, own) rename(name, new)
-local kit, S = require "kit", require "state"
+local kit, S, namer = require "kit", require "state", require "namer"
 local M = { row = 1, show = "all", list = {}, all = {} }
 local ROWS = 7
-local LETTERS = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_&+#!()."
 local max, min = math.max, math.min
 
 local function read()
@@ -14,12 +13,12 @@ local function read()
   M.row = kit.clamp(M.row, 1, max(1, #M.list))
 end
 local function to(name, own) for i, p in ipairs(M.list) do if p.name == name and (own == nil or p.own == own) then M.row = i; return end end end
-function M.enter() M.edit, M.sure, S.steps = nil, nil, false; read(); if M.now ~= "" then to(M.now) end end
+function M.enter() namer.close(); M.sure, S.steps = nil, false; read(); if M.now ~= "" then to(M.now) end end
 local function chosen() return M.list[M.row] end
 local function mine() for _, p in ipairs(M.all) do if p.own and p.name == M.now then return p end end end
 
 function M.keys()
-  if M.edit then return { "", "", "", "", "*Done", "Cancel", "Delete letter", "" } end
+  if namer.on() then return namer.keys() end
   local p = chosen()
   return { (M.show == "own" and "*" or "") .. "Own", (M.show == "factory" and "*" or "") .. "Factory", mine() and "Save" or "", "Save new",
     p and "Load" or "", p and p.own and "Rename" or "", p and p.own and (M.sure and "*Sure?" or "Delete") or "", "Window" }
@@ -37,20 +36,11 @@ local function fresh()
   while taken[base .. " " .. n] do n = n + 1 end
   return base .. " " .. n
 end
-local function edit(name) M.edit = { old = name, text = name, at = #name } end
+local function edit(name)
+  namer.open(name, function(new) if not presets.rename(name, new) then return false end; read(); to(new, true); return true end)
+end
 function M.press(i)
-  if M.edit then
-    local e = M.edit
-    if i == 5 then
-      local name = e.text:gsub("^%s+", ""):gsub("%s+$", "")
-      if name ~= e.old then
-        if name == "" or not presets.rename(e.old, name) then pi.toast("This name is taken or cannot be used"); return end
-      end
-      M.edit = nil; read(); to(name, true)
-    elseif i == 6 then M.edit = nil
-    elseif i == 7 and #e.text > 0 then e.text = e.text:sub(1, e.at - 1) .. e.text:sub(e.at + 1); e.at = max(1, min(e.at, #e.text)) end
-    return
-  end
+  if namer.on() then return namer.press(i) end
   local p, sure = chosen(), M.sure
   M.sure = nil
   if i == 1 then M.show = M.show == "own" and "all" or "own"; read(); to(M.now)
@@ -64,26 +54,17 @@ function M.press(i)
   elseif i == 7 then if sure then presets.remove(p.name, true); read() else M.sure = true end
   elseif i == 8 then pi.command("editor") end
 end
-function M.push() if M.edit then M.edit.at = M.edit.at + 1; if M.edit.at > #M.edit.text then M.edit.text = M.edit.text .. " " end else load() end; pi.redraw() end
-function M.arrow(d) if M.edit then M.edit.at = kit.clamp(M.edit.at + d, 1, #M.edit.text) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)); load() end; pi.redraw() end
-local function letter(d)
-  local e = M.edit
-  local at = LETTERS:find(e.text:sub(e.at, e.at), 1, true) or 1
-  local c = LETTERS:sub((at - 1 + d) % #LETTERS + 1, (at - 1 + d) % #LETTERS + 1)
-  e.text = e.text:sub(1, e.at - 1) .. c .. e.text:sub(e.at + 1)
-end
-function M.wheel(d) M.sure = nil; if M.edit then letter(d) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)) end; pi.redraw() end
+function M.push() if namer.on() then namer.push() else load() end; pi.redraw() end
+function M.arrow(d) if namer.on() then namer.arrow(d) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)); load() end; pi.redraw() end
+function M.wheel(d) M.sure = nil; if namer.on() then namer.wheel(d) else M.row = kit.clamp(M.row + d, 1, max(1, #M.list)) end; pi.redraw() end
 function M.knob(i, d)
-  local low = pi.one() and 5 or 1
-  if M.edit then
-    if i == low or i == 5 then local n = kit.steps("preset place", d, 16); if n ~= 0 then M.edit.at = kit.clamp(M.edit.at + n, 1, #M.edit.text) end
-    elseif i == low + 1 or i == 6 then local n = kit.steps("preset letter", d, 40); if n ~= 0 then letter(n) end end
-  else local n = kit.steps("preset list", d, max(24, #M.list / 3)); if n ~= 0 then M.sure = nil; M.row = kit.clamp(M.row + n, 1, max(1, #M.list)) end end
+  if namer.on() then return namer.knob(i, d) end
+  local n = kit.steps("preset list", d, max(24, #M.list / 3)); if n ~= 0 then M.sure = nil; M.row = kit.clamp(M.row + n, 1, max(1, #M.list)) end
 end
 function M.tick()
   local P = kit.plugin()
-  if P and P.name ~= M.of then M.of = P.name; M.row = 1; M.edit = nil; read(); if M.now ~= "" then to(M.now) end end
-  if not M.edit and pi.time() - (M.read_at or 0) > 2 then M.read_at = pi.time(); local p = chosen(); read(); if p then for i, q in ipairs(M.list) do if q.name == p.name and q.own == p.own and q.number == p.number then M.row = i; break end end end end
+  if P and P.name ~= M.of then M.of = P.name; M.row = 1; namer.close(); read(); if M.now ~= "" then to(M.now) end end
+  if not namer.on() and pi.time() - (M.read_at or 0) > 2 then M.read_at = pi.time(); local p = chosen(); read(); if p then for i, q in ipairs(M.list) do if q.name == p.name and q.own == p.own and q.number == p.number then M.row = i; break end end end end
 end
 
 function M.draw(side)
@@ -94,26 +75,13 @@ function M.draw(side)
     g.text(34, 40, 15, (L.title ~= "" and L.title or P.name) .. ": Presets", L.on, "left", true, 260)
     g.text(470, 40, 13, #M.list .. (M.show == "own" and " own" or M.show == "factory" and " from the plugin" or ""), L.on, "right", true)
   end
-  if side == 1 and not one or M.edit then
-    if M.edit and (side == 1 or one) then
-      local e = M.edit
-      g.text(240, 92, 14, "Name", L.soft, "center")
-      local x = 240 - g.width(e.text, 26, true) / 2
-      for i = 1, #e.text do
-        local c = e.text:sub(i, i)
-        local w = g.width(c == " " and "_" or c, 26, true)
-        if i == e.at then g.rect(x - 1, 112, w + 2, 36, L.colours[1], 3) end
-        g.text(x, 140, 26, c, i == e.at and L.on or L.text, "left", true)
-        x = x + w
-      end
-      g.text(240, 184, 14, "Wheel or knob 2: letter. Press, arrows or knob 1: place.", L.soft, "center")
-      return
-    end
+  if side == 1 and not one or namer.on() then
+    if namer.on() and (side == 1 or one) then return namer.draw() end
     if side == 1 then
       g.text(240, 100, 14, "Loaded", L.soft, "center")
       g.text(240, 136, 28, M.now ~= "" and M.now or "None yet", L.text, "center", true, 450)
       g.text(240, 184, 14, "◀ ▶ load the one before or after. Play the pads meanwhile.", L.soft, "center")
-      g.text(240, 204, 13, "Presets keep the sound, not the macros and LFOs.", L.high, "center")
+      g.text(240, 204, 13, "Your own keep the sound and its macros, not the LFOs.", L.high, "center")
       return
     end
   end

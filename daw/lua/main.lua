@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true }
 
 local M = {}
 -- StepFX has a page of its own in place of the plugin page
@@ -78,7 +78,7 @@ function M.tick()
   with("tick")
   -- Moving parts need repainting all the time, the rest only on change. Four times a
   -- second is enough to notice a preset or a hand on the plugin's own window.
-  local busy = state.view == "lfo" or state.view == "auto" or kit.plugin() and (kit.moving() or with("busy"))
+  local busy = state.view == "lfo" or state.view == "auto" or (kit.plugin() and kit.moving()) or ready() and with("busy")
   pi.animate(busy == true)
   if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
 end
@@ -108,6 +108,7 @@ function M.button(name, shift)
   elseif name == "auto" then state.go("auto")
   elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
   elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
+  elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
   elseif name == "step" then with("step_key")
   elseif name == "plugin" then
     if shift then if state.view == "presets" then state.go("plugin") else state.go("presets") end elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end

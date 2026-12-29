@@ -24,6 +24,24 @@ index 174aee6..777ef21 100644
      if (newModifierValue != 0.0f)
      {
          auto normalisedBase = valueRange.convertTo0to1 (newBaseValue);
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalAutomatableParameter.h b/modules/tracktion_engine/plugins/external/tracktion_ExternalAutomatableParameter.h
+index 03fff5c..3a80988 100644
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalAutomatableParameter.h
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalAutomatableParameter.h
+@@ -120,7 +120,13 @@ public:
+     void valueChangedByPlugin()
+     {
+         if (auto p = getParam())
++        {
++            // This comes a moment late. What a macro, an LFO or a lane has put there since is not where the knob stands
++            if (auto now = getCurrentValue(); std::abs (now - getCurrentBaseValue()) > 1.0e-6f && std::abs (p->getValue() - now) < 0.05f)
++                return;
++
+             setParameter (p->getValue(), juce::sendNotification);
++        }
+     }
+ 
+     juce::String getParameterName() const override
 diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
 index 9a644f3..b0b6959 100644
 --- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
