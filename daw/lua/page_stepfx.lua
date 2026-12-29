@@ -216,7 +216,7 @@ local function effects(L)
     local e = M.list[first + r]
     if e then
       local y = 50 + r * 29
-      if first + r == M.row then g.rect(0, y, 480, 28, L.high) end
+      if first + r == M.row then kit.row(0, y, 480, 28) end
       if e.id == loaded then g.circle(18, y + 14, 5, L.colours[1]) end
       g.text(34, y + 19, 15, e.name, L.text, "left", e.id == loaded, 300)
       g.text(470, y + 19, 12, e.own and "Built in" or "Installed", L.soft, "right")

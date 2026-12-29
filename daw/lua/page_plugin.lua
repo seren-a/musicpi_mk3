@@ -1,5 +1,5 @@
 -- The plugin itself: eight knobs per page, with a ring for everything that moves them.
-local kit, S = require "kit", require "state"
+local kit, S, picture = require "kit", require "state", require "picture"
 local M = {}
 local function pages() return kit.plugin().pages end
 local function here() local p = pages(); S.page = kit.clamp(S.page, 1, #p); return p[S.page] end
@@ -8,7 +8,12 @@ local function per() return pi.one() and 4 or 8 end
 local function halves() return math.max(1, math.ceil(#here().params / per())) end
 local function first() S.half = kit.clamp(S.half or 1, 1, halves()); return (S.half - 1) * per() end
 local function param(i) if pi.one() then i = i - 4 end; return i > 0 and here().params[first() + i] or nil end
-local function scene() local s = kit.look().scene; return s and require("scene_" .. s) end
+-- In place of the round knobs: the drawing of a plugin of our own, or pictures of what the knobs do
+local pictures = { draw = function(side) picture.draw(side, S.page) end }
+local function scene()
+  local s = kit.look().scene
+  return s and require("scene_" .. s) or S.picture and picture.has(S.page) and pictures or nil
+end
 local function bank() return math.floor((S.page - 1) / per()) end
 
 function M.enter() S.half = 1; S.step = nil end
@@ -67,7 +72,11 @@ function M.arrow(d, sideways)
   pi.redraw()
 end
 -- The big encoder pressed: over one display or both
-function M.push() S.steps = false; pi.command("span") end
+-- With SHIFT: pictures or knobs
+function M.push(shift)
+  if shift then S.picture = not S.picture; pi.keep("picture", S.picture and "1" or "0"); pi.toast(S.picture and "Pictures" or "Knobs"); pi.redraw(); return end
+  S.steps = false; pi.command("span")
+end
 -- Up and down turn the parameter that was touched last, shift in fine steps
 function M.wheel(d, shift)
   if not param(S.hot or 1) then S.hot = pi.one() and 5 or 1 end

@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true }
 
 local M = {}
 -- StepFX has a page of its own in place of the plugin page
@@ -44,12 +44,14 @@ function M.open(view)
   view, tab = view:match("^(%a+)%s*(%d*)$")
   if view == "store" and tab ~= "" then pages.store.show(tonumber(tab)) end
   if view == "map" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
-  if pages[view] then state.go(view) end
+  if pages[view] then state.go(view); state.before = nil end
 end
 function M.keys() return ready() and with("keys") or {} end
 function M.draw(side)
   local L = kit.look()
+  if L.pixel then g.pixel(table.unpack(L.pixel)) end
   g.rect(0, 0, kit.W, kit.H, L.bg)
+  if L.glass then g.glow(374, 196, 250, g.mix(L.bg, L.colours[2], .42)); g.glow(125, 169, 220, g.mix(L.bg, L.colours[4], .42)) end
   if not ready() then
     local place, name = pi.focus()
     local side = pi.one() and 1 or side
@@ -108,6 +110,7 @@ function M.button(name, shift)
   elseif name == "auto" then state.go("auto")
   elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
   elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
+  elseif name == "view" then if state.view == "view" then pages.view.push() else local from = state.view; state.go("view"); state.before = from end
   elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
   elseif name == "step" then with("step_key")
   elseif name == "plugin" then

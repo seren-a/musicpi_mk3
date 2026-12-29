@@ -91,7 +91,7 @@ function M.draw(side)
     local p = M.list[first + r]
     if p then
       local y = 50 + r * 31
-      if first + r == M.row then g.rect(0, y, 472, 30, L.high) end
+      if first + r == M.row then kit.row(0, y, 472, 30) end
       if p.name == M.now then g.circle(18, y + 15, 5, L.colours[1]) end
       g.text(34, y + 20, 15, p.name, L.text, "left", p.name == M.now, 340)
       g.text(462, y + 20, 12, p.own and "Own" or p.number + 1, L.soft, "right")

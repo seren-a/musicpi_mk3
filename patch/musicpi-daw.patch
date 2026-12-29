@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 08a4640..8f836b4 100644
+index 08a4640..6af589b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -110,6 +110,15 @@ file(GLOB_RECURSE SRC_SAMPLES
@@ -18,16 +18,18 @@ index 08a4640..8f836b4 100644
  # Embedded UI assets
  juce_add_binary_data(maschinepi_ui_assets
    HEADER_NAME UiBinaryData.h
-@@ -117,6 +126,8 @@ juce_add_binary_data(maschinepi_ui_assets
+@@ -117,6 +126,10 @@ juce_add_binary_data(maschinepi_ui_assets
    SOURCES
      src/ui/assets/bg-default.png
      src/ui/assets/bg-default2.png
 +    src/ui/assets/ChakraPetch-500.ttf
 +    src/ui/assets/ChakraPetch-600.ttf
++    src/ui/assets/tiny5.ttf
++    src/ui/assets/silkscreen.ttf
  )
  
  # ------------------------ App target (JUCE GUI) ------------------------------
-@@ -148,6 +159,7 @@ target_sources(maschinepi PRIVATE
+@@ -148,6 +161,7 @@ target_sources(maschinepi PRIVATE
    ${SRC_DEVICES}
    ${SRC_UI}
    ${SRC_SAMPLES}
@@ -35,7 +37,7 @@ index 08a4640..8f836b4 100644
  )
  
  target_include_directories(maschinepi PRIVATE
-@@ -196,9 +208,16 @@ target_sources(maschinepi_tests PRIVATE
+@@ -196,9 +210,16 @@ target_sources(maschinepi_tests PRIVATE
    ${TEST_SRC_UI_HW}
    ${TEST_SRC_UI_WIDGET}
    ${TEST_SRC_SAMPLES}
@@ -52,7 +54,7 @@ index 08a4640..8f836b4 100644
    # AudioEditor operations (used by AudioEditorWidget)
    src/ui/views/operations/SampleRangeOperation.cpp
    src/ui/views/operations/NormalizeOperation.cpp
-@@ -225,6 +244,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+@@ -225,6 +246,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
      ${TEST_SRC_INPUT} ${TEST_SRC_ENGINE} ${TEST_SRC_CONTROL} ${TEST_SRC_DEVICES}
      ${TEST_SRC_TESTS} ${TEST_SRC_UI_COMPONENTS} ${TEST_SRC_UI_SCREEN} ${TEST_SRC_UI_ASSETS} ${TEST_SRC_UI_HW} ${TEST_SRC_UI_WIDGET}
      src/app/DataPaths.cpp
@@ -60,7 +62,7 @@ index 08a4640..8f836b4 100644
      src/ui/views/operations/SampleRangeOperation.cpp src/ui/views/operations/NormalizeOperation.cpp
      src/ui/views/operations/SliceOperation.cpp
      PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic;-Wno-unused-parameter"
-@@ -256,6 +276,8 @@ target_link_libraries(maschinepi_tests
+@@ -256,6 +278,8 @@ target_link_libraries(maschinepi_tests
      juce::juce_audio_utils
      juce::juce_audio_formats
      maschinepi_ui_assets
@@ -69,7 +71,7 @@ index 08a4640..8f836b4 100644
      tracktion_engine
      mk3
      GTest::gtest
-@@ -295,6 +317,8 @@ target_link_libraries(maschinepi
+@@ -295,6 +319,8 @@ target_link_libraries(maschinepi
      juce::juce_audio_devices
      juce::juce_audio_basics
      maschinepi_ui_assets
@@ -78,6 +80,24 @@ index 08a4640..8f836b4 100644
  )
  
  # Tracktion Engine (hvis slået til)
+diff --git a/THIRD_PARTY_NOTICES.md b/THIRD_PARTY_NOTICES.md
+index d841bed..4247e38 100644
+--- a/THIRD_PARTY_NOTICES.md
++++ b/THIRD_PARTY_NOTICES.md
+@@ -45,3 +45,13 @@ libmk3 is an original C implementation whose Maschine MK3 protocol mappings
+ were informed by the permissively licensed `ni-controllers-lib` project and
+ the CABL Maschine MK3 work. Its own third-party notice preserves the relevant
+ ISC and MIT attributions.
++
++## Tiny5 and Silkscreen
++
++- Source: <https://github.com/Gissio/font_tiny5>,
++  <https://github.com/googlefonts/silkscreen>
++- License: SIL Open Font License 1.1
++- Local licenses: [`src/ui/assets/tiny5-OFL.txt`](src/ui/assets/tiny5-OFL.txt),
++  [`src/ui/assets/silkscreen-OFL.txt`](src/ui/assets/silkscreen-OFL.txt)
++
++The letters of the pixel looks.
 diff --git a/lua/e16.lua b/lua/e16.lua
 new file mode 100644
 index 0000000..7c8c2c3
@@ -777,10 +797,10 @@ index 0000000..2e9ee9d
 +return M
 diff --git a/lua/kit.lua b/lua/kit.lua
 new file mode 100644
-index 0000000..a2ed3d7
+index 0000000..fc88abe
 --- /dev/null
 +++ b/lua/kit.lua
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,395 @@
 +-- Shared by all pages: the plugin on show, its areas, and things to draw with.
 +-- A display is 480 x 272. Colours are 0xRRGGBB.
 +local identity = require "identity"
@@ -876,7 +896,8 @@ index 0000000..a2ed3d7
 +  current = p
 +  return p
 +end
-+function kit.look() if kit.dress then return kit.dress end; local p = kit.plugin(); return p and p.look or neutral end
++local looks = require "looks"
++function kit.look() local p = not kit.dress and kit.plugin(); return looks.apply(kit.dress or p and p.look or neutral) end
 +function kit.own(id) return not id:find("[-:]") end               -- an effect StepFX brings along
 +function kit.family() return identity.families[kit.look().family] or identity.families.studio end
 +function kit.name(i) if i < 0 then return "Macro " .. -i end; local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
@@ -896,8 +917,8 @@ index 0000000..a2ed3d7
 +
 +-- Colours of the three things that can move a knob; darker on the light panels
 +local bright, dark = { macro = 0xff4f8f, lfo = 0xffb454, auto = 0xd9c4ff }, { macro = 0xd2246a, lfo = 0xc97a12, auto = 0x7a55c0 }
-+function kit.source_colour(kind) return (kit.look().family == "mutable" and dark or bright)[kind] end
-+function kit.on_source() return kit.look().family == "mutable" and 0xffffff or 0x1a0a14 end
++function kit.source_colour(kind) if kit.look().pixel then return 0xff0000 end; return (kit.look().family == "mutable" and not kit.look().plain and dark or bright)[kind] end
++function kit.on_source() if kit.look().pixel then return 0 end; return kit.look().family == "mutable" and not kit.look().plain and 0xffffff or 0x1a0a14 end
 +
 +-- Everything that moves a parameter: { tag, colour, low, high }. Looked up once per frame.
 +local movers, moved_at = {}, -1
@@ -982,6 +1003,11 @@ index 0000000..a2ed3d7
 +  g.rect(x, y, w, h, kit.look().line, 2)
 +  g.rect(x + w * low, y, max(3, w * (high - low)), h, colour, 2)
 +  if value then g.rect(x + w * value - 1.5, y - 3, 3, h + 6, kit.look().text) end
++end
++-- The chosen line of a list
++function kit.row(x, y, w, h)
++  local L = kit.look()
++  if L.pixel then g.frame(x, y, w, h, L.text, 0, 2) else g.rect(x, y, w, h, L.high) end
 +end
 +function kit.note(text) g.text(240, 140, 16, text, kit.look().soft, "center", false, 460) end
 +
@@ -1151,7 +1177,13 @@ index 0000000..a2ed3d7
 +  g.circle(x, y, r * .78, c); pointer(x, y, r, n, .3, .7, INK, 5)
 +end
 +function kit.knob(x, y, r, n, colour)
-+  local L = kit.look();
++  local L = kit.look()
++  if L.pixel then                                   -- a circle with a pointer, more is only noise
++    local a = math.rad(-140 + 280 * kit.clamp(n))
++    g.circle(x, y, r, L.text, 2)
++    g.line(x, y, x + (r - 3) * math.sin(a), y - (r - 3) * math.cos(a), L.text, 2)
++    return
++  end
 +  (knobs[kit.family().knob] or knobs.flach)(x, y, r, kit.clamp(n), colour, L)
 +end
 +
@@ -1164,12 +1196,74 @@ index 0000000..a2ed3d7
 +  return n
 +end
 +return kit
+diff --git a/lua/looks.lua b/lua/looks.lua
+new file mode 100644
+index 0000000..20d4361
+--- /dev/null
++++ b/lua/looks.lua
+@@ -0,0 +1,56 @@
++-- How the pages look: their own colours, Nuendo's or Logic's way, or a pixel display with one
++-- colour. Chosen with VARIATION, kept for all projects. Add your own to M.list.
++local M = {}
++local surface = { bg = 0x110812, panel = 0x1c0f1e, line = 0x3a2440, soft = 0xb496b3, high = 0x6b4870, text = 0xf3e6f0 }
++local rose = { 0xe07fbd, 0xff4f8f, 0xffcfe0, 0xa96fc4 }
++M.list = {
++  { id = "own", name = "Original", about = "Every plugin as it was drawn" },
++  { id = "console", name = "Console", about = "Dark, flat, thin lines", surface = surface },
++  { id = "glass", name = "Glass", about = "Panes over a soft light", glass = true,
++    surface = { bg = 0x0c060d, panel = 0x14ffffff, line = 0x40ffffff, soft = 0xcdb6cd, high = 0x8a6a8a, text = 0xffffff } },
++  -- off, on, accent
++  { id = "white", name = "White", about = "Pixels", pixel = { 0x0b0b0c, 0xf2f2ee, 0xf2f2ee } },
++  { id = "grey", name = "Grey", about = "Pixels", pixel = { 0x14171a, 0xaab3b6, 0xaab3b6 } },
++  { id = "yellow", name = "Yellow", about = "Pixels", pixel = { 0x0d0b03, 0xffd23a, 0xffd23a } },
++  { id = "greyinv", name = "Grey, inverted", about = "Pixels", pixel = { 0xb9beb6, 0x1b1e1c, 0x1b1e1c } },
++  { id = "orangeinv", name = "Orange, inverted", about = "Pixels", pixel = { 0xff8a1f, 0x2a1003, 0x2a1003 } },
++  { id = "scream", name = "Scream", about = "Pixels", pixel = { 0xff2e93, 0x2b0014, 0xffffff } },
++  { id = "bubblegum", name = "Bubblegum", about = "Pixels", pixel = { 0xffb3dc, 0x7a0046, 0xc40064 } },
++  { id = "neonkiss", name = "Neon Kiss", about = "Pixels", pixel = { 0x14000c, 0xff4fb0, 0xffd9ee } },
++  { id = "lipgloss", name = "Lipgloss", about = "Pixels", pixel = { 0xd90048, 0xfff0f6, 0x2b0014 } },
++  { id = "alarm", name = "Pink Alarm", about = "Pixels", pixel = { 0xfff3f9, 0xd6006a, 0x2b0014 } },
++}
++-- A pixel display knows light and dark; greys become dots, pure red becomes the accent
++local dots = { bg = 0x000000, panel = 0x000000, line = 0x606060, soft = 0xffffff, high = 0x909090, row = 0x000000, text = 0xffffff, on = 0x000000, colours = { 0xffffff, 0xff0000, 0xffffff, 0xa0a0a0 } }
++
++local function light(c) return .3 * (c >> 16 & 255) + .59 * (c >> 8 & 255) + .11 * (c & 255) > 140 end
++-- Colours made for a light front are too dark on a dark one
++local function lift(c) return light(c) and c or g.mix(c, 0xffffff, .3) & 0xffffff end
++
++function M.at() for i, l in ipairs(M.list) do if l.id == M.id then return i end end return 1 end
++function M.now() return M.list[M.at()] end
++local made = setmetatable({}, { __mode = "k" })
++function M.choose(id) M.id = id; pi.keep("look", id); made = setmetatable({}, { __mode = "k" }) end
++function M.colours(own) M.own = own; pi.keep("lookColours", own and "plugin" or "look"); made = setmetatable({}, { __mode = "k" }) end
++M.id, M.own = pi.keep("look") or "own", pi.keep("lookColours") ~= "look"
++
++-- The look of a plugin, in the chosen dress
++function M.apply(L)
++  local now = M.now()
++  if now.id == "own" then return L end
++  if made[L] then return made[L] end
++  local r = setmetatable({ plain = L }, { __index = L })
++  if now.pixel then
++    for k, v in pairs(dots) do r[k] = v end
++    r.pixel = now.pixel
++  else
++    for k, v in pairs(now.surface) do r[k] = v end
++    r.glass = now.glass
++    r.colours = {}
++    for i = 1, 4 do r.colours[i] = M.own and lift(L.colours[(i - 1) % #L.colours + 1]) or rose[i] end
++    r.on = light(r.colours[1]) and 0x1a0a14 or 0xffffff
++  end
++  made[L] = r
++  return r
++end
++return M
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..fc3d1a1
+index 0000000..c28e8d4
 --- /dev/null
 +++ b/lua/main.lua
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,123 @@
 +-- What the two displays show and what the controls do. Every page is a script of
 +-- its own (page_*.lua) with some of these functions:
 +--   keys()            eight labels above the displays, "*" in front = lit
@@ -1185,10 +1279,10 @@ index 0000000..fc3d1a1
 +local kit = require "kit"
 +local state = require "state"
 +local pages = {}
-+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes" } do pages[n] = require("page_" .. n) end
++for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view" } do pages[n] = require("page_" .. n) end
 +
 +-- These need no plugin and look the same whichever one is loaded
-+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true }
++local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true }
 +
 +local M = {}
 +-- StepFX has a page of its own in place of the plugin page
@@ -1216,12 +1310,14 @@ index 0000000..fc3d1a1
 +  view, tab = view:match("^(%a+)%s*(%d*)$")
 +  if view == "store" and tab ~= "" then pages.store.show(tonumber(tab)) end
 +  if view == "map" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
-+  if pages[view] then state.go(view) end
++  if pages[view] then state.go(view); state.before = nil end
 +end
 +function M.keys() return ready() and with("keys") or {} end
 +function M.draw(side)
 +  local L = kit.look()
++  if L.pixel then g.pixel(table.unpack(L.pixel)) end
 +  g.rect(0, 0, kit.W, kit.H, L.bg)
++  if L.glass then g.glow(374, 196, 250, g.mix(L.bg, L.colours[2], .42)); g.glow(125, 169, 220, g.mix(L.bg, L.colours[4], .42)) end
 +  if not ready() then
 +    local place, name = pi.focus()
 +    local side = pi.one() and 1 or side
@@ -1280,6 +1376,7 @@ index 0000000..fc3d1a1
 +  elseif name == "auto" then state.go("auto")
 +  elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
 +  elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
++  elseif name == "view" then if state.view == "view" then pages.view.push() else local from = state.view; state.go("view"); state.before = from end
 +  elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
 +  elseif name == "step" then with("step_key")
 +  elseif name == "plugin" then
@@ -1346,7 +1443,7 @@ index 0000000..4bcb18b
 +return N
 diff --git a/lua/page_arp.lua b/lua/page_arp.lua
 new file mode 100644
-index 0000000..613958b
+index 0000000..49de4c2
 --- /dev/null
 +++ b/lua/page_arp.lua
 @@ -0,0 +1,134 @@
@@ -1474,7 +1571,7 @@ index 0000000..613958b
 +    if e then
 +      local y = 50 + r * 29
 +      local on = first + r == M.row
-+      if on then g.rect(0, y, 480, 28, L.high) end
++      if on then kit.row(0, y, 480, 28) end
 +      if e.slot then g.circle(18, y + 14, 5, e.on and L.colours[1] or L.soft) end
 +      g.text(34, y + 19, 15, e.name, e.slot and L.text or L.soft, "left", e.slot ~= nil, 300)
 +      g.text(470, y + 19, 12, e.slot and (e.on and "On this pad" or "Switched off") or "", L.soft, "right")
@@ -1675,7 +1772,7 @@ index 0000000..8962388
 +return M
 diff --git a/lua/page_bluetooth.lua b/lua/page_bluetooth.lua
 new file mode 100644
-index 0000000..67146e0
+index 0000000..bd16b6f
 --- /dev/null
 +++ b/lua/page_bluetooth.lua
 @@ -0,0 +1,90 @@
@@ -1738,8 +1835,8 @@ index 0000000..67146e0
 +      local d = all[first + i]
 +      if d then
 +        local y, on = 48 + i * 27, first + i == M.row
-+        if on then g.rect(0, y, 480, 27, L.high) end
-+        kit.icon(10, y + 3, 21, icon, d.midi and L.colours[1] or L.soft, on and L.high or L.bg)
++        if on then kit.row(0, y, 480, 27) end
++        kit.icon(10, y + 3, 21, icon, d.midi and L.colours[1] or L.soft, on and (L.row or L.high) or L.bg)
 +        g.text(42, y + 19, 15, d.name, (on or d.connected) and L.text or L.soft, "left", true, 260)
 +        g.text(468, y + 19, 13, d.busy and "..." or d.failed and "Failed" or d.connected and "Connected" or d.known and "Known" or "", d.failed and 0xffb454 or on and L.text or L.colours[1], "right", true, 150)
 +      end
@@ -2384,12 +2481,12 @@ index 0000000..2cfc368
 +return M
 diff --git a/lua/page_plugin.lua b/lua/page_plugin.lua
 new file mode 100644
-index 0000000..5b34908
+index 0000000..a4877c1
 --- /dev/null
 +++ b/lua/page_plugin.lua
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,183 @@
 +-- The plugin itself: eight knobs per page, with a ring for everything that moves them.
-+local kit, S = require "kit", require "state"
++local kit, S, picture = require "kit", require "state", require "picture"
 +local M = {}
 +local function pages() return kit.plugin().pages end
 +local function here() local p = pages(); S.page = kit.clamp(S.page, 1, #p); return p[S.page] end
@@ -2398,7 +2495,12 @@ index 0000000..5b34908
 +local function halves() return math.max(1, math.ceil(#here().params / per())) end
 +local function first() S.half = kit.clamp(S.half or 1, 1, halves()); return (S.half - 1) * per() end
 +local function param(i) if pi.one() then i = i - 4 end; return i > 0 and here().params[first() + i] or nil end
-+local function scene() local s = kit.look().scene; return s and require("scene_" .. s) end
++-- In place of the round knobs: the drawing of a plugin of our own, or pictures of what the knobs do
++local pictures = { draw = function(side) picture.draw(side, S.page) end }
++local function scene()
++  local s = kit.look().scene
++  return s and require("scene_" .. s) or S.picture and picture.has(S.page) and pictures or nil
++end
 +local function bank() return math.floor((S.page - 1) / per()) end
 +
 +function M.enter() S.half = 1; S.step = nil end
@@ -2457,7 +2559,11 @@ index 0000000..5b34908
 +  pi.redraw()
 +end
 +-- The big encoder pressed: over one display or both
-+function M.push() S.steps = false; pi.command("span") end
++-- With SHIFT: pictures or knobs
++function M.push(shift)
++  if shift then S.picture = not S.picture; pi.keep("picture", S.picture and "1" or "0"); pi.toast(S.picture and "Pictures" or "Knobs"); pi.redraw(); return end
++  S.steps = false; pi.command("span")
++end
 +-- Up and down turn the parameter that was touched last, shift in fine steps
 +function M.wheel(d, shift)
 +  if not param(S.hot or 1) then S.hot = pi.one() and 5 or 1 end
@@ -2564,7 +2670,7 @@ index 0000000..5b34908
 +return M
 diff --git a/lua/page_presets.lua b/lua/page_presets.lua
 new file mode 100644
-index 0000000..00da2d3
+index 0000000..4a39772
 --- /dev/null
 +++ b/lua/page_presets.lua
 @@ -0,0 +1,103 @@
@@ -2661,7 +2767,7 @@ index 0000000..00da2d3
 +    local p = M.list[first + r]
 +    if p then
 +      local y = 50 + r * 31
-+      if first + r == M.row then g.rect(0, y, 472, 30, L.high) end
++      if first + r == M.row then kit.row(0, y, 472, 30) end
 +      if p.name == M.now then g.circle(18, y + 15, 5, L.colours[1]) end
 +      g.text(34, y + 20, 15, p.name, L.text, "left", p.name == M.now, 340)
 +      g.text(462, y + 20, 12, p.own and "Own" or p.number + 1, L.soft, "right")
@@ -2839,7 +2945,7 @@ index 0000000..c5d07c8
 +return M
 diff --git a/lua/page_stepfx.lua b/lua/page_stepfx.lua
 new file mode 100644
-index 0000000..9a66eec
+index 0000000..ee9666d
 --- /dev/null
 +++ b/lua/page_stepfx.lua
 @@ -0,0 +1,248 @@
@@ -3061,7 +3167,7 @@ index 0000000..9a66eec
 +    local e = M.list[first + r]
 +    if e then
 +      local y = 50 + r * 29
-+      if first + r == M.row then g.rect(0, y, 480, 28, L.high) end
++      if first + r == M.row then kit.row(0, y, 480, 28) end
 +      if e.id == loaded then g.circle(18, y + 14, 5, L.colours[1]) end
 +      g.text(34, y + 19, 15, e.name, L.text, "left", e.id == loaded, 300)
 +      g.text(470, y + 19, 12, e.own and "Built in" or "Installed", L.soft, "right")
@@ -3093,7 +3199,7 @@ index 0000000..9a66eec
 +return M
 diff --git a/lua/page_store.lua b/lua/page_store.lua
 new file mode 100644
-index 0000000..11ee351
+index 0000000..6971079
 --- /dev/null
 +++ b/lua/page_store.lua
 @@ -0,0 +1,292 @@
@@ -3324,14 +3430,14 @@ index 0000000..11ee351
 +      if p then
 +        local y, on = 48 + i * 28, first + i == M.row
 +        local icon, colour = face(p)
-+        if on then g.rect(0, y, 480, 28, L.high) end
++        if on then kit.row(0, y, 480, 28) end
 +        if can_tick(p) then
 +          local set = (mine() and M.ticks.mine or M.ticks.get)[p.id]
 +          if set then
 +            g.rect(8, y + 7, 14, 14, L.colours[1], 3); g.path({ 11, y + 14.5, 14, y + 17.5, 19, y + 11 }, 0x1a0a14, 2)
 +          else g.frame(8, y + 7, 14, 14, on and L.text or L.soft, 3, 1.3) end
 +        end
-+        kit.icon(30, y + 3, 22, icon, on and L.text or colour, on and L.high or L.bg)
++        kit.icon(30, y + 3, 22, icon, on and L.text or colour, on and (L.row or L.high) or L.bg)
 +        g.text(62, y + 19, 15, p.name, on and L.text or L.soft, "left", true, 250)
 +        local state, result = p.update and "Update" or p.installed ~= "" and "Installed" or "", (s.results or {})[p.id]
 +        if s.busy and M.waiting[p.id] then
@@ -3485,6 +3591,760 @@ index 0000000..21dc82f
 +  kit.strip(side, strip(t), c)
 +end
 +return M
+diff --git a/lua/page_view.lua b/lua/page_view.lua
+new file mode 100644
+index 0000000..784c7cd
+--- /dev/null
++++ b/lua/page_view.lua
+@@ -0,0 +1,50 @@
++-- VARIATION: how the plugin pages look. The right display shows the page itself.
++local kit, looks, S = require "kit", require "looks", require "state"
++local M = {}
++local ROWS = 7
++function M.keys()
++  return { (S.picture and "*" or "") .. "Pictures", (S.picture and "" or "*") .. "Knobs", "", "", (looks.own and "*" or "") .. "Plugin colours", (looks.own and "" or "*") .. "Look colours", "", "" }
++end
++function M.press(i)
++  if i <= 2 then S.picture = i == 1; pi.keep("picture", S.picture and "1" or "0") elseif i == 5 or i == 6 then looks.colours(i == 5) end
++  pi.redraw()
++end
++local function go(d) looks.choose(looks.list[kit.clamp(looks.at() + d, 1, #looks.list)].id); pi.redraw() end
++function M.wheel(d) go(d) end
++function M.arrow(d) go(d) end
++-- Back to the page it was opened from
++function M.push() if S.before then S.go(S.before) else pi.command("close") end end
++function M.knob(i, turns) local n = kit.steps("look", turns, 16); if n ~= 0 then go(n) end end
++function M.area() return 0, 50, 480, ROWS * 31 end
++local first = 1
++function M.pointer(kind, x, y, amount)
++  if kind == "wheel" then return go(amount > 0 and -1 or 1) end
++  if kind == "down" then local l = looks.list[first + (y - 50) // 31]; if l then looks.choose(l.id); pi.redraw() end end
++end
++function M.draw(side)
++  local L, at = kit.look(), looks.at()
++  if side == 2 then
++    local plugin = require "page_plugin"
++    if not kit.plugin() then kit.head("No plugin on this pad", ""); kit.note("Load a synth or an effect to see it here"); return end
++    kit.dress = nil
++    g.rect(0, 24, 480, 248, kit.look().glass and 0 or kit.look().bg)
++    plugin.draw(2)
++    kit.dress = kit.neutral
++    return
++  end
++  kit.head("Look", at .. " of " .. #looks.list)
++  first = kit.clamp(at - 3, 1, #looks.list - ROWS + 1)
++  for r = 0, ROWS - 1 do
++    local l, y = looks.list[first + r], 50 + r * 31
++    local on = first + r == at
++    if on then kit.row(0, y, 472, 30) end
++    if not L.pixel then
++      local p = l.pixel or l.surface and { l.surface.bg, 0xe07fbd, 0xff4f8f } or { 0x120f08, 0xf4c63f, 0xff7a2e }
++      g.rect(10, y + 6, 30, 18, p[1], 3); g.rect(14, y + 10, 10, 10, p[2]); g.rect(27, y + 10, 9, 10, p[3]); g.frame(10, y + 6, 30, 18, L.line, 3, 1)
++    end
++    g.text(L.pixel and 12 or 52, y + 20, 15, l.name, L.text, "left", on)
++    g.text(462, y + 20, 12, l.about, on and L.text or L.soft, "right")
++  end
++  g.rect(475, 50, 3, 217, L.line, 1); g.rect(475, 50 + 217 * (first - 1) / #looks.list, 3, 217 * ROWS / #looks.list, L.colours[1], 1)
++end
++return M
+diff --git a/lua/picture.lua b/lua/picture.lua
+new file mode 100644
+index 0000000..7b5033f
+--- /dev/null
++++ b/lua/picture.lua
+@@ -0,0 +1,692 @@
++-- Pictures of what the knobs do: envelopes, filter curves, echoes, grains ... Which ones a
++-- page gets follows from the names of its parameters, so new plugins have pictures too.
++-- They are drawn from where the knobs stand (macros and LFOs included), not measured.
++--   picture.panes(page) finds them, picture.draw(side, page) draws them. A plugin can have a
++--   picture of its own on its first page: see M.own at the end.
++local kit = require "kit"
++local M = {}
++local sin, cos, pi_, exp, sqrt, abs, floor, min, max = math.sin, math.cos, math.pi, math.exp, math.sqrt, math.abs, math.floor, math.min, math.max
++local clamp = kit.clamp
++local TOP, BOTTOM = 54, 226
++local function log10(x) return math.log(x, 10) end
++
++-- The same "random" numbers in every picture, so that nothing flickers
++local dice = {}
++do local s = 7; for i = 1, 997 do s = (s * 16807) % 2147483647; dice[i] = s / 2147483647 end end
++local function r(i) return dice[floor(i) % 997 + 1] end
++
++-- ── Drawing ─────────────────────────────────────────────────────────────
++local L                                            -- the look, set by draw()
++local function c(i) return L.colours[(i - 1) % #L.colours + 1] end
++local function dim(colour, a) return g.mix(L.bg, colour, a) end
++local function pane(b, title, right)
++  local x, y, w, h = b[1], b[2], b[3], b[4]
++  if L.glass then g.rect(x + 4, y + 2, w - 8, h - 5, L.panel, 9); g.frame(x + 4, y + 2, w - 8, h - 5, L.line, 9, 1)
++  elseif x > 0 then g.line(x, y, x, y + h, L.line) end
++  local wide = right and right ~= "" and w * .5 or w - 20
++  if title then g.text(x + 10, y + 14, 12, title, L.soft, "left", false, wide) end
++  if right and right ~= "" then g.text(x + w - 10, y + 14, 12, right, c(3), "right", true, w * .5 - 14) end
++  return x + 10, y + 22, w - 20, h - 32
++end
++local function grid(x, y, w, h, n, m)
++  for i = 0, n do g.line(x + w * i / n, y, x + w * i / n, y + h, dim(L.line, .8)) end
++  for i = 0, m or -1 do g.line(x, y + h * i / m, x + w, y + h * i / m, dim(L.line, .8)) end
++end
++local function plot(f, x0, x1, n)                  -- f(0..1) gives y
++  local p = {}
++  for i = 0, n do p[#p + 1] = x0 + (x1 - x0) * i / n; p[#p + 1] = f(i / n) end
++  return p
++end
++local function area(p, base, colour, strength)
++  local q = { table.unpack(p) }
++  q[#q + 1] = p[#p - 1]; q[#q + 1] = base; q[#q + 1] = p[1]; q[#q + 1] = base
++  g.fill(q, dim(colour, strength or .2))
++end
++local function curve(p, base, colour, w) area(p, base, colour); g.path(p, colour, w or 2) end
++local function dashed(p, colour)
++  for i = 1, #p - 7, 8 do g.path({ p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5] }, colour, 1.2) end
++end
++local function handle(x, y, colour)
++  if L.glass then g.circle(x, y, 4, 0xffffff) else g.rect(x - 4, y - 4, 8, 8, L.bg); g.frame(x - 4, y - 4, 8, 8, colour, 0, 1.6) end
++end
++local function saw(t) return 1 - 2 * (t % 1) end
++local function tri(t) t = t % 1; return 4 * abs(t - .5) - 1 end
++local function sine(t) return sin(2 * pi_ * t) end
++local function square(pw) return function(t) return t % 1 < pw and 1 or -1 end end
++local function noise(t) return 2 * r(floor(t * 70) + 3) - 1 end
++
++-- What a waveform is called, else a walk from sine to square with the value
++local function shape_of(text, v, pw)
++  local s = (text or ""):lower()
++  if s:find "noise" or s:find "rand" or s:find "s&h" or s:find "hold" then return noise end
++  if s:find "saw" or s:find "ramp" then return saw end
++  if s:find "tri" then return tri end
++  if s:find "sq" or s:find "pul" or s:find "rect" then return square(pw or .5) end
++  if s:find "sin" then return sine end
++  v = clamp(v or 0) * 3
++  local list = { sine, tri, saw, square(pw or .5) }
++  local i = min(3, floor(v) + 1)
++  local a, b, t = list[i], list[i + 1], v - (i - 1)
++  return function(x) return a(x) * (1 - t) + b(x) * t end
++end
++
++local draw = {}
++function draw.env(b, p)
++  local x, y, w, h = pane(b, p.title)
++  grid(x, y, w, h, 4)
++  local base, a, d, s, rel = y + h, p.v.attack or 0, p.v.decay or .4, p.v.sustain, p.v.release
++  local pts, marks = { x, base }, {}
++  local xa = x + w * (.02 + .2 * a)
++  local function bend(x0, y0, x1, y1)
++    for i = 0, 12 do local k = (exp(-3.5 * i / 12) - exp(-3.5)) / (1 - exp(-3.5)); pts[#pts + 1] = x0 + (x1 - x0) * i / 12; pts[#pts + 1] = y1 + (y0 - y1) * k end
++  end
++  bend(x, base, xa, y + 4); marks[1] = { xa, y + 4 }
++  local xh = xa + w * .15 * (p.v.hold or 0)
++  if xh > xa + 1 then pts[#pts + 1] = xh; pts[#pts + 1] = y + 4; marks[#marks + 1] = { xh, y + 4 } end
++  if s or rel then
++    local ys = base - (h - 4) * (s or (p.v.decay and 0 or 1))
++    local xd = p.v.decay and xh + w * (.05 + .22 * d) or xh
++    if p.v.decay then bend(xh, y + 4, xd, ys); marks[#marks + 1] = { xd, ys } end
++    local xs = x + w * .7
++    pts[#pts + 1] = xs; pts[#pts + 1] = ys; marks[#marks + 1] = { xs, ys }
++    local xr = xs + w * (.02 + .28 * (rel or .1))
++    bend(xs, ys, xr, base); marks[#marks + 1] = { xr, base }
++  else
++    local xd = xh + w * (.08 + .7 * d)
++    bend(xh, y + 4, xd, base); marks[#marks + 1] = { xd, base }
++  end
++  curve(pts, base, c(3))
++  for _, m in ipairs(marks) do handle(m[1], m[2], c(1)) end
++end
++local function gain(f, fc, q, mode)
++  local k = f / fc
++  local n = mode == "HP" and k * k or mode == "BP" and k / q or mode == "Notch" and abs(1 - k * k) + .02 or 1
++  local v = 20 * log10(n / (sqrt((1 - k * k) ^ 2 + (k / q) ^ 2) + 1e-9) + 1e-6)
++  if mode == "LP" then v = v - 20 * log10(sqrt(1 + k * k)) * 1.5 elseif mode == "HP" then v = v + 20 * log10(k / sqrt(1 + k * k) + 1e-6) * 1.5 end
++  return v
++end
++function draw.filter(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.mode)
++  local t = (p.text.mode or p.hint or ""):lower()
++  -- A high cut leaves the lows
++  local cut = t:gsub("[_ ]", "")
++  local mode = (cut:find "highcut" or cut:find "hicut") and "LP" or (cut:find "lowcut" or cut:find "locut" or t:find "hp" or t:find "high") and "HP" or (t:find "bp" or t:find "band") and "BP" or t:find "notch" and "Notch" or "LP"
++  for i, f in ipairs { 100, 1000, 10000 } do
++    local gx = x + w * log10(f / 20) / 3
++    g.line(gx, y, gx, y + h, dim(L.line, .8))
++    if w > 180 then g.text(gx + 3, y + h - 2, 11, ({ "100", "1k", "10k" })[i], L.high) end
++  end
++  local function level(db) return y + h * clamp((20 - db) / 56) end
++  g.line(x, level(0), x + w, level(0), L.high)
++  local q = .6 + 9 * (p.v.reso or .1) ^ 2
++  local function of(cut) local fc = 30 * 600 ^ clamp(cut, 0, 1.05); return plot(function(u) return level(gain(20 * 1000 ^ u, fc, q, mode)) end, x, x + w, w > 300 and 110 or 70), clamp(log10(fc / 20) / 3), fc end
++  if p.v.env and abs(p.v.env - (p.centred and .5 or 0)) > .02 then dashed((of(p.v.cutoff + (p.v.env - (p.centred and .5 or 0)) * .5)), c(4)) end
++  local line, at, fc = of(p.v.cutoff)
++  curve(line, y + h, c(1))
++  handle(x + w * at, clamp(level(gain(fc, fc, q, mode)), y, y + h), c(3))
++end
++function draw.lfo(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.shape)
++  local m, f = y + h / 2, shape_of(p.text.shape, p.v.shape)
++  local depth, turns = p.v.depth and .12 + .88 * p.v.depth or .8, 1 + 7 * (p.v.rate or .3)
++  g.line(x, m, x + w, m, L.high)
++  local line = plot(function(u) return m - (h / 2 - 3) * depth * f(u * turns) end, x, x + w, 150)
++  curve(line, m, c(4))
++end
++function draw.osc(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.wave)
++  local m, f = y + h / 2, shape_of(p.text.wave, p.v.wave, p.v.pw and .5 - .45 * p.v.pw)
++  g.line(x, m, x + w, m, L.high)
++  local size = (h / 2 - 3) * (p.v.level and .2 + .8 * p.v.level or .9)
++  if p.v.detune and p.v.detune > .02 then
++    for i = 1, 2 do g.path(plot(function(u) return m - size * .8 * f(u * 3 * (1 + (i == 1 and .06 or -.05) * p.v.detune) + i * .3 * p.v.detune) end, x, x + w, 120), dim(c(i + 1), .6), 1.2) end
++  end
++  curve(plot(function(u) return m - size * f(u * 3) end, x, x + w, 180), m, c(1))
++end
++function draw.shaper(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.mode)
++  local k = 1 + 8 * p.v.drive
++  local function f(v) local q = v * k; return (exp(q) - exp(-q)) / (exp(q) + exp(-q)) / ((exp(k) - exp(-k)) / (exp(k) + exp(-k))) end
++  local s = min(h, w * .42)
++  local top = y + (h - s) / 2
++  grid(x, top, s, s, 4, 4)
++  g.line(x, top + s, x + s, top, L.high)
++  g.path(plot(function(u) return top + s / 2 - s / 2 * clamp(f(2 * u - 1), -1, 1) end, x, x + s, 60), c(2), 2.4)
++  local x2, m = x + s + 14, y + h / 2
++  if w - s < 50 then return end
++  g.line(x2, m, x + w, m, L.high)
++  g.path(plot(function(u) return m - h * .42 * sin(u * 4 * pi_) end, x2, x + w, 90), dim(c(4), .8), 1.2)
++  curve(plot(function(u) return m - h * .42 * f(sin(u * 4 * pi_)) end, x2, x + w, 130), m, c(2))
++end
++function draw.taps(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.time)
++  local two = p.pingpong
++  local base, full = two and y + h / 2 or y + h, (two and h / 2 or h) - 4
++  grid(x, y, w, h, 8)
++  g.line(x, base, x + w, base, L.high)
++  local gap, a, at, i = w * (.05 + .25 * p.v.time), 1, x + 3, 0
++  while at < x + w - 6 and a > .03 and i < 40 do
++    local up, colour = not (two and i % 2 == 1), i == 0 and c(3) or c(1)
++    for k = 0, 4 do local size = full * a * exp(-k * .45); g.rect(at + k * 3, up and base - size or base, 2, size, dim(colour, 1 - .15 * k)) end
++    a = a * (i == 0 and .35 + .6 * (p.v.mix or .6) or .15 + .82 * p.v.fb)
++    at, i = at + gap, i + 1
++  end
++end
++function draw.hall(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.decay or p.text.size)
++  local size, dec, mix = p.v.size or .5, p.v.decay or p.v.size or .5, p.v.mix or .7
++  grid(x, y, w, h, 6)
++  g.rect(x, y + 4, 3, h - 4, c(3))
++  local from = x + w * (.02 + .14 * (p.v.pre or .1))
++  for k = 0, 8 do local e = (h - 10) * .5 * (1 - .07 * k) * (.6 + .4 * r(k + 5)); g.rect(from + w * (.02 + .02 * k * (1 + size)), y + h - e, 2, e, c(4)) end
++  local x0 = from + w * (.08 + .12 * size)
++  local loud = (h - 8) * (.25 + .75 * mix)
++  local function f(u) return exp(-u * (.8 + 8 * (1 - dec))) * min(1, u * 14) end
++  for at = x0, x + w - 2, 3.5 do local u = (at - x0) / (x + w - x0); local v = f(u) * (.55 + .45 * r(at)) * loud * (1 - (p.v.damp or 0) * .5 * u); g.rect(at, y + h - v, 2, v, dim(c(1), .75)) end
++  g.path(plot(function(u) return y + h - f(u) * loud end, x0, x + w, 60), c(3), 1.6)
++end
++function draw.bars(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local n = #p.items
++  local step = w / n
++  local wide, tall = min(26, step * .55), h - 14
++  for i, it in ipairs(p.items) do
++    local bx, v = x + step * (i - .5) - wide / 2, clamp(pi.live(it))
++    g.rect(bx, y, wide, tall, dim(L.line, .7), L.glass and 4 or 0)
++    g.rect(bx, y + tall * (1 - v), wide, tall * v, c(i), L.glass and 4 or 0)
++    g.rect(bx - 3, y + tall * (1 - v) - 1, wide + 6, 2.5, L.text)
++    g.text(x + step * (i - .5), y + h, n > 6 and 10 or 11, p.names[i], L.soft, "center", false, step - 2)
++  end
++end
++function draw.steps(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local step = w / #p.items
++  for i, it in ipairs(p.items) do
++    local v, px = clamp(pi.live(it)), x + (i - 1) * step
++    g.rect(px + 1.5, y, step - 3, h, dim(L.line, .5))
++    g.rect(px + 1.5, y + (h - 4) * (1 - v) + 4, step - 3, (h - 4) * v, dim(c(1), .35))
++    g.rect(px + 1.5, y + (h - 4) * (1 - v), step - 3, 4, c(1))
++  end
++end
++function draw.rows(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local n = max(6, #p.items)
++  for i, it in ipairs(p.items) do
++    local py, v = y + (i - 1) * h / n, clamp(pi.live(it))
++    g.text(x, py + 12, 12, kit.name(it), L.soft, "left", false, w * .34)
++    g.rect(x + w * .36, py + 5, w * .4, 6, L.line, 2)
++    g.rect(x + w * .36, py + 5, max(2, w * .4 * v), 6, c(i), 2)
++    g.text(x + w, py + 12, 12, pi.text(it), L.text, "right", true, w * .22)
++  end
++end
++function draw.comp(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.ratio)
++  local s = min(h, w)
++  local t, slope = p.v.threshold, 1 / (1 + 19 * p.v.ratio ^ 2)
++  grid(x, y, s, s, 4, 4); g.line(x, y + s, x + s, y, L.high)
++  curve(plot(function(u) return y + s - s * (u < t and u or t + (u - t) * slope) end, x, x + s, 40), y + s, c(1))
++  handle(x + s * t, y + s - s * t, c(3))
++  if w - s > 60 then
++    local x2, m = x + s + 16, y + h / 2
++    for i = 0, floor((x + w - x2) / 5) do
++      local v = abs(sin(i * .7)) * (.35 + .65 * r(i + 11))
++      local out = v < t and v or t + (v - t) * slope
++      g.rect(x2 + i * 5, m - h * .48 * v, 3, h * .96 * v, dim(c(4), .45)); g.rect(x2 + i * 5, m - h * .48 * out, 3, h * .96 * out, c(1))
++    end
++  end
++end
++function draw.tone(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local m = y + h / 2
++  grid(x, y, w, h, 9, 4); g.line(x, m, x + w, m, L.high)
++  local at = { low = .12, mid = .45, high = .72, top = .88 }
++  local function f(u)
++    local s = 0
++    for k, pos in pairs(at) do if p.v[k] then
++      local a = (p.v[k] - .5) * 2
++      s = s + (k == "low" and a / (1 + exp((u - .25) * 22)) or k == "high" and not p.v.top and a / (1 + exp(-(u - .62) * 22)) or k == "top" and a / (1 + exp(-(u - .82) * 26)) or (k == "mid" or k == "high") and a * exp(-((u - pos) / .12) ^ 2) or 0)
++    end end
++    return m - clamp(s, -1.1, 1.1) * h * .42
++  end
++  local line = plot(f, x, x + w, 100)
++  curve(line, m, c(1))
++  for i, k in ipairs { "low", "mid", "high", "top" } do if p.v[k] then handle(x + w * at[k], f(at[k]), c(i)) end end
++end
++function draw.grains(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.size)
++  local pos, size, dens, spread = p.v.position or .5, p.v.size or .4, p.v.density or .5, p.v.spread or .3
++  local m = y + h * .8
++  for i = 0, floor(w / 4) do local v = (.25 + .75 * abs(sin(i * .37)) * abs(sin(i * 1.24))) * h * .17; g.rect(x + i * 4, m - v, 2.4, 2 * v, dim(c(4), .55)) end
++  local px, reach = x + w * pos, w * (.12 + .7 * spread)
++  g.rect(max(x, px - reach / 2), y, min(x + w, px + reach / 2) - max(x, px - reach / 2), h, dim(c(1), .1))
++  for k = 1, floor(5 + 30 * dens) do
++    local gw = clamp((8 + 70 * size) * (.7 + .5 * r(k)), 6, 90)
++    local gx, gy, bell = clamp(px + (r(k * 3) + r(k * 5) - 1) * reach / 2 - gw / 2, x, x + w - gw), y + 4 + r(k * 7) * h * .48, {}
++    for i = 0, 8 do bell[#bell + 1] = gx + gw * i / 8; bell[#bell + 1] = gy + 9 - 9 * sin(pi_ * i / 8) end
++    g.fill(bell, dim(c(k), .5)); g.line(gx, gy + 9, gx + gw, gy + 9, c(k), 1.2)
++  end
++  g.line(px, y, px, y + h, c(3), 1.6)
++end
++function draw.xy(b, p)
++  local x, y, w, h = pane(b, p.title)
++  h = h - 14
++  grid(x, y, w, h, 8, 4)
++  local px, py, z = x + w * clamp(pi.live(p.items[1])), y + h * (1 - clamp(pi.live(p.items[2]))), p.items[3] and clamp(pi.live(p.items[3])) or .4
++  for k = 0, 6 do
++    g.path(plot(function(u) local d = (x + w * u - px) / w; return clamp(y + h * (k + .5) / 7 + (py - y - h * (k + .5) / 7) * .75 * exp(-(d / (.12 + .3 * z)) ^ 2), y, y + h) end, x, x + w, 40), dim(c(4), .55), 1.1)
++  end
++  g.line(px, y, px, y + h, dim(c(1), .7)); g.line(x, py, x + w, py, dim(c(1), .7))
++  g.circle(px, py, 6 + 12 * z, dim(c(1), .5)); g.circle(px, py, 5, c(3))
++  g.text(x + w, y + h + 13, 11, p.names[1] .. " ▸", L.soft, "right", false, w / 2 - 4); g.text(x, y + h + 13, 11, p.names[2] .. " ▴", L.soft, "left", false, w / 2 - 4)
++end
++function draw.sweep(b, p)                          -- phaser, flanger, chorus
++  local x, y, w, h = pane(b, p.title, p.text.rate)
++  local depth, rate = p.v.depth or .5, p.v.rate or .3
++  grid(x, y, w, h, 8)
++  for k = 3, 1, -1 do
++    local shift = (k - 1) * .05 * (1 + 2 * depth)
++    local line = plot(function(u)
++      local dip = 0
++      for n = 0, 3 do dip = max(dip, exp(-((u - (.12 + shift + n * (.19 + .05 * rate))) / .03) ^ 2)) end
++      return y + 6 + (h - 10) * dip * (.3 + .7 * (p.v.fb or depth))
++    end, x, x + w, w > 300 and 160 or 100)
++    if k == 1 then curve(line, y + h, c(1)) else g.path(line, dim(c(4), .8 - .2 * k), 1.2) end
++  end
++end
++function draw.stereo(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.width)
++  local cx, cy, R = x + w / 2, y + h - 2, min(h - 6, w / 2 - 8)
++  g.arc(cx, cy, R, -90, 90, L.high, 1); g.arc(cx, cy, R / 2, -90, 90, L.line, 1)
++  local open = 6 + 82 * p.v.width
++  local fan = { cx, cy }
++  for i = 0, 16 do local px, py = kit.at(cx, cy, R, -open + 2 * open * i / 16); fan[#fan + 1] = px; fan[#fan + 1] = py end
++  g.fill(fan, dim(c(1), .22))
++  for k = 1, 90 do local px, py = kit.at(cx, cy, R * (.15 + .8 * r(k)), (r(k * 3) + r(k * 7) - 1) * open); g.circle(px, py, 1.5, k % 3 == 0 and c(3) or c(1)) end
++end
++function draw.hit(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local m, tune, dec, drive, nz = y + h / 2, p.v.tune or .4, p.v.decay, p.v.drive or 0, p.v.noise or 0
++  g.line(x, m, x + w, m, L.high)
++  local phase, k = 0, 1 + 5 * drive
++  local fade = function(u) return exp(-u * (1.6 + 11 * (1 - dec))) end
++  local n = 170
++  curve(plot(function(u)
++    phase = phase + (3 + 13 * tune) * (1 + 3.5 * exp(-u * 22)) / n * 2 * pi_
++    local s = clamp(sin(phase) * k, -1, 1) * (1 - nz * .7) + (2 * r(u * 900) - 1) * nz * .7
++    return m - (h / 2 - 3) * s * fade(u)
++  end, x, x + w, n), m, c(1), 1.6)
++  dashed(plot(function(u) return m - (h / 2 - 3) * fade(u) end, x, x + w, 60), c(3))
++end
++function draw.string(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local m, pos, dec = y + h / 2 - 3, clamp(p.v.position or .3, .04, .96), p.v.decay or .6
++  local function f(u) local s = 0; for j = 1, 6 do s = s + sin(pi_ * j * u) * sin(pi_ * j * pos) / j ^ (1.5 - .5 * (p.v.bright or .5)) end; return s end
++  local top = .01
++  for i = 0, 40 do top = max(top, abs(f(i / 40))) end
++  for k = 0, 5 do
++    local a = h * .42 * dec ^ (k * .5) * (1 - k * .15) / top
++    g.path(plot(function(u) return m - a * f(u) end, x, x + w, 70), dim(k < 3 and c(1) or c(4), 1 - k * .14), k == 0 and 2 or 1)
++    g.path(plot(function(u) return m + a * f(u) end, x, x + w, 70), dim(c(4), .55 - k * .07), 1)
++  end
++  g.rect(x - 2, m - 14, 4, 28, c(3)); g.rect(x + w - 2, m - 14, 4, 28, c(3))
++  g.fill({ x + w * pos, y + h - 10, x + w * pos - 5, y + h, x + w * pos + 5, y + h }, c(2))
++end
++
++-- ── Which picture for which names ───────────────────────────────────────
++local function set(words) local s = {}; for w in words:gmatch "%S+" do s[w] = true end; return s end
++local roles = {
++  attack = set "attack atk att a", decay = set "decay dcy dec d", sustain = set "sustain sus s", release = set "release rel r", hold = set "hold",
++  cutoff = set "cutoff cut", freq = set "freq frequency", reso = set "resonance reso res peak q", env = set "env env_amt env_amount env_mod env_depth eg mod_env filt_env filter_env",
++  mode = set "mode type style", time = set "time delay_time tempo division", fb = set "feedback fb fdbk regen repeats repeat", mix = set "mix wet dry_wet amount amt level send",
++  size = set "size room", damp = set "damp damping tone hpf", pre = set "predelay pre_delay pre", rate = set "rate speed freq frequency", depth = set "depth amt amount int intensity amplitude mod_depth",
++  shape = set "shape wave waveform type", wave = set "waveform wave shape wave_frame pos frame wave_pos start", pw = set "pw pulse_width duty width", level = set "level vol volume",
++  detune = set "detune unison_detune unison", threshold = set "threshold thresh", ratio = set "ratio", low = set "low bass lo low_gain", mid = set "mid mids middle mid_gain", high = set "high treble hi high_gain", top = set "presence air brilliance",
++  position = set "position pos scan strike", density = set "density dens grains", spread = set "spray spread scatter jitter random rand", grain = set "grain_size grain size length texture",
++  width = set "width stereo_width spread wide stereo", tune = set "tune pitch freq", drive = set "drive dist distortion overdrive sat saturation fold fold_drive crush gain_drive dist_amt", noise = set "snappy noise snap", bright = set "bright brightness tone",
++}
++local function has(stem, words) for w in words:gmatch "%S+" do if stem:find(w, 1, true) then return true end end return false end
++
++-- id, or the name where the id is only a number; words with "_" between
++local function key_of(q)
++  local id = q.id:gsub("^p_", "")
++  if not id:find "%a%a" then id = q.name end
++  return (id:gsub("(%l)(%u)", "%1_%2"):lower():gsub("[^%a%d]+", "_"):gsub("^_", ""):gsub("_$", ""))
++end
++-- "filter_attack" as a word of `role`: the rest is the stem, "filter".
++local function split(key, role)
++  local words = roles[role]
++  if words[key] then return "" end
++  for at in key:gmatch "()_" do if words[key:sub(at + 1)] then return key:sub(1, at - 1) end end
++  local w, n = key:match "^(.-)_?(%d)$"             -- "cutoff2"
++  if w and words[w] then return n end
++end
++
++-- kind, roles it can use, what must be there, a test for the stem
++local movement = "cho flang phas ensemble"
++local rules = {
++  { "grains", "position grain density spread", function(p) return p.position and (p.density or p.grain) and true end, "Grains" },
++  { "comp", "threshold ratio", function(p) return p.threshold and p.ratio end, "Compressor" },
++  { "taps", "time rate freq fb mix", function(p, s, all) return p.fb and (p.time or p.rate or p.freq) and (has(s, "dly delay echo tape") or s == "" and not all.cutoff_there and not has(all.name, movement)) end, "Echo" },
++  { "hall", "size decay time fb mix damp pre", function(p, s, all) return (p.size or p.decay or p.time or p.fb) and (has(s, "rev hall verb space shimmer") and not has(s, "delay dly") or s == "" and p.decay and (p.size or p.pre) and not all.attack_there) end, "Reverb" },
++  { "sweep", "rate freq depth fb mix", function(p, s, all) return (p.rate or p.freq or p.depth) and (has(s, movement) or has(all.name, movement)) and not has(s, "lfo") end, "Movement" },
++  { "lfo", "rate freq shape depth", function(p, s) return (p.rate or p.freq) and has(s, "lfo mg vib trem wobble flutter wow") end, "LFO" },
++  { "env", "attack hold decay sustain release", function(p, s) return p.attack and (p.decay or p.release) or p.decay and p.sustain or p.decay and p.release and not has(s, "rev") end, "Envelope" },
++  { "filter", "cutoff freq reso env mode", function(p, s) return p.cutoff or p.freq and (p.reso or has(s, "flt filt lpf hpf vcf")) and not has(s, "lfo osc") end, "Filter" },
++  { "hit", "tune decay drive noise", function(p, s, all) return p.tune and p.decay and not all.body and (s ~= "" or all.drums) and not p.attack end, "Drum" },
++  { "tone", "low mid high top", function(p) return (p.low and 1 or 0) + (p.mid and 1 or 0) + (p.high and 1 or 0) >= 2 end, "Tone" },
++  { "osc", "wave pw level detune", function(p, s) return p.wave and (has(s, "osc vco wt w1 w2 w3 v1 v2 dco") or s == "" and (p.wave_word)) end, "Oscillator" },
++  { "string", "position decay bright", function(p, s, all) return p.position and all.body end, "String" },
++  { "shaper", "drive mode", function(p) return p.drive end, "Drive" },
++  { "stereo", "width", function(p) return p.width end, "Stereo" },
++}
++local xy = set "harmonics timbre color colour morph structure geometry brightness material model_a texture"
++
++local small = { lfo = "LFO", vcf = "VCF", vca = "VCA", vco = "VCO", hpf = "HPF", lpf = "LPF", eq = "EQ", fm = "FM", bd = "BD", sd = "SD", ch = "CH", oh = "OH", cp = "CP", lt = "LT", mt = "MT", ht = "HT", cy = "CY", rs = "RS", rc = "RC", cc = "CC", cb = "CB", lf = "LF", lm = "LM", hm = "HM", hf = "HF", mg = "MG" }
++local function nice(stem) return (stem:gsub("_", " "):gsub("(%a)([%w]*)", function(a, b) return small[a .. b] or a:upper() .. b end)) end
++
++-- Bands of an equaliser: freq and gain with the same stem
++function M.bands(P)
++  local by, r = {}, {}
++  for i, q in ipairs(P.params) do
++    local k = key_of(q)
++    for role, words in pairs { freq = "freq frequency hz", gain = "gain db", q = "q width bw" } do
++      for w in words:gmatch "%S+" do
++        local stem = k:match("^(.-)_?" .. w .. "$")
++        if stem and stem ~= "" and not has(stem, "lfo osc mod flt filt") then by[stem] = by[stem] or { stem = stem, at = i }; by[stem][role] = by[stem][role] or i end
++      end
++    end
++  end
++  for _, u in pairs(by) do if u.freq and u.gain then r[#r + 1] = u end end
++  table.sort(r, function(a, b) return a.at < b.at end)
++  return r
++end
++local function hertz(i)
++  local n, k = pi.text(i):match "([%d%.]+)%s*(k?)"
++  n = tonumber(n)
++  return n and clamp(n * (k == "k" and 1000 or 1), 20, 20000)
++end
++function draw.eq(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local m, n = y + h / 2, #p.bands
++  for _, f in ipairs { 50, 100, 200, 500, 1000, 2000, 5000, 10000 } do
++    local gx = x + w * log10(f / 20) / 3
++    g.line(gx, y, gx, y + h, dim(L.line, .8))
++    if f == 100 or f == 1000 or f == 10000 then g.text(gx + 3, y + h - 2, 11, f == 100 and "100" or f == 1000 and "1k" or "10k", L.high) end
++  end
++  g.line(x, m, x + w, m, L.high)
++  local at = {}
++  for i, q in ipairs(p.bands) do
++    local f = hertz(q.freq)
++    at[i] = { f and log10(f / 20) / 3 or (i - .5) / n, (clamp(pi.live(q.gain)) - .5) * 2, q.q and .05 + .16 * (1 - clamp(pi.live(q.q))) or .11 }
++  end
++  local function f(u)
++    local s = 0
++    for i, q in ipairs(at) do
++      if i == 1 and n > 2 then s = s + q[2] / (1 + exp((u - q[1]) * 26)) elseif i == n and n > 2 then s = s + q[2] / (1 + exp(-(u - q[1]) * 26)) else s = s + q[2] * exp(-((u - q[1]) / q[3]) ^ 2) end
++    end
++    return m - clamp(s, -1.05, 1.05) * h * .44
++  end
++  curve(plot(f, x, x + w, 130), m, c(1))
++  for i, q in ipairs(at) do
++    local hx, hy = x + w * q[1], f(q[1])
++    g.circle(hx, hy, 8, L.bg); g.circle(hx, hy, 8, c(i), 1.8); g.text(hx, hy + 4, 11, i, L.text, "center", true)
++  end
++end
++
++local known, for_plugin = {}, nil
++-- { panes }, each { kind, title, use = { role = parameter }, items, names }
++function M.panes(page)
++  local P = kit.plugin()
++  if P ~= for_plugin then known, for_plugin = {}, P end
++  if known[page] then return known[page] end
++  local list = P.pages[page].params
++  local look = P.look
++  local all = { body = look.family == "koerper", drums = look.family == "drums", name = P.name:lower() }
++  local keys, taken, found = {}, {}, {}
++  for _, i in ipairs(list) do
++    local k = key_of(P.params[i])
++    keys[i] = k
++    if split(k, "cutoff") then all.cutoff_there = true end
++    if split(k, "attack") then all.attack_there = true end
++  end
++  local own = page == 1 and M.own[P.name]
++  own = own and own(P)
++  if own then for _, i in pairs(own.use) do taken[i] = true end end
++  -- Numbered ones side by side: steps
++  local rows = {}
++  for _, i in ipairs(list) do local stem = keys[i]:match "^(.-)_?%d+$"; if stem and stem ~= "" then rows[stem] = rows[stem] or {}; table.insert(rows[stem], i) end end
++  for stem, items in pairs(rows) do if #items >= 6 then found[#found + 1] = { kind = "steps", title = nice(stem), items = items, at = items[1], size = #items }; for _, i in ipairs(items) do taken[i] = true end end end
++  -- Several bands with a frequency and a gain: one curve for all of them, wherever the page is
++  local bands, near = M.bands(P), false
++  -- "eq1" and "eqm1" are two equalisers: only the one of this page
++  local here
++  for _, i in ipairs(list) do for _, q in ipairs(bands) do if not here and (q.freq == i or q.gain == i or q.q == i) then here = q.stem:match "^(.-)%d+$" or "" end end end
++  for k = #bands, 1, -1 do if (bands[k].stem:match "^(.-)%d+$" or "") ~= here then table.remove(bands, k) end end
++  if #bands >= 2 then
++    for _, i in ipairs(list) do for _, q in ipairs(bands) do if q.freq == i or q.gain == i or q.q == i then taken[i], near = true, near or i end end end
++    if near then found[#found + 1] = { kind = "eq", title = "Equaliser", bands = bands, items = {}, at = near, size = 6 }; for _, q in ipairs(bands) do for _, i in ipairs { q.freq, q.gain, q.q } do table.insert(found[#found].items, i) end end end
++  end
++  for _, rule in ipairs(rules) do
++    local by = {}
++    for _, i in ipairs(list) do if not taken[i] then
++      for role in rule[2]:gmatch "%S+" do
++        local stem = split(keys[i], role)
++        -- "filter_env" and "resonance" belong together although one has a stem
++        if stem and rule[1] == "filter" and (role == "env" or role == "mode") and has(stem, "filt flt") and #stem <= 6 then stem = by[""] and "" or stem end
++        if stem and rule[1] == "shaper" and role == "mode" and roles.drive[stem] then stem = "" end
++        if stem then by[stem] = by[stem] or { n = 0 }; local u = by[stem]; if not u[role] then u[role] = i; u.n = u.n + 1; if role == "wave" and keys[i]:find "wave" then u.wave_word = true end; break end end
++      end
++    end end
++    local stems = {}
++    for s in pairs(by) do stems[#stems + 1] = s end
++    table.sort(stems)
++    for _, s in ipairs(stems) do
++      local u = by[s]
++      if rule[3](u, s, all) then
++        local use, first, count = {}, 1e9, 0
++        for role in rule[2]:gmatch "%S+" do if u[role] and not taken[u[role]] then use[role] = u[role]; first = min(first, u[role]); count = count + 1; taken[u[role]] = true end end
++        if count > 0 then found[#found + 1] = { kind = rule[1], title = (s == "" or has(rule[4]:lower(), s)) and rule[4] or rule[1] == "shaper" and nice(s) .. " drive" or nice(s), use = use, at = first, size = count, stem = s } end
++      end
++    end
++  end
++  local two = {}
++  for _, i in ipairs(list) do if not taken[i] and xy[keys[i]] then two[#two + 1] = i end end
++  if #two >= 2 then
++    found[#found + 1] = { kind = "xy", title = "Timbre", items = two, at = two[1], size = #two + 1, names = {} }
++    for k, i in ipairs(two) do taken[i] = true; found[#found].names[k] = P.params[i].name end
++  end
++  local levels = {}
++  for _, i in ipairs(list) do local k = keys[i]; if not taken[i] and #levels < 8 and (k:find "level$" or k:find "lvl$" or k:find "vol$" or k:find "volume$" or k:find "mix$" or k:find "^mix_" or k:find "gain$" or k:find "amt$") then levels[#levels + 1] = i end end
++  if #levels >= 2 then
++    local p = { kind = "bars", title = "Levels", items = levels, names = {}, at = levels[1], size = #levels }
++    for k, i in ipairs(levels) do taken[i] = true; p.names[k] = P.params[i].name:gsub(" ?Level$", ""):gsub(" ?Volume$", ""):gsub(" ?Vol$", ""):gsub("^Mix ", ""); if p.names[k] == "" then p.names[k] = P.params[i].name end end
++    found[#found + 1] = p
++  end
++  -- The four that say most, then in the order of the knobs
++  local weight = { shaper = -.5, stereo = -.5, bars = -1.5, osc = .5, filter = 1.5, env = 1, grains = 2 }
++  table.sort(found, function(a, b) local x, y = a.size + (weight[a.kind] or 0), b.size + (weight[b.kind] or 0); if x ~= y then return x > y end return a.at < b.at end)
++  while #found > 4 do table.remove(found) end
++  table.sort(found, function(a, b) return a.at < b.at end)
++  if own then table.insert(found, 1, own); while #found > 4 do table.remove(found) end end
++  if #found == 1 then
++    local rest = {}
++    local mine = {}
++    for _, i in pairs(found[1].use or {}) do mine[i] = true end
++    for _, i in ipairs(found[1].items or {}) do mine[i] = true end
++    for _, i in ipairs(list) do if not mine[i] and #rest < 8 then rest[#rest + 1] = i end end
++    if #rest > 0 then found[2] = { kind = "rows", title = "More on this page", items = rest } end
++  end
++  known[page] = found
++  return found
++end
++
++-- One picture alone goes over both displays
++local broad = set "eq steps env filter lfo taps hall sweep osc comp tone bars"
++local LEFT, RIGHT = 0, 240
++local function boxes(n, side)
++  local h = BOTTOM - TOP
++  if n <= 2 then return { { 0, TOP, 480, h } } end
++  if n == 3 and side == 1 then return { { 0, TOP, 480, h } } end
++  return { { LEFT, TOP, 240, h }, { RIGHT, TOP, 240, h } }
++end
++function M.has(page) return #M.panes(page) > 0 end
++function M.draw(side, page)
++  L = kit.look()
++  local all = M.panes(page)
++  local n = #all
++  local list = pi.one() and { all[1], n > 2 and all[2] or nil } or n <= 2 and { all[side] } or n == 3 and (side == 1 and { all[1] } or { all[2], all[3] }) or { all[side * 2 - 1], all[side * 2] }
++  local b = pi.one() and boxes(#list == 2 and 4 or 1, 1) or boxes(n, side)
++  if n == 1 and not pi.one() and broad[all[1].kind] then list, b = { all[1] }, { { side == 1 and 0 or -480, TOP, 960, BOTTOM - TOP } } end
++  for i, p in ipairs(list) do
++    p.v, p.text = {}, {}
++    for role, q in pairs(p.use or {}) do
++      p.v[role] = clamp(pi.live(q))
++      if role == "mode" or role == "shape" or role == "wave" or role == "time" or role == "decay" or role == "rate" or role == "ratio" or role == "width" or role == "size" or role == "grain" then p.text[role] = pi.text(q) end
++    end
++    if p.kind == "taps" then p.v.time = p.v.time or p.v.rate or 1 - (p.v.freq or .5); p.pingpong = kit.plugin().name:lower():find "ping" ~= nil
++    elseif p.kind == "hall" then p.v.decay = p.v.decay or p.v.time or p.v.fb
++    elseif p.kind == "grains" then p.v.size, p.text.size = p.v.grain, p.text.grain
++    elseif p.kind == "lfo" or p.kind == "sweep" then p.v.rate = p.v.rate or p.v.freq
++    elseif p.kind == "filter" then p.v.cutoff = p.v.cutoff or p.v.freq; p.hint = p.title .. " " .. kit.plugin().params[p.use.cutoff or p.use.freq].name; p.centred = p.use.env and pi.default and (pi.default(p.use.env) or 0) > .4 end
++    draw[p.kind](b[i], p)
++  end
++end
++
++-- ── Pictures of their own ───────────────────────────────────────────────
++local function pick(P, wanted)                     -- role = "first_id second_id": the first that exists
++  local use = {}
++  for role, ids in pairs(wanted) do
++    for id in ids:gmatch "%S+" do
++      for i, q in ipairs(P.params) do if not use[role] and key_of(q) == id then use[role] = i end end
++    end
++  end
++  return next(use) and use or nil
++end
++local function own(kind, title, wanted) return function(P) local use = pick(P, wanted); return use and { kind = kind, title = title, use = use, at = 0, size = 9 } end end
++local cloud = { position = "position pos scan", size = "grain_size size grain length", density = "density dens", spread = "spray spread scatter random texture shape", fb = "feedback fb" }
++
++function draw.hourglass(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local pos, size, dens, rnd = p.v.position or .4, p.v.size or .4, p.v.density or .5, p.v.spread or .3
++  local cx, half, top, bottom, mid = x + w / 2, min(w * .3, h * .55), y + 4, y + h - 2, y + h / 2
++  local function wide(v) return 6 + (half - 8) * clamp(abs(v - mid) / (h / 2) * 1.25) ^ .6 end
++  for _, s in ipairs { -1, 1 } do
++    local line = {}
++    for i = 0, 24 do local v = top + (bottom - top) * i / 24; line[#line + 1] = cx + s * (wide(v) + 2); line[#line + 1] = v end
++    g.path(line, c(1), 2.4)
++  end
++  g.rect(cx - half - 14, top - 2, 2 * half + 28, 4, c(3)); g.rect(cx - half - 14, bottom - 2, 2 * half + 28, 4, c(3))
++  local fill, bead = top + (mid - top) * (.2 + .5 * pos), 1.4 + 4 * size
++  for k = 1, floor(50 + 110 * dens) do
++    local v = fill + (mid - 6 - fill) * r(k) ^ .8
++    g.circle(cx + (2 * r(k * 3) - 1) * max(1, wide(v) - bead - 3), v, bead * (.5 + .4 * r(k * 5)), dim(c(k), .85))
++    local q = r(k * 7); v = bottom - 4 - (bottom - mid) * (.22 + .5 * pos) * q
++    g.circle(cx + (2 * r(k * 11) - 1) * (1 - q) * (half - 10), v, bead * (.5 + .4 * r(k * 13)), dim(c(k + 1), .85))
++  end
++  for k = 0, 15 do g.circle(cx + (r(k + 40) - .5) * (3 + 18 * rnd), mid - 4 + (bottom - mid) * .62 * k / 16, bead * .6, c(2)) end
++end
++function draw.beads(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local pos, size, n = p.v.position or .5, p.v.size or .5, floor(9 + 12 * (p.v.density or .5))
++  local function f(u) return y + h * (.45 + .27 * sin(u * pi_ * 2.1 + .4)) end
++  g.path(plot(f, x, x + w, 80), c(4), 2)
++  for k = 1, n do
++    local u = (k - .5) / n
++    local q = exp(-((u - pos) / .2) ^ 2)
++    local R = min((5 + 20 * size * (.25 + q)) * (1 + .25 * sin(k * 2.3)), w / n * .62)
++    g.circle(x + w * u, f(u), R, dim(c(k), .45)); g.circle(x + w * u, f(u), R, c(k), 2); g.circle(x + w * u - R * .3, f(u) - R * .35, max(1.6, R * .2), L.text)
++  end
++  g.line(x + w * pos, y, x + w * pos, y + h, c(2), 1.6)
++end
++function draw.ice(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local pos, size, tex, n = p.v.position or .5, p.v.size or .4, p.v.spread or .4, floor(14 + 26 * (p.v.density or .5))
++  for k = 1, n do
++    local u = (k - .5) / n
++    local H, bw, lean, base = h * (.35 + .65 * exp(-((u - pos) / .3) ^ 2)) * (.45 + .53 * r(k)), w / n * (.9 + 1.6 * size), (r(k * 3) - .5) * 50 * tex, y + h
++    local px = x + w * u
++    local q = { px - bw / 2, base, px - bw * .3 + lean * .7, base - H * .72, px + lean, base - H, px + bw * .35 + lean * .6, base - H * .62, px + bw / 2, base }
++    g.fill(q, dim(c(k), .45)); g.path(q, dim(c(k + 2), .8), 1.2); g.line(px + lean, base - H, px - bw * .05, base, c(3))
++  end
++  g.fill({ x + w * pos - 7, y, x + w * pos + 7, y, x + w * pos, y + 10 }, c(2))
++end
++function draw.clouds(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local size, rain = p.v.size or .5, p.v.density or .5
++  for k, q in ipairs { { .24, .42, 1 }, { .68, .6, 1.15 }, { .5, .24, .6 }, { .88, .28, .55 } } do
++    local cx, cy, s = x + w * q[1], y + h * q[2], q[3] * h * (.17 + .12 * size)
++    for i = 1, floor(3 + 12 * rain) do
++      local px, py = cx + (r(k * 31 + i) - .5) * 2.6 * s, cy + .6 * s + r(k * 17 + i) * s
++      if py < y + h - 12 then g.line(px, py, px - 3, py + 6 + 6 * r(i), c(k), 1.6) end
++    end
++    local tint = dim(c(k), .6)
++    g.circle(cx - s, cy + .1 * s, .6 * s, tint); g.circle(cx - .1 * s, cy - .25 * s, .85 * s, tint); g.circle(cx + .9 * s, cy + .1 * s, .65 * s, tint)
++    g.rect(cx - 1.1 * s, cy, 2.1 * s, .72 * s, tint, 4)
++  end
++end
++function draw.loop(b, p)                            -- one loop of tape, a head that writes and one that reads
++  local x, y, w, h = pane(b, p.title, p.text.time)
++  local x0, x1, y0, y1, q = x + 14, x + w - 14, y + 8, y + h - 24, 20
++  g.frame(x0, y0, x1 - x0, y1 - y0, c(1), q, 5)
++  for _, at in ipairs { { x0 + q, y0 + q }, { x1 - q, y0 + q }, { x1 - q, y1 - q }, { x0 + q, y1 - q } } do g.circle(at[1], at[2], q - 7, L.bg); g.circle(at[1], at[2], q - 7, c(3), 2); g.circle(at[1], at[2], 3, c(3)) end
++  local rec = x0 + q + 22
++  local play = rec + 26 + (x1 - q - 60 - rec) * (p.v.time or .5)
++  local fade = .2 + .75 * (p.v.fb or .4)
++  local at, a = rec, 1
++  for i = 1, 14 do if at > x1 - q then break end; g.rect(at + 6, y0 - 3, 7, 11, dim(c(3), a)); at, a = at + (play - rec), a * fade end
++  for _, v in ipairs { { rec, "Rec", c(2) }, { play, "Play", c(3) } } do g.rect(v[1], y1 - 11, 20, 18, L.bg, 2); g.frame(v[1], y1 - 11, 20, 18, v[3], 2, 2); g.text(v[1] + 10, y1 + 21, 12, v[2], v[3], "center", true) end
++end
++function draw.heads(b, p)
++  local x, y, w, h = pane(b, p.title, p.text.mode)
++  local line, fb = y + h * .42, p.v.fb or .4
++  g.rect(x, line - 3, w, 6, c(1))
++  for i = 0, 15 do g.rect(x + w * i / 16 + 3, line - 3, 5, 6, c(4)) end
++  g.rect(x + w * .04, line + 8, 24, 26, L.bg, 2); g.frame(x + w * .04, line + 8, 24, 26, c(2), 2, 2); g.text(x + w * .04 + 12, line + 48, 12, "Rec", c(2), "center", true)
++  for k, u in ipairs { .3, .55, .8 } do
++    local px, colour = x + w * u - 17, c(({ 3, 1, 4 })[k])
++    g.fill({ px, line + 8, px + 34, line + 8, px + 34, line + 24, px + 26, line + 36, px + 8, line + 36, px, line + 24 }, colour)
++    g.text(px + 17, line + 52, 14, k, colour, "center", true)
++    for e = 0, 2 do local size = (line - y - 8) * (fb * .8 + .2) ^ e * (1 - .18 * (k - 1)); g.rect(px + 4 + e * 10, line - 6 - size, 6, size, dim(colour, .9)) end
++  end
++end
++function draw.cassette(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local W = min(w - 8, (h - 2) * 1.6); local H = W / 1.6
++  local X, Y = x + (w - W) / 2, y + (h - H) / 2
++  local run = p.v.time or .4
++  g.rect(X, Y, W, H, L.panel, 8); g.frame(X, Y, W, H, c(1), 8, 2.5)
++  g.rect(X + W * .07, Y + H * .08, W * .86, H * .56, dim(c(1), .85), 4); g.rect(X + W * .07, Y + H * .08, W * .86, H * .17, c(3), 3)
++  g.text(X + W * .1, Y + H * .21, 13, p.text.time or "", L.on, "left", true, W * .5)
++  g.rect(X + W * .18, Y + H * .32, W * .64, H * .27, L.bg, 12)
++  for _, q in ipairs { { .3, 1 - run }, { .7, run } } do
++    local cx, cy = X + W * q[1], Y + H * .455
++    g.circle(cx, cy, H * (.08 + .05 * q[2]), c(4)); g.circle(cx, cy, H * .07, c(3)); g.circle(cx, cy, H * .035, L.bg)
++  end
++  g.path({ X + W * .2, Y + H, X + W * .25, Y + H * .76, X + W * .75, Y + H * .76, X + W * .8, Y + H }, c(1), 2)
++  -- Worn tape: the more, the more of it is missing
++  for k = 1, floor(26 * (p.v.age or 0)) do g.rect(X + W * (.19 + .6 * r(k)), Y + H * (.33 + .24 * r(k * 3)), 3, 2, dim(c(2), .8)) end
++end
++function draw.map(b, p)
++  local x, y, w, h = pane(b, p.title)
++  local px, py, R = x + w * (p.v.bright or .5), y + h * (1 - (p.v.tune or .5)), w * (.06 + .14 * (p.v.spread or .4))
++  grid(x, y, w, h, 6, 4)
++  local spots = { { .2, .3 }, { .45, .65 }, { .7, .35 }, { .85, .8 }, { .35, .15 } }
++  for k = 1, 170 do
++    local s = spots[k % 5 + 1]
++    local dx, dy = x + w * clamp(s[1] + (r(k) + r(k * 3) - 1) * .22, .01, .99), y + h * (1 - clamp(s[2] + (r(k * 5) + r(k * 7) - 1) * .26, .02, .98))
++    local on = (dx - px) ^ 2 + (dy - py) ^ 2 < R * R
++    g.circle(dx, dy, on and 2.8 or 1.8, on and c(3) or dim(c(k), .6))
++  end
++  g.circle(px, py, R, c(3), 1.6)
++end
++M.own = {
++  ["Airwindows Galactic"] = own("hall", "Space", { size = "bigness", decay = "replace", mix = "mix" }), Nimbus = own("hall", "Space", { decay = "decay", mix = "mix" }),
++  ["Sidecar Metal"] = own("hit", "Metal", { tune = "tune", decay = "decay", drive = "fm_index" }), ["Sidecar Snare"] = own("hit", "Snare", { tune = "tune", decay = "body_decay", noise = "body_noise" }),
++  ["Hatchet"] = own("string", "String", { position = "pickpos", decay = "sustain", bright = "bright" }), MooniVibe = own("sweep", "Vibe", { rate = "speed", depth = "intensity", mix = "mix" }),
++  ["Boris Granular"] = own("hourglass", "Grains", cloud), Gresil = own("beads", "Beads", cloud), Verglas = own("ice", "Ice", cloud), Ambiotica = own("clouds", "Clouds", cloud), Mist = own("beads", "Beads", cloud),
++  TapeDelay = own("loop", "Tape loop", { time = "time delay_time", fb = "feedback fb" }), ["Tape Echo 2"] = own("heads", "Three heads", { mode = "mode head_mode heads", fb = "feedback intensity fb", time = "rate repeat_rate time" }),
++  Magneto = own("cassette", "Tape", { time = "time delay_time speed", age = "age wow_flutter wear crinkle flutter" }),
++  Concat = own("map", "Sounds", { bright = "brightness bright target_x x", tune = "pitch target_y y", spread = "radius spread variation" }),
++}
++M.kinds = draw
++return M
 diff --git a/lua/scene_dynamics.lua b/lua/scene_dynamics.lua
 new file mode 100644
 index 0000000..8aaf616
@@ -3596,12 +4456,13 @@ index 0000000..8aaf616
 +return M
 diff --git a/lua/state.lua b/lua/state.lua
 new file mode 100644
-index 0000000..545edfc
+index 0000000..5d96312
 --- /dev/null
 +++ b/lua/state.lua
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,7 @@
 +-- What is selected; shared by all pages and the E16.
 +local S = { view = "plugin", kind = "macro", slot = 1, area = 1, page = 1, half = 1, target = 1, down = {} }
++S.picture = pi.keep("picture") ~= "0"         -- the plugin page: pictures, or round knobs
 +S.advanced = pi.setting("lfoAdvanced") == "1"
 +function S.reset() S.area, S.page, S.half, S.target, S.lane, S.from, S.to = 1, 1, 1, 1, nil, 1, nil end
 +S.reset()
@@ -20169,10 +21030,10 @@ index c14df2e..6449e7a 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..ceb03c8
+index 0000000..d35fdc3
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1470 @@
+@@ -0,0 +1,1608 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/DynamicsPlugin.h"
@@ -20206,8 +21067,17 @@ index 0000000..ceb03c8
 +    juce::Font f { juce::FontOptions(face(strong)) };
 +    return f.withPointHeight(size);
 +}
++/** Letters of a pixel display: drawn at the one size they were made for, on half the points. */
++bool pixels = false;
++juce::Font pixelFont(float size, bool strong)
++{
++    static const auto small = juce::Typeface::createSystemTypefaceFor(UiBinaryData::tiny5_ttf, UiBinaryData::tiny5_ttfSize);
++    static const auto wide = juce::Typeface::createSystemTypefaceFor(UiBinaryData::silkscreen_ttf, UiBinaryData::silkscreen_ttfSize);
++    return juce::Font(juce::FontOptions(size < 14 || (! strong && size < 20) ? small : wide)).withPointHeight(size < 23 ? 8.0f : 16.0f);
++}
 +float widthOf(const juce::String& s, float size, bool strong)
 +{
++    if (pixels) return 2.0f * juce::GlyphArrangement::getStringWidth(pixelFont(size, strong), s);
 +    static std::map<std::tuple<juce::String, int, bool>, float> known;
 +    if (known.size() > 4000) known.clear();
 +    const auto key = std::make_tuple(s, juce::roundToInt(size * 4), strong);
@@ -20217,7 +21087,7 @@ index 0000000..ceb03c8
 +juce::String fitted(juce::String s, float size, bool strong, float width)
 +{
 +    if (width <= 0 || widthOf(s, size, strong) <= width) return s;
-+    const auto dots = juce::String::charToString(0x2026);
++    const auto dots = pixels ? juce::String(".") : juce::String::charToString(0x2026);
 +    while (s.length() > 1 && widthOf(s + dots, size, strong) > width) s = s.dropLastCharacters(1);
 +    return s.trimEnd() + dots;
 +}
@@ -20244,7 +21114,7 @@ index 0000000..ceb03c8
 +    }
 +    static juce::Graphics& g(lua_State* L)
 +    {
-+        auto* graphics = host(L).graphics_;
++        auto* graphics = host(L).pixel_ != nullptr ? host(L).pixel_->shapes.get() : host(L).graphics_;
 +        if (graphics == nullptr) luaL_error(L, "drawing only works inside draw()");
 +        return *graphics;
 +    }
@@ -20387,10 +21257,52 @@ index 0000000..ceb03c8
 +    }
 +
 +    // ── Drawing ──
++    /** On a pixel display lines are rows of points, or they would blur. */
++    static ScriptHost::PixelDisplay* px(lua_State* L) { return host(L).pixel_.get(); }
++    static void dots(ScriptHost::PixelDisplay& p, float x0, float y0, float x1, float y1, float w)
++    {
++        int x = static_cast<int>(std::floor(x0 / 2)), y = static_cast<int>(std::floor(y0 / 2));
++        const int xe = static_cast<int>(std::floor(x1 / 2)), ye = static_cast<int>(std::floor(y1 / 2)), size = juce::jmax(1, juce::roundToInt((w - 0.8f) / 2));
++        const int dx = std::abs(xe - x), dy = -std::abs(ye - y), sx = x < xe ? 1 : -1, sy = y < ye ? 1 : -1;
++        for (int e = dx + dy, guard = 0; guard < 2000; ++guard)
++        {
++            p.letters->fillRect(x - size / 2, y - size / 2, size, size);
++            if (x == xe && y == ye) break;
++            const int e2 = 2 * e;
++            if (e2 >= dy) { e += dy; x += sx; }
++            if (e2 <= dx) { e += dx; y += sy; }
++        }
++    }
++    static void outline(ScriptHost::PixelDisplay& p, const juce::Path& path, float w)
++    {
++        for (juce::PathFlatteningIterator i(path, {}, 0.6f); i.next();) dots(p, i.x1, i.y1, i.x2, i.y2, w);
++    }
++    static juce::Rectangle<int> snapped(juce::Rectangle<float> r)
++    {
++        const int x = juce::roundToInt(r.getX() / 2), y = juce::roundToInt(r.getY() / 2);
++        return { x, y, juce::jmax(1, juce::roundToInt(r.getRight() / 2) - x), juce::jmax(1, juce::roundToInt(r.getBottom() / 2) - y) };
++    }
++    static int pixel(lua_State* L) // off on accent: from here to the end of the picture there are 240 x 136 points
++    {
++        auto& h = host(L);
++        if (h.graphics_ == nullptr || h.pixel_ != nullptr) return 0;
++        h.pixel_ = std::make_unique<ScriptHost::PixelDisplay>(colour(L, 1), colour(L, 2), colour(L, 3));
++        pixels = true;
++        return 0;
++    }
++    static int glow(lua_State* L) // x y r colour: light that fades to nothing
++    {
++        const float x = f(L, 1), y = f(L, 2), r = f(L, 3);
++        const auto c = colour(L, 4);
++        g(L).setGradientFill(juce::ColourGradient(c, x, y, c.withAlpha(0.0f), x + r, y, true));
++        g(L).fillRect(juce::Rectangle<float>(x - r, y - r, 2 * r, 2 * r));
++        return 0;
++    }
 +    static int rect(lua_State* L)
 +    {
 +        const juce::Rectangle<float> r(f(L, 1), f(L, 2), f(L, 3), f(L, 4));
 +        if (r.isEmpty()) return 0;
++        if (auto* p = px(L)) { p->letters->setColour(colour(L, 5)); p->letters->fillRect(snapped(r)); return 0; }
 +        g(L).setColour(colour(L, 5));
 +        if (const float round = f(L, 6); round > 0) g(L).fillRoundedRectangle(r, round); else g(L).fillRect(r);
 +        return 0;
@@ -20398,14 +21310,31 @@ index 0000000..ceb03c8
 +    static int frame(lua_State* L)
 +    {
 +        const float w = f(L, 7, 1);
++        if (auto* p = px(L)) { p->letters->setColour(colour(L, 5)); p->letters->drawRect(snapped({ f(L, 1), f(L, 2), f(L, 3), f(L, 4) }), w > 3.5f ? 2 : 1); return 0; }
 +        g(L).setColour(colour(L, 5));
 +        g(L).drawRoundedRectangle(juce::Rectangle<float>(f(L, 1), f(L, 2), f(L, 3), f(L, 4)).reduced(w / 2), f(L, 6), w);
 +        return 0;
 +    }
-+    static int line(lua_State* L) { g(L).setColour(colour(L, 5)); g(L).drawLine(f(L, 1), f(L, 2), f(L, 3), f(L, 4), f(L, 6, 1)); return 0; }
++    static int line(lua_State* L) { if (auto* p = px(L)) { p->letters->setColour(colour(L, 5)); dots(*p, f(L, 1), f(L, 2), f(L, 3), f(L, 4), f(L, 6, 1)); return 0; } g(L).setColour(colour(L, 5)); g(L).drawLine(f(L, 1), f(L, 2), f(L, 3), f(L, 4), f(L, 6, 1)); return 0; }
 +    static int circle(lua_State* L) // x y r colour [ringWidth]
 +    {
 +        const float x = f(L, 1), y = f(L, 2), r = f(L, 3), w = f(L, 5);
++        if (auto* p = px(L); p != nullptr && (w > 0 || r < 3))
++        {
++            p->letters->setColour(colour(L, 4));
++            if (w > 0) // the midpoint way, as even as a circle of points can be
++            {
++                const int cx = static_cast<int>(std::floor(x / 2)), cy = static_cast<int>(std::floor(y / 2));
++                for (int R = juce::roundToInt(r / 2), left = juce::jmax(1, juce::roundToInt((w - 0.8f) / 2)); left > 0 && R > 0; --left, --R)
++                    for (int a = R, b = 0, e = 1 - R; a >= b; ++b)
++                    {
++                        for (int i = 0; i < 8; ++i) { const int u = i & 1 ? a : b, v = i & 1 ? b : a; p->letters->fillRect(cx + (i & 2 ? u : -u), cy + (i & 4 ? v : -v), 1, 1); }
++                        if (e < 0) e += 2 * b + 3; else { e += 2 * (b - a) + 5; --a; }
++                    }
++            }
++            else p->letters->fillRect(snapped({ x - r, y - r, 2 * r, 2 * r }));
++            return 0;
++        }
 +        g(L).setColour(colour(L, 4));
 +        if (w > 0) g(L).drawEllipse(x - r, y - r, 2 * r, 2 * r, w); else g(L).fillEllipse(x - r, y - r, 2 * r, 2 * r);
 +        return 0;
@@ -20415,6 +21344,7 @@ index 0000000..ceb03c8
 +        juce::Path p;
 +        const float r = f(L, 3);
 +        p.addCentredArc(f(L, 1), f(L, 2), r, r, 0, juce::degreesToRadians(f(L, 4)), juce::degreesToRadians(f(L, 5)), true);
++        if (auto* d = px(L)) { d->letters->setColour(colour(L, 6)); outline(*d, p, f(L, 7, 2)); return 0; }
 +        g(L).setColour(colour(L, 6));
 +        g(L).strokePath(p, juce::PathStrokeType(f(L, 7, 2), juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 +        return 0;
@@ -20437,6 +21367,7 @@ index 0000000..ceb03c8
 +    static int path(lua_State* L) // {x,y,...} colour width
 +    {
 +        const auto p = readPath(L, 1, lua_toboolean(L, 4));
++        if (auto* d = px(L)) { d->letters->setColour(colour(L, 2)); outline(*d, p, f(L, 3, 1)); return 0; }
 +        g(L).setColour(colour(L, 2));
 +        g(L).strokePath(p, juce::PathStrokeType(f(L, 3, 1), juce::PathStrokeType::curved));
 +        return 0;
@@ -20444,12 +21375,26 @@ index 0000000..ceb03c8
 +    static int fill(lua_State* L) { g(L).setColour(colour(L, 2)); g(L).fillPath(readPath(L, 1, true)); return 0; }
 +    static int text(lua_State* L) // x baseline size text colour align strong maxWidth
 +    {
-+        const float size = f(L, 3, 14);
-+        const bool strong = lua_toboolean(L, 7);
++        float size = f(L, 3, 14);
++        bool strong = lua_toboolean(L, 7);
++        // Too wide for its place: the narrow letters
++        if (const float most = f(L, 8); pixels && most > 0 && size < 23 && widthOf(str(L, 4), size, strong) > most - 8) { size = 12; strong = false; }
 +        const auto s = fitted(str(L, 4), size, strong, f(L, 8));
 +        const auto align = str(L, 6);
 +        float x = f(L, 1);
 +        if (align.isNotEmpty() && align != "left") x -= widthOf(s, size, strong) * (align == "right" ? 1.0f : 0.5f);
++        if (auto* p = px(L))
++        {
++            // Cut free from what is behind it, unless it is dark on a light bar
++            const auto c = colour(L, 5);
++            const int px0 = juce::roundToInt(x / 2), base = juce::roundToInt(f(L, 2) / 2), high = size < 23 ? 5 : 10;
++            const bool light = c.getPerceivedBrightness() > 0.2f;
++            if (light && s.isNotEmpty()) { p->letters->setColour(juce::Colours::black); p->letters->fillRect(px0 - 1, base - high - 1, juce::roundToInt(widthOf(s, size, strong) / 2) + 1, high + 2); }
++            p->letters->setColour(light && c.getSaturation() < 0.5f ? juce::Colours::white : c);
++            p->letters->setFont(pixelFont(size, strong));
++            p->letters->drawSingleLineText(s, px0, base);
++            return 0;
++        }
 +        g(L).setColour(colour(L, 5));
 +        g(L).setFont(font(size, strong));
 +        g(L).drawSingleLineText(s, juce::roundToInt(x), juce::roundToInt(f(L, 2)));
@@ -20922,6 +21867,27 @@ index 0000000..ceb03c8
 +        put(L, v.toString());
 +        return 1;
 +    }
++    /** The same for all projects: ~/maschinepi/pages.txt */
++    static int keep(lua_State* L)
++    {
++        const auto file = host(L).folder_.getSiblingFile("pages.txt");
++        juce::StringArray lines;
++        if (file.existsAsFile()) file.readLines(lines);
++        lines.removeEmptyStrings();
++        const auto name = str(L, 1).retainCharacters("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") + "=";
++        int at = -1;
++        for (int i = 0; i < lines.size(); ++i) if (lines[i].startsWith(name)) at = i;
++        if (lua_gettop(L) > 1)
++        {
++            const auto line = name + str(L, 2).removeCharacters("\r\n");
++            if (at >= 0) lines.set(at, line); else { at = lines.size(); lines.add(line); }
++            file.getParentDirectory().createDirectory();
++            file.replaceWithText(lines.joinIntoString("\n") + "\n");
++        }
++        if (at < 0) return 0;
++        put(L, lines[at].substring(name.length()));
++        return 1;
++    }
 +    static int time(lua_State* L) { lua_pushnumber(L, juce::Time::getMillisecondCounterHiRes() / 1000.0); return 1; }
 +    static int playing(lua_State* L) { auto& fn = host(L).links_.playing; lua_pushboolean(L, fn && fn()); return 1; }
 +    static int redraw(lua_State* L) { host(L).redraw_ = true; return 0; }
@@ -21241,9 +22207,9 @@ index 0000000..ceb03c8
 +        lua_register(L, "print", print);
 +        lua_register(L, "require", require);
 +        const luaL_Reg draw[] { { "rect", rect }, { "frame", frame }, { "line", line }, { "circle", circle }, { "arc", arc }, { "path", path },
-+                                { "fill", fill }, { "text", text }, { "width", measure }, { "mix", mix }, { "alpha", alpha }, { nullptr, nullptr } };
++                                { "fill", fill }, { "text", text }, { "width", measure }, { "mix", mix }, { "alpha", alpha }, { "pixel", pixel }, { "glow", glow }, { nullptr, nullptr } };
 +        const luaL_Reg pi[] { { "plugin", plugin }, { "params", params }, { "base", base }, { "live", live }, { "rest", rest }, { "set", turn }, { "text", value },
-+                              { "default", fresh }, { "step", step }, { "toast", toast }, { "command", command }, { "next_plugin", nextPlugin }, { "setting", setting },
++                              { "default", fresh }, { "step", step }, { "toast", toast }, { "command", command }, { "next_plugin", nextPlugin }, { "setting", setting }, { "keep", keep },
 +                              { "time", time }, { "playing", playing }, { "record", record }, { "let_go", letGo }, { "recording", recording }, { "steps", steps }, { "toggle_step", toggleStep }, { "focus", focus }, { "one", one }, { "channel", channel }, { "metre", metre }, { "arp", arp }, { "scenes", scenes }, { "midi_effects", midiEffects }, { "known", known }, { "pattern", pattern }, { "redraw", redraw }, { "animate", animate }, { nullptr, nullptr } };
 +        const luaL_Reg modulation[] { { "targets", targets }, { "assign", assign }, { "release", release }, { "map", map }, { "macro", macro }, { "lfo", lfo },
 +                                      { "lfo_now", lfoNow }, { "wave", wave }, { "waves", waves }, { "rates", rates }, { "lanes", lanes }, { "lane", lane },
@@ -21481,6 +22447,36 @@ index 0000000..ceb03c8
 +    return p.paramID;
 +}
 +
++ScriptHost::PixelDisplay::PixelDisplay(juce::Colour off, juce::Colour on, juce::Colour accent) : off_(off), on_(on), accent_(accent), points_(juce::Image::RGB, 240, 136, true)
++{
++    letters = std::make_unique<juce::Graphics>(points_);
++    shapes = std::make_unique<juce::Graphics>(points_);
++    shapes->addTransform(juce::AffineTransform::scale(0.5f));
++}
++
++/** Greys become patterns of points, red the accent; then every point is four of the display's. */
++void ScriptHost::PixelDisplay::show(juce::Graphics& g)
++{
++    letters.reset(); shapes.reset();
++    static constexpr int order[4][4] { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
++    {
++        juce::Image::BitmapData d(points_, juce::Image::BitmapData::readWrite);
++        for (int y = 0; y < d.height; ++y)
++            for (int x = 0; x < d.width; ++x)
++            {
++                const auto c = d.getPixelColour(x, y);
++                const int most = juce::jmax(c.getRed(), c.getGreen(), c.getBlue());
++                const bool red = c.getRed() > 90 && c.getGreen() < c.getRed() / 2 && c.getBlue() < c.getRed() / 2;
++                const bool lit = most >= 150 || (most > 14 && most * 16 > (order[y & 3][x & 3] * 2 + 1) * 128);
++                d.setPixelColour(x, y, ! lit ? off_ : red ? accent_ : on_);
++            }
++    }
++    juce::Graphics::ScopedSaveState saved(g);
++    g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
++    g.setOpacity(1.0f);
++    g.drawImage(points_, 0, 0, 480, 272, 0, 0, 240, 136);
++}
++
 +// ── Events ──────────────────────────────────────────────────────────────
 +
 +void ScriptHost::draw(juce::Graphics& g, int side)
@@ -21492,6 +22488,9 @@ index 0000000..ceb03c8
 +        graphics_ = &g;
 +        call("page", "draw", 0, [&] { lua_pushinteger(lua_, side + 1); return 1; });
 +        graphics_ = nullptr;
++        if (pixel_ != nullptr && error_.isEmpty()) pixel_->show(g);
++        pixel_.reset();
++        pixels = false;
 +    }
 +    if (error_.isNotEmpty())
 +    {
@@ -21645,10 +22644,10 @@ index 0000000..ceb03c8
 +}
 diff --git a/src/script/ScriptHost.h b/src/script/ScriptHost.h
 new file mode 100644
-index 0000000..16439d3
+index 0000000..76629e2
 --- /dev/null
 +++ b/src/script/ScriptHost.h
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,147 @@
 +#pragma once
 +
 +#include <functional>
@@ -21772,6 +22771,17 @@ index 0000000..16439d3
 +    std::map<juce::String, juce::Time> watched_;
 +    bool redraw_ = true, animated_ = false;
 +    juce::Graphics* graphics_ = nullptr;
++    /** A display with half the points and two colours, for the looks of that kind. */
++    struct PixelDisplay
++    {
++        PixelDisplay(juce::Colour off, juce::Colour on, juce::Colour accent);
++        void show(juce::Graphics&);
++        std::unique_ptr<juce::Graphics> letters, shapes;       // shapes counts like the real display, letters in points
++    private:
++        juce::Colour off_, on_, accent_;
++        juce::Image points_;
++    };
++    std::unique_ptr<PixelDisplay> pixel_;
 +    te::Plugin* plugin_ = nullptr;
 +    juce::Array<te::AutomatableParameter*> reach_;   // of a Relay
 +    ModBank* bank_ = nullptr;
@@ -52116,7 +53126,7 @@ index 5b64b5f..1547a9c 100644
    juce::Image frameBuffer_;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..2683298
+index 0000000..e94c354
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
 @@ -0,0 +1,854 @@
@@ -52593,7 +53603,7 @@ index 0000000..2683298
 +    using Priority = InputManager::HandlerPriority;
 +    auto active = [this] { return scriptPage() != nullptr && !windowManager_.hasDialog(); };
 +
-+    for (auto [button, view] : { std::pair { "macroSet", "macro" }, { "mod", "lfo" }, { "auto", "auto" }, { "plugin", "plugin" }, { "channelMidi", "channel" }, { "scene", "scenes" } })
++    for (auto [button, view] : { std::pair { "macroSet", "macro" }, { "mod", "lfo" }, { "auto", "auto" }, { "plugin", "plugin" }, { "channelMidi", "channel" }, { "scene", "scenes" }, { "variationNavigate", "view" } })
 +    {
 +        const juce::String name = button, page = view;
 +        control.setButtonActive(button, true);
@@ -52610,7 +53620,7 @@ index 0000000..2683298
 +                pluginEditorStashLeft_.reset();
 +            }
 +            if (name == "macroSet" && e.isShift()) { openRelay(); return; }
-+            if (scriptPage() != nullptr) { scripts_->button(name == "macroSet" ? "macro" : name == "channelMidi" ? "channel" : name, e.isShift()); return; }
++            if (scriptPage() != nullptr) { scripts_->button(name == "macroSet" ? "macro" : name == "channelMidi" ? "channel" : name == "variationNavigate" ? "view" : name, e.isShift()); return; }
 +            if (name == "plugin" && pluginEditorOpen_) { togglePluginEditor(); return; }
 +            if (name == "plugin" && e.isShift() && scriptPlugin() == nullptr) { togglePluginEditor(); return; }
 +            // A pad with nothing but a sample: its own page is the one with the sample
@@ -54040,6 +55050,555 @@ index d1d55fc..2cdde85 100644
          return juce::ImageFileFormat::loadFrom(UiBinaryData::bgdefault_png,
                                                 UiBinaryData::bgdefault_pngSize);
      }();
+diff --git a/src/ui/assets/silkscreen-OFL.txt b/src/ui/assets/silkscreen-OFL.txt
+new file mode 100644
+index 0000000..3dd7cfb
+--- /dev/null
++++ b/src/ui/assets/silkscreen-OFL.txt
+@@ -0,0 +1,93 @@
++Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
++
++This Font Software is licensed under the SIL Open Font License, Version 1.1.
++This license is copied below, and is also available with a FAQ at:
++https://scripts.sil.org/OFL
++
++
++-----------------------------------------------------------
++SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
++-----------------------------------------------------------
++
++PREAMBLE
++The goals of the Open Font License (OFL) are to stimulate worldwide
++development of collaborative font projects, to support the font creation
++efforts of academic and linguistic communities, and to provide a free and
++open framework in which fonts may be shared and improved in partnership
++with others.
++
++The OFL allows the licensed fonts to be used, studied, modified and
++redistributed freely as long as they are not sold by themselves. The
++fonts, including any derivative works, can be bundled, embedded, 
++redistributed and/or sold with any software provided that any reserved
++names are not used by derivative works. The fonts and derivatives,
++however, cannot be released under any other type of license. The
++requirement for fonts to remain under this license does not apply
++to any document created using the fonts or their derivatives.
++
++DEFINITIONS
++"Font Software" refers to the set of files released by the Copyright
++Holder(s) under this license and clearly marked as such. This may
++include source files, build scripts and documentation.
++
++"Reserved Font Name" refers to any names specified as such after the
++copyright statement(s).
++
++"Original Version" refers to the collection of Font Software components as
++distributed by the Copyright Holder(s).
++
++"Modified Version" refers to any derivative made by adding to, deleting,
++or substituting -- in part or in whole -- any of the components of the
++Original Version, by changing formats or by porting the Font Software to a
++new environment.
++
++"Author" refers to any designer, engineer, programmer, technical
++writer or other person who contributed to the Font Software.
++
++PERMISSION & CONDITIONS
++Permission is hereby granted, free of charge, to any person obtaining
++a copy of the Font Software, to use, study, copy, merge, embed, modify,
++redistribute, and sell modified and unmodified copies of the Font
++Software, subject to the following conditions:
++
++1) Neither the Font Software nor any of its individual components,
++in Original or Modified Versions, may be sold by itself.
++
++2) Original or Modified Versions of the Font Software may be bundled,
++redistributed and/or sold with any software, provided that each copy
++contains the above copyright notice and this license. These can be
++included either as stand-alone text files, human-readable headers or
++in the appropriate machine-readable metadata fields within text or
++binary files as long as those fields can be easily viewed by the user.
++
++3) No Modified Version of the Font Software may use the Reserved Font
++Name(s) unless explicit written permission is granted by the corresponding
++Copyright Holder. This restriction only applies to the primary font name as
++presented to the users.
++
++4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
++Software shall not be used to promote, endorse or advertise any
++Modified Version, except to acknowledge the contribution(s) of the
++Copyright Holder(s) and the Author(s) or with their explicit written
++permission.
++
++5) The Font Software, modified or unmodified, in part or in whole,
++must be distributed entirely under this license, and must not be
++distributed under any other license. The requirement for fonts to
++remain under this license does not apply to any document created
++using the Font Software.
++
++TERMINATION
++This license becomes null and void if any of the above conditions are
++not met.
++
++DISCLAIMER
++THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
++MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
++OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
++COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
++INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
++DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
++OTHER DEALINGS IN THE FONT SOFTWARE.
+diff --git a/src/ui/assets/silkscreen.ttf b/src/ui/assets/silkscreen.ttf
+new file mode 100644
+index 0000000000000000000000000000000000000000..771e15ebc79afbdb8fcb8681f94d299b0926b9cc
+GIT binary patch
+literal 28568
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/ui/assets/tiny5-OFL.txt b/src/ui/assets/tiny5-OFL.txt
+new file mode 100644
+index 0000000..4e073c9
+--- /dev/null
++++ b/src/ui/assets/tiny5-OFL.txt
+@@ -0,0 +1,93 @@
++Copyright 2022-2024 The Tiny5 Project Authors (https://github.com/Gissio/font_tiny5)
++
++This Font Software is licensed under the SIL Open Font License, Version 1.1.
++This license is copied below, and is also available with a FAQ at:
++https://openfontlicense.org
++
++
++-----------------------------------------------------------
++SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
++-----------------------------------------------------------
++
++PREAMBLE
++The goals of the Open Font License (OFL) are to stimulate worldwide
++development of collaborative font projects, to support the font creation
++efforts of academic and linguistic communities, and to provide a free and
++open framework in which fonts may be shared and improved in partnership
++with others.
++
++The OFL allows the licensed fonts to be used, studied, modified and
++redistributed freely as long as they are not sold by themselves. The
++fonts, including any derivative works, can be bundled, embedded, 
++redistributed and/or sold with any software provided that any reserved
++names are not used by derivative works. The fonts and derivatives,
++however, cannot be released under any other type of license. The
++requirement for fonts to remain under this license does not apply
++to any document created using the fonts or their derivatives.
++
++DEFINITIONS
++"Font Software" refers to the set of files released by the Copyright
++Holder(s) under this license and clearly marked as such. This may
++include source files, build scripts and documentation.
++
++"Reserved Font Name" refers to any names specified as such after the
++copyright statement(s).
++
++"Original Version" refers to the collection of Font Software components as
++distributed by the Copyright Holder(s).
++
++"Modified Version" refers to any derivative made by adding to, deleting,
++or substituting -- in part or in whole -- any of the components of the
++Original Version, by changing formats or by porting the Font Software to a
++new environment.
++
++"Author" refers to any designer, engineer, programmer, technical
++writer or other person who contributed to the Font Software.
++
++PERMISSION & CONDITIONS
++Permission is hereby granted, free of charge, to any person obtaining
++a copy of the Font Software, to use, study, copy, merge, embed, modify,
++redistribute, and sell modified and unmodified copies of the Font
++Software, subject to the following conditions:
++
++1) Neither the Font Software nor any of its individual components,
++in Original or Modified Versions, may be sold by itself.
++
++2) Original or Modified Versions of the Font Software may be bundled,
++redistributed and/or sold with any software, provided that each copy
++contains the above copyright notice and this license. These can be
++included either as stand-alone text files, human-readable headers or
++in the appropriate machine-readable metadata fields within text or
++binary files as long as those fields can be easily viewed by the user.
++
++3) No Modified Version of the Font Software may use the Reserved Font
++Name(s) unless explicit written permission is granted by the corresponding
++Copyright Holder. This restriction only applies to the primary font name as
++presented to the users.
++
++4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
++Software shall not be used to promote, endorse or advertise any
++Modified Version, except to acknowledge the contribution(s) of the
++Copyright Holder(s) and the Author(s) or with their explicit written
++permission.
++
++5) The Font Software, modified or unmodified, in part or in whole,
++must be distributed entirely under this license, and must not be
++distributed under any other license. The requirement for fonts to
++remain under this license does not apply to any document created
++using the Font Software.
++
++TERMINATION
++This license becomes null and void if any of the above conditions are
++not met.
++
++DISCLAIMER
++THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
++MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
++OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
++COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
++INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
++DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
++OTHER DEALINGS IN THE FONT SOFTWARE.
+diff --git a/src/ui/assets/tiny5.ttf b/src/ui/assets/tiny5.ttf
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4eaa35a85fcf962f512a861a66c9e2dbad27c10
+GIT binary patch
+literal 22576
+zcmc(n3v^vona6+ooSR3}G)dc}k2FnhTPzQ;gg^_l9Y{-Pc@?lNR1qnmO`E=B8!Rwl
+zFZe<Rm?94qt9FVyfQW!1%m5M`zz2?_&Inq^QWY7OgRIeUSgcuX?yUWt{q1|sx%Vb1
+zrJb8~?|JTTf6xE-?R`!*252ylfkmBXEo^*m<HfLe2bk(b7hSmYy61NM94`0_RA0Gh
+z>BS2!czI(ZT(Ted)P+k=XkYuorT2rm5x8RMviZx-tT}!gEZ+g_TDh^Sw{OwK&p<^E
+zg0HOU+S+S-gT?m#>NOj#S$%c$fBqS2fR2Hl?ygm*yzuVV!PEk?dwRONDue1TgXsj0
+z>e<+L^^b3T{Zuf&hw!cqn^$%n_0-twpt=prk2ZE)-D}2~8^H7c*-c#=yJvr=rx(rx
+zf}Y;ZTl?}KAqR`)dheF*-k!>vKL*vu099CB1m=a2&0n3nqJG~0REHVt=hc@V9B;S(
+zvF!5E2l4~COfHiHDhcE=wq2OZ0~H*|=le6cs9o&yJE8q54H(nQcsVM3>~SV&F*~S$
+zK*;8E(bja3Ggf>4?i{QE*6E1_?H4aJ{bZ*#MLbxxuE2cJUJnQ?r&)r~9_7T$vbFnf
+z^{ceBy;WQE&F75!T7LC<`hKe&y*A`_kb5oN^w-jZe804_Z7pwdZeY9J7haTRtbP2P
+z@Dyt+ZV^AuMe^!7yHy*>zSD=7)3uFnVPJclZv2|vSGf|rsGgla*!$A^a3CLVFT8sH
+ziLQA%F?;Dfah|-cT)%dk{>JaoYw>dxfQ=Tt7T?<YJbzB7@&4oYruPdnINwv>PVpG0
+zCw<xLwyzjZmPdQe>Mo3(Pt&r;Mf75P+xF3SV7t<f>q6=2Irp)r?WsmWA>T+Q_!KaQ
+zEE$^lFb|M7Cz_?flfm=Bp5Wg@6K28@;q>s>Y-6@L+nSx0osm5$J15(jePHUeskcqN
+zecG65O?eAQS$6TDIngW$o^Wjm!?0S~j?GTUwn*Fd>}e(1+BiBH23ii>abVwp*CK8Y
+z%s=o5?Ar<ZPTIE+_MNq_{pB?;-@Er)d%v;wy1n1UFo!ox9he7IKy$CT-#lQCjLjAI
+z>t504JA8nLxQmtCODB)<75<)c`6`!j1NZR^zvJ_~!1G*1AN@SddhXzTe4D>vGk?v4
+zoQGiqHPkYSMw%GMcv_fDD^tiajpKMH$MY^`(#9-ia|)+2hb3IVQqJZlT*EvTa|tV0
+z%~rON<0IV2C%K7RxSdb)CBDYvJi)X4kYBNvm)XZFT*QUEn{)UnTX--3#O3^!WjsX}
+z?`Ibu;%5GVTe*S<_*edoGq{Z}b3gClXZ#)4@kPGCclkP%gk-3uf+_+=GMYN-X<!l)
+zm`F2Yn99){#XC5b8GMRkIGGb^=Oj+!1g_>x{)*E%pZT1{0+zFmHT1BSPw-Jb#>eU9
+zPImGcKFdAa&6Vut$NV!t;$QeR&+!|k^Es}igYWYT_HaF$*vKP%gNNC{lkm97f9#>m
+zEs@Di=4QTUs!gZKnP-FQpd(lt+#UQVtPB^1H-$gQ)MOT9wq@?g{Jf&J;;4$wik^xa
+zEAFj$uHsLXO_hr)udjTr^3PR^sy<ZpXw@I8r&KSizODMH>eok18*#yi%_BZH;(H?w
+z)Xc6~U$d*`xtf8IGe#~N**kLA$VW!LRGX=tRlA_}!rBkjK3e;mQB|Ynjp`nC>!>e|
+z`sS#g)dh8@)UBwyx^73^!*xHY`&0es`ghcyUjM%OT>UNe57s|j|3dwX4M#Ve*U;DS
+z$%eZczTWUs!@h>UjBXlz`snqe?->2m=)I#~A5%4^Wz1<~E*-OJ%=KeFKjyhHuaB)9
+z+dlTvv1`WmjlFs7ePf>=`_kCoH#Rg*ZESBmw{dmj#~XJye!Fo`Q_$4hbW+pVO}VDq
+znszsRy=hO=e~%kKZtl3v<GwlWC*$52KV^L9_^Za>J^r!r`zOqwaQTF-6YiMs%!J=h
+zJa*!OiI-0N;KUD4{KUjv6Q7;<$L7lB*5;F%7dF4IxwrYc=9`-DY~J1ckCP@%YMXS?
+zr0z+#P1-f-nMtos8kjWDGPC8pmJhbv)$-exHz$vpym0cm$$vZf$;p3gZEjuEy1aFH
+z>(#BFZGEKm2dyu)zS8<XQ-Ue=Q;wd}IpqUWZkzJxlwW5@WoKtE&29%liKtGP#@vn$
+zrZd;{BU?J?cgM1&!$jx%qpfkr#vRjP-2Ks({-A@9xuzrNi24b0L9V!;pd;!paQ%kv
+z_+a}F96!Ne{8;%q0w-s*4cu|y_zgY3fz9F5nM;2dwde@@i}^oTK8My*QNKsL|1g)3
+z+xCA1{6pn79g)82KVte8c@zCgB!rPicVv#J{5bhb@^eJ&5RX$_T$+Q7%OXE_aaN2A
+zGER{=i;!T*o`yi0e2ik=MQ%RAu(zp)G-eK$Zdt4xTsPk4>3-5!T@IsFV~Ktg3oS<X
+zD@JP!md3pQhyF`q-;v;BFbq5r{YSYcfdNO<4-N?f%H`nler{_6@koaOE>h`_s*k``
+zBV|3@RUO7*L!cO8drWzFLb9RgIywo?%S28j!BD<ooJ1-~xjIU4vV2e87rdqpwO%XI
+z6p4CG=_}u&nGn%TRNon`mrCaE!Q1C$BpvyD-o?CP5Q(~LICP@eP0;cB8oE7p2G8ar
+zCr3U}hYa3cMz_wF)f2RZQ44A1Y<(+HAxkFooEBNOjIXMXs_z$DGD%nY(mb2)r@VzF
+zN<DvCxvPBX7*#p7GFLu*th$)hSXI7lMgCSsCfZ*bebW7DKP9r>+fsQQ3Lm90L^WK5
+z9p!Mg^w_IJjit6%TMl;=rah}|5A&$21m}mYlcHKDUTYkt9!pdehpDF$^}}K6>EL|U
+z&mW|HS2K3m`2%mS!J_o=$>?!UJ<sE$lSJcQan4Iprs|QWJW<ute{kcIBHaz5vv{?m
+z(XJAt@#L*aGSqm;_ftkw<!hayT&mTRdXGw8M#n{*X%2OC(m6G)S*5SJ+V&I6O>c*{
+z71dqd&);r58oH+=(Bol3z_PL>Mo@>xUg@!m_c1q9n(|d2t&Zndy_2dOeY~o-s`nQv
+zNSWWzEbNiTVQHeWij5^wJ$hu*Dj?mTM>ZF2LrdUm%T&!f916+IW&A9hpB-|ua(+HK
+zIqzJo)dU6(S^cWjhB5NP<SlYr&g$Wmrna^dr?<78IIFGg#FN_EI&!&=T+WS+>@)Gf
+zyia{5Wm(aej1f$~Qql+toE~(x)ayrlLXqw*Q0`F5(N=LNt+|8kA;8#2omLCZM)U{$
+z`TW54AeY}BNj30vAY-EZ8KI6UbH0s}SGhV=d4n=G(Wvv$;C(pxBt)Y^<J(7}Mv0E^
+z`pel)E15&ptjlt7|I+!BH1CQ<T5UNVZ3b5Va-(18U&`aKakPw<ialA;PO-wHj`BPN
+z+9~gaCroLIN+}&xB`sy~(ONDxA~!i-f0WZ#F0gMCh)*jnIWMuAmYF9LX*Ncy#GOJx
+zpPV^FE3(Z{Gv#SH)iXW!j&kw%FwneQCib;5ICM`HjrxqE^osm6je~LBq-LFx;}7+s
+zgr_H39Q3?aIxFjwkd%LF+!t%NjLe$VQ<*G=jvA9CGnnd3b>($bK-a<BEB}fK>K#Sx
+z%W6!b#ojO2VLe>4oM5%*tdLVBCTvfNHok>>Qj^SHF$yj+qn3HAQ<qDkXFLosh8l#D
+zowSqq%RBD!1@5BQRy6e%E0WLUCZ`dHro+Gwt6N+=h?hF~a@ao`C;bHW*}T<PJ{P)d
+zXxtMm9XST6CtNy@qduZo8m2f`-wV|TU7RUWgg)-v({i^piW4?VgxHGG=}g{S^zrTU
+zP+D_wk5KH3(6Wr~eblAVGmR7}^wjKNVq-~HIjXEFt64;Mc6X7WH0+yWDUVRS#pSVf
+zbRLi|puY7_uNU>GbcRwoX(=Ll1KaZq*tznMxdTt<U3AAhD3*tWvzSK-?;4#$#hSZb
+z9IXdedzRNu!OD)J`jfBj2Cr&|McGC5@ao24QFLhFD$pS+@8M8Pd(+^RLE2O0%|+o!
+zYgLI7j~6y?Xm#R8O9k6T6^~$^t%xkb81a4=k#eVcq##AQo^cv>Xqb+1j~z+uE)_+k
+z<yLemmOGu19IqP5E+bhKb?6$8J=<F{GLrdK<x#3}yoklNlVkWXt@^O2Vk5O^mR`{%
+zjddk7o3LUUEn;{zlw^@6;%F6RqbPq5kyF#?rS=kjq>e7cd3+vH(N8s<rjyXP%v&V+
+zjEy9n4lRD<^9S-lZot09JKf@Al$i!%BgqsGnzPl<omXfz6B{4Ookh>L)GwTW+u4?=
+z4)QJ4uTzzlAAdNx{0K2;<1g|J7gK2rF5IDBYPm>yb3)FvFQs+uZKmGoq={mvNTXJ>
+zXN1z@z|+wf-DcJjC==P==cpJO7a~SwP$^Y|cBa6gkdF4_@1T`#7d=Cc+T|6ab!)MD
+zh<;sr(SM@-FxrvIWAf~Ih<3J~^D`orPkX<MJ68p(7pRS6c{A?IL)o}&JgKi2;c3kK
+zV%1sU{vxDOP79bR(d3aRr#_PQKb6h;VKgR?=<&K!*)+qc?UhbZR5}h4F(zo6tkE^*
+zQq^7wTprrLjm<NfH4`Wz^`9cDmr3zYWlPJXT2xs)PH21-Mp}w6YB9wmMHX#gEvDlP
+zLDb|p%eQyhOZQyP^J0=X&rM|}hbqMxd{{FMUSkKVsRF+`C*(QR*zy{SI9ClQR(rov
+ziQ<|~`;*QcO}8T<oyAGNdE`f|DGs#fgzlxzC}huM<yn}E8-^82Q!1*8ll8W0XIQ)q
+zT4xWRlFyn>Dz#L($WQ1?YuU&GiHxq1Zet*+$8-fhd|sul5-%u$)b_mhf@I}l{~szs
+z3VqK#bQCfgk?N0b8!ED<{4k?P8}BLRe>!px9qwtRRCxB2aWiMiLAvKaIdG9ujuV|b
+z2+Kr>MnpMIibv)N^wIjS3^MBo%Gtau-V8VTyq>Lo6R|Ta#ESbw8k^(T8lyaTju@1R
+zdRmN{9TP@6QOwl%(O51*HpkbX88hZt;z?qa*nd()b3iVG7e$9+ZQN&t=R^yS_Uegh
+zi)2k|r|X8AWr}%2Vpd6J)nemgn@NQetv(8wRpU-+Y5dvaguavYwnr}?&oN%aJCb!s
+zYV0L?9pY_}ls46Vs-;BEkE#-nQV}nbjm3AO997JNj{IbvF=>~W>}BRRW0bZ2vp(+U
+zGgZcju8b3iW*-W(W$`#JLGNJhELWQiR<)IyeJy`~G;b2qQ_4ajO-yfxFpujfYYZzk
+ztCy-TXtkm-tr(rw>sy`YEynBw<z#FpDo^!Al|(t$_)2?m!P4rr)~6z$NY>ir=3_LH
+z(><!Llym7>A~gA*Yb9optbFmxIu&I_wQy7$E8i*lj&JFC@OsYc$mjedr{agP|FJ9b
+z!=h?rnD0iYM5VA$_;#4)=xfwFeo9E@DS1hfwsiC679rv@cSGo>q(#M6KF`?P7{@a=
+zk2Z+K627d}o3GY<%ZNfcF12RLxcihtAD0f1eKqGa8Mtjm^%M6U&Am3~`X^2P*|2M&
+z(c-;L?zHncd7U9UBbr;uyRDtiu{863UMF-FqWYaj70qdmOGOc_^pyLOTwCs~-%3Rh
+z`L9Y*E`oh7_1Ydhj|m-}M^g(s%t(&*)DP7zqP^72Wpd1r9($#E8x&<qQyyY0c1S%8
+zIyO5b$`12}_blXKwBqW7$X+($;}wD(!#SB;T~+V}*Fx(n%@WZ(aP+Q`MWjI}xH*hi
+z%P1e{T$ar5n!<ZbsW?dZdxRU(!p`&gS)e!?Dy~{Oa(^`9FJEbtyCQMDJ<^QEwa$Rs
+z_>Shr6L;81mn#F?2XgXMQD)5tMApL7#e;i-P#k$)MrW_`kydW}uM~7doTj8$nm|4o
+zj}+!lhBf!4*0cy3i`2yUEN;Dn#1cy<88w0>QI0!Qy2WvR$aITGlHL+3x$|FdQ;j{h
+zm3T;w3=@{ne4fUkge62XNsA1>V)C5Dv!cuBvYbT&&)bz(G9!R5n2g&u)bPJ<KcJ4+
+z+<r(KPr7}(I?HaiUqLfBy8TL;*%a*?sO3txZ)v{A?T3tEq1(?;!#uZNK`m`=zlB<k
+za{E)MW1QQcMlCgNf4VH5wS>)Vq>D|QLmypiU@a@@q?^@raTOcr;{rCbMef?bxvZs+
+zKDyb$0yfZ1H>-roRcvAvo9JdMTUpLpR?$Zf%jssVtSQpRGS;$*Yna8mSVA{zq=zoH
+zaEVad%33zFi7f51)=C?v#M)$2Z3_3yWdZG6%tGeI?oaoT?6JVhnQW$)YuMuXwEefy
+z&TO(Qqla$UD(_h?VhfvDM>i|!Bg=eQS*Azyw3RH!&?8#vWh-+yffHCGdh6jTu4E=F
+zMe8T9h_#|EEA<Ji7TNn)5##MxS>ea7sAF?msgJ?r^VG}Z_d0jOD+El(Fd9Q6Sq#&d
+ziJ^^CWu2Wl80K+0M&3UTna`OR&f+W#=d&2YB`n9Vf)yCL=)$myRfKf24kJ7pwy_Pv
+zwOmUmV_w7cTu;bHxCz58+=AhDZpZLxc4FAgmoR*duVHwc$1yy?6BwT5Sq$Ij`-J?E
+zA7glt7cu;TUlQ^w_F;I1S0s7bHIEvxv0>BVDt?Kfk`Aurdba|NeI=`gtN8&HoeR%j
+z#^qgGHg4jgmDg<9K*yRb-Ro)F(A8&sOcq<q=Luy6or>78{WpsEvHkbd!g2blT^y}~
+z%Jtn_HgUH6E|A}O@;iHD*Ov9n+_-+@dS=M<Qw5c>wd?k{;lIdcf9*$>w<4gbYGLJH
+zG9M0h(nALgRN7VGBx+5tCD?)qmQYJ2jqb0GI?RB58`=zP&)9Y5qWcXdbA0A_Ovd6u
+zAZ^UR_5tKK=eVfG1TCf$WA;<aded%>H#5u(lQlC;vzcKUO}lBAUp;G&+fALRHq|CD
+z)p9kuE8e!<wY695H`%(~w6mW#c!U4q54^!EykQ#I&wkTr8rkcw*_EN}xxfVc+yti4
+z)bR&<U#zX&w`caU-`?%6MCYP=_gf8H{m9!d2D=`gkt)T=Q&@Y(TEUL=qNNS(uk43%
+z-u@c9?w67OShl~Gf;%7D$;DQQJL{!cMoZkaO5DAZIn3c?iMv@6ai>be&6S9oClPnL
+zL|lhN+<b|(1rlp#ORSwEQFbmL<rADIt4m!dQTA?$vLzB_OC`$QD^YftMA`c#$}X2E
+zTOsjvg~V64MAmAFtaaj%%~0ZN>^t^FQ5Jb_HOBnZjKi4kP|F6BVZdYxf4pfj{Mr8M
+zU$oC_{_jou7hO%a<yC1PYpqmFCTbU5*M0W!Ca?J;yT3<%wKq8`w2igi!yaiFZ@tG|
+zx2+6zl}1BuK>S7aEg~C(Jws0RqhEVIpyh4w0*kft#r})L{%4E*&k=k*S1i9oEWcDN
+zzf3HDsaXE~V)@I(@+-vhSBT}i#PX}f@@vHM>jhEmGMY8k(pC<Ks{z#n!9r>XxYgR*
+zJZS0|K~*6M*|#3-N4N2#=$!uMt#17F!oF>**K`~I#P4+d7*3b9+D1~#7#eAzm1(lR
+z*$j^67>?yQw^CcQ%Gt@XV%w>l#$r~xwawPCkxgtR#|^SV+nsz`Ryezxo$TfwzQjYa
+zhS@iHl*eS{HoI!uK7P$_2xz8-7Al#^Oaf*xi-6h8CX`+RmsyiJ^?aXGFXJ*YF0-zd
+zY`TFBWay>W=hPdykqVzR@4;{%_mOeA^I;w)!?*Yr8J9tAzN`=)LjuN2J_u>0l}e7|
+zI4XqKP<Rc6*NpHQvY5pLjt{GoYM04x;0CG_Is8uUluUj%0Xx}AApREc5D!tsBRonK
+zkMS5);(HM{84R@!E5=BU>!gaA`5d$IIcDc`oSM&ZT0Y0G@;UZO<Wys<=doJaeTH$-
+zkXb&~C$0Vh(ODo`i8wH#l|c9~qMJatvEHl{8-?ORj*_$XV{3=Fr2{I2z7hJ7)+5Rh
+zO-n6mXX9lyovy~nN{x|~8Y3$;MmAMr*vxKLuH4v5wafF?k18=fr&}Ki=;lSAx3v<O
+zh7s*qev7M}K-L<Ju2l<;H_C4(!L~I$eYWFmtNMD3!7RD(f=&|>EI9wHPCH&X_nc+R
+zOa+;>eO(*OG%7fs4o>D6Y@HBNL13nPd2PZA%v5(A#`c5Qz9BFzta7~DD?1=~68;Yl
+CTFK%7
+
+literal 0
+HcmV?d00001
+
 diff --git a/src/ui/components/ChannelStripsComponent.cpp b/src/ui/components/ChannelStripsComponent.cpp
 index 8716235..d26bd4c 100644
 --- a/src/ui/components/ChannelStripsComponent.cpp
@@ -64127,13 +65686,14 @@ index 0000000..9d23cf9
 +}
 diff --git a/tests/ScriptHostTests.cpp b/tests/ScriptHostTests.cpp
 new file mode 100644
-index 0000000..6b8ddd3
+index 0000000..7278d4b
 --- /dev/null
 +++ b/tests/ScriptHostTests.cpp
-@@ -0,0 +1,581 @@
+@@ -0,0 +1,649 @@
 +#include <gtest/gtest.h>
 +
 +#include <random>
++#include <set>
 +
 +#include "harness/EngineHarness.h"
 +#include "engine/DynamicsPlugin.h"
@@ -64148,7 +65708,7 @@ index 0000000..6b8ddd3
 +    testharness::EngineHarness harness;
 +    te::Plugin::Ptr plugin;
 +    juce::ValueTree settings { "settings" };
-+    juce::File folder = juce::File::createTempFile("lua");
++    juce::File folder = juce::File::createTempFile("lua").getChildFile("lua");
 +    juce::StringArray toasts, commands;
 +    std::vector<juce::MidiMessage> sent;
 +    std::unique_ptr<ScriptHost> host;
@@ -64165,7 +65725,7 @@ index 0000000..6b8ddd3
 +        folder.createDirectory();
 +        make();
 +    }
-+    ~Desk() { host.reset(); folder.deleteRecursively(); }
++    ~Desk() { host.reset(); folder.getParentDirectory().deleteRecursively(); }
 +    void make()
 +    {
 +        ScriptHost::Links l;
@@ -64558,6 +66118,73 @@ index 0000000..6b8ddd3
 +        for (int i = 0; i < 50; ++i) d.picture();
 +        std::cout << view << ": " << (juce::Time::getMillisecondCounterHiRes() - start) / 50 << " ms per picture\n";
 +    }
++}
++
++TEST(ScriptHost, EveryLookDrawsEveryPageAndIsKept)
++{
++    Desk d;
++    d.host->open("view");
++    std::set<juce::uint32> seen;
++    for (int look = 0; look < 13; ++look)
++    {
++        for (auto* view : { "plugin", "macro", "map", "lfo", "options", "auto", "store", "presets", "view" })
++        {
++            d.host->open(view);
++            const auto image = d.picture();
++            ASSERT_EQ(d.host->error(), "") << view << " in look " << look;
++            seen.clear();
++            for (int y = 0; y < 272; y += 2)
++                for (int x = 0; x < 960; x += 2)
++                {
++                    seen.insert(image.getPixelAt(x, y).getARGB());
++                    if (look > 2) { EXPECT_EQ(image.getPixelAt(x, y), image.getPixelAt(x + 1, y + 1)); }
++                }
++            if (look > 2) { EXPECT_LE(seen.size(), 3u) << view << " in look " << look; EXPECT_GE(seen.size(), 2u) << view << " in look " << look; }
++        }
++        d.host->open("plugin");
++        d.shot("dress-" + juce::String(look));
++        if (look == 0 || look == 2 || look == 3)
++        {
++            const double start = juce::Time::getMillisecondCounterHiRes();
++            for (int i = 0; i < 50; ++i) d.picture();
++            std::cout << "look " << look << ": " << (juce::Time::getMillisecondCounterHiRes() - start) / 50 << " ms per picture\n";
++        }
++        d.host->open("view");
++        d.host->wheel(1, false);
++    }
++    const auto kept = d.folder.getSiblingFile("pages.txt").loadFileAsString();
++    EXPECT_TRUE(kept.contains("look=alarm")) << kept;
++    // Another project and another start: still there
++    d.settings = juce::ValueTree("settings");
++    d.make();
++    d.host->open("plugin");
++    EXPECT_EQ(d.picture().getPixelAt(470, 60), juce::Colour(0xfffff3f9));
++}
++
++TEST(ScriptHost, PicturesOrKnobsWithShiftAndTheWheel)
++{
++    Desk d;
++    d.host->open("macro");
++    d.host->button("view", false);
++    EXPECT_EQ(d.host->view(), "view");
++    d.host->button("view", false);                    // back to where it came from
++    EXPECT_EQ(d.host->view(), "macro");
++    d.host->open("plugin");
++    auto same = [](const juce::Image& a, const juce::Image& b) { for (int y = 60; y < 220; ++y) for (int x = 0; x < 960; ++x) if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false; return true; };
++    int differ = 0;
++    for (int page = 0; page < 8; ++page)               // a page without a picture shows its knobs either way
++    {
++        d.host->press(page);
++        const auto one = d.picture();
++        d.host->button("navPush", true);
++        if (!same(one, d.picture())) ++differ;
++        d.host->button("navPush", true);
++        EXPECT_TRUE(same(one, d.picture())) << page;
++    }
++    EXPECT_GT(differ, 2);
++    EXPECT_EQ(d.toasts[0], "Knobs");
++    EXPECT_EQ(d.toasts[1], "Pictures");
++    EXPECT_EQ(d.host->error(), "");
 +}
 +
 +// ── The store ───────────────────────────────────────────────────────────

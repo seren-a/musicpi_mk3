@@ -225,14 +225,14 @@ function M.draw(side)
       if p then
         local y, on = 48 + i * 28, first + i == M.row
         local icon, colour = face(p)
-        if on then g.rect(0, y, 480, 28, L.high) end
+        if on then kit.row(0, y, 480, 28) end
         if can_tick(p) then
           local set = (mine() and M.ticks.mine or M.ticks.get)[p.id]
           if set then
             g.rect(8, y + 7, 14, 14, L.colours[1], 3); g.path({ 11, y + 14.5, 14, y + 17.5, 19, y + 11 }, 0x1a0a14, 2)
           else g.frame(8, y + 7, 14, 14, on and L.text or L.soft, 3, 1.3) end
         end
-        kit.icon(30, y + 3, 22, icon, on and L.text or colour, on and L.high or L.bg)
+        kit.icon(30, y + 3, 22, icon, on and L.text or colour, on and (L.row or L.high) or L.bg)
         g.text(62, y + 19, 15, p.name, on and L.text or L.soft, "left", true, 250)
         local state, result = p.update and "Update" or p.installed ~= "" and "Installed" or "", (s.results or {})[p.id]
         if s.busy and M.waiting[p.id] then

@@ -36,7 +36,8 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | PATTERN | alle Sounds der Gruppe untereinander. Ein Pattern gehört zur Gruppe |
 | SHIFT + PATTERN | **Metre**: Raster, Tuplet, Länge und Tempo je Pad, und wie ein neues Pattern einsetzt (siehe „Polymetrik“) |
 | NOTE RP | **Arp**: Arpeggiator und MIDI-Effekte des Pads. SHIFT + NOTE RP schaltet den Arpeggiator an und aus |
-| PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays |
+| PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays. SHIFT + Nav drücken: Bilder oder Regler |
+| VARIATION (virtuelle MK3: VAR/NAV) | **Look** aller Plugin-Seiten wählen (siehe „Looks“) |
 | SHIFT + PLUG-IN | **Presets** des Plugins: durchblättern, laden, speichern |
 | SCENE | **Scenes**: welche Gruppe welches Pattern spielt, alle zusammen umschalten |
 | PERFORM | **StepFX** auf dem gewählten Pad. SHIFT + PERFORM: auf dem Master |
@@ -90,6 +91,21 @@ Während installiert wird, kannst du weiterspielen und weitere anhaken, sie stel
     musicpi remove plaits
 
 Nach einem Update eines Plugins, das gerade geladen ist, die DAW einmal neu starten.
+
+## Looks
+**VARIATION** öffnet die Auswahl, noch einmal schließt sie. Nav-Rad, Pfeile oder Klick wählen, das rechte Display zeigt gleich das Plugin auf dem Pad. Der Look gilt für alle Plugin-Seiten (auch Makros, LFOs, Browser, StepFX) und bleibt über alle Projekte.
+
+| Look | |
+|---|---|
+| Original | jedes Plugin in seinem eigenen Gehäuse |
+| Console | dunkel und flach, dünne Linien |
+| Glass | Glasscheiben vor weichem Licht |
+| White, Grey, Yellow, Grey inverted, Orange inverted | Pixel-Display in einer Farbe |
+| Scream, Bubblegum, Neon Kiss, Lipgloss, Pink Alarm | Pixel-Display in Pink |
+
+- **D1 Pictures, D2 Knobs:** gezeichnete Ansicht oder Regler. Am schnellsten geht das auf der Plugin-Seite mit SHIFT + Nav drücken. Die Bilder folgen den Reglern: Filterkurve, Hüllkurve, Wellenform, Echos, Hall, EQ. Seiten ohne passendes Bild zeigen weiter die Regler.
+- **D5 Plugin colours, D6 Look colours:** Console und Glass in der Farbe des Plugins oder alle gleich.
+- Die Seiten der DAW selbst (Mixer, Pattern, Master) haben weiter ihre eigenen Themes in `~/maschinepi/themes`.
 
 ## MIDI-Clock
 Am Gerät: SETTINGS, dann Regler 3 **Clock Out** und Regler 4 **Clock In**. Ab Werk ist beides aus. Loslassen speichert.
@@ -254,6 +270,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.2.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.20.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.21.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

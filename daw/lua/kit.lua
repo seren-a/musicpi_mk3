@@ -93,7 +93,8 @@ function kit.plugin()
   current = p
   return p
 end
-function kit.look() if kit.dress then return kit.dress end; local p = kit.plugin(); return p and p.look or neutral end
+local looks = require "looks"
+function kit.look() local p = not kit.dress and kit.plugin(); return looks.apply(kit.dress or p and p.look or neutral) end
 function kit.own(id) return not id:find("[-:]") end               -- an effect StepFX brings along
 function kit.family() return identity.families[kit.look().family] or identity.families.studio end
 function kit.name(i) if i < 0 then return "Macro " .. -i end; local p = kit.plugin(); return p and p.params[i] and p.params[i].name or "" end
@@ -113,8 +114,8 @@ end
 
 -- Colours of the three things that can move a knob; darker on the light panels
 local bright, dark = { macro = 0xff4f8f, lfo = 0xffb454, auto = 0xd9c4ff }, { macro = 0xd2246a, lfo = 0xc97a12, auto = 0x7a55c0 }
-function kit.source_colour(kind) return (kit.look().family == "mutable" and dark or bright)[kind] end
-function kit.on_source() return kit.look().family == "mutable" and 0xffffff or 0x1a0a14 end
+function kit.source_colour(kind) if kit.look().pixel then return 0xff0000 end; return (kit.look().family == "mutable" and not kit.look().plain and dark or bright)[kind] end
+function kit.on_source() if kit.look().pixel then return 0 end; return kit.look().family == "mutable" and not kit.look().plain and 0xffffff or 0x1a0a14 end
 
 -- Everything that moves a parameter: { tag, colour, low, high }. Looked up once per frame.
 local movers, moved_at = {}, -1
@@ -199,6 +200,11 @@ function kit.bar(x, y, w, h, low, high, colour, value)
   g.rect(x, y, w, h, kit.look().line, 2)
   g.rect(x + w * low, y, max(3, w * (high - low)), h, colour, 2)
   if value then g.rect(x + w * value - 1.5, y - 3, 3, h + 6, kit.look().text) end
+end
+-- The chosen line of a list
+function kit.row(x, y, w, h)
+  local L = kit.look()
+  if L.pixel then g.frame(x, y, w, h, L.text, 0, 2) else g.rect(x, y, w, h, L.high) end
 end
 function kit.note(text) g.text(240, 140, 16, text, kit.look().soft, "center", false, 460) end
 
@@ -368,7 +374,13 @@ function knobs.block(x, y, r, n, c, L)
   g.circle(x, y, r * .78, c); pointer(x, y, r, n, .3, .7, INK, 5)
 end
 function kit.knob(x, y, r, n, colour)
-  local L = kit.look();
+  local L = kit.look()
+  if L.pixel then                                   -- a circle with a pointer, more is only noise
+    local a = math.rad(-140 + 280 * kit.clamp(n))
+    g.circle(x, y, r, L.text, 2)
+    g.line(x, y, x + (r - 3) * math.sin(a), y - (r - 3) * math.cos(a), L.text, 2)
+    return
+  end
   (knobs[kit.family().knob] or knobs.flach)(x, y, r, kit.clamp(n), colour, L)
 end
 

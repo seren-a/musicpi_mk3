@@ -57,8 +57,8 @@ function M.draw(side)
       local d = all[first + i]
       if d then
         local y, on = 48 + i * 27, first + i == M.row
-        if on then g.rect(0, y, 480, 27, L.high) end
-        kit.icon(10, y + 3, 21, icon, d.midi and L.colours[1] or L.soft, on and L.high or L.bg)
+        if on then kit.row(0, y, 480, 27) end
+        kit.icon(10, y + 3, 21, icon, d.midi and L.colours[1] or L.soft, on and (L.row or L.high) or L.bg)
         g.text(42, y + 19, 15, d.name, (on or d.connected) and L.text or L.soft, "left", true, 260)
         g.text(468, y + 19, 13, d.busy and "..." or d.failed and "Failed" or d.connected and "Connected" or d.known and "Known" or "", d.failed and 0xffb454 or on and L.text or L.colours[1], "right", true, 150)
       end

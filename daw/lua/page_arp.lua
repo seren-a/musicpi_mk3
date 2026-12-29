@@ -122,7 +122,7 @@ function M.draw(side)
     if e then
       local y = 50 + r * 29
       local on = first + r == M.row
-      if on then g.rect(0, y, 480, 28, L.high) end
+      if on then kit.row(0, y, 480, 28) end
       if e.slot then g.circle(18, y + 14, 5, e.on and L.colours[1] or L.soft) end
       g.text(34, y + 19, 15, e.name, e.slot and L.text or L.soft, "left", e.slot ~= nil, 300)
       g.text(470, y + 19, 12, e.slot and (e.on and "On this pad" or "Switched off") or "", L.soft, "right")
