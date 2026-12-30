@@ -43,8 +43,32 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | SCENE | **Scenes**: welche Gruppe welches Pattern spielt, alle zusammen umschalten |
 | PERFORM | **StepFX** auf dem gewählten Pad. SHIFT + PERFORM: auf dem Master |
 | CHANNEL | was in das Pad hineingeht und wohin es geht: MIDI, Audio, Sends, Ausgang |
+| SHIFT + CHANNEL | **Chain**: die Plugin-Kette von Sound, Gruppe und Master, einzeln oder ganz umgehen (siehe „Plugin-Kette“) |
 
 In älteren Projekten hatten Synths eine eigene Liste. Beim Öffnen ziehen sie mit Noten, Effekten und Automation auf freie Pads um.
+
+## Plugin-Kette
+**SHIFT + CHANNEL** zeigt links die Kette, rechts alle drei Ebenen auf einen Blick. Im Mixer geht dasselbe mit D8 „Chain“.
+
+| Bedienung | Was passiert |
+|---|---|
+| D1, D2, D3 | Sound (das gewählte Pad), Gruppe, Master. Steuerkreuz links und rechts geht auch, dort kommen noch die Sends A bis D |
+| Nav drehen, drücken | Plugin aussuchen, seine Seite öffnen |
+| D5 oder SHIFT + Nav drücken | dieses Plugin aus und an |
+| D4 **All off** | alle Effekte der Ebene umgehen, nochmal bringt genau die zurück, die vorher an waren. Das Instrument spielt weiter. Auf dem Master gehören Multiband, Colour und Limiter dazu |
+| D7, D8 | Effekt dazu (oder Synth, wenn noch keiner da ist), Plugin entfernen (zweimal drücken) |
+| Regler 2, Regler 5 | Plugin in der Kette verschieben, Lautstärke der Ebene |
+
+Ist der Limiter mit „All off“ aus, fehlt der Schutz vor Übersteuerung.
+
+### Ein Sound pro Pad oder ein Synth für die ganze Gruppe
+- **Ein Sound pro Pad:** wie bisher, BROWSER lädt in das gewählte Pad.
+- **Ein Synth pro Gruppe:** in der Kette D2, dann D7 „Load synth“. Alle leeren Pads der Gruppe spielen ihn dann, jedes mit seiner eigenen Note und seinen eigenen Steps. Sie tragen nur noch MIDI. Regler 7 stellt die Note des Pads ein.
+- **Gemischt:** Pads mit eigenem Sound behalten ihn. Regler 6 „Pad plays“ schaltet ein Pad auf den Gruppen-Synth um.
+- Effekte in der Gruppe wirken auf alles zusammen, auf Pads und Gruppen-Synth.
+
+## Mixer ohne Maus
+Steuerkreuz links und rechts wechselt den Kanal. Das Nav-Rad bewegt einen Rahmen durch Mute, Plugins, EQ, Sends und Panorama, drücken schaltet oder öffnet. Runter und hoch wechselt zwischen Master, Gruppen und Pads. D1 bis D4 wählen auch einen Kanal, D5 fügt einen Effekt ein, D6 öffnet den EQ, D7 Dynamics.
 
 ## CHANNEL: MIDI, Audio, Sends
 D1 zeigt das Pad, D2 seine Gruppe. Beim Pad schalten D3 und D4 die linken Regler zwischen MIDI und Audio um.
@@ -314,6 +338,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.3.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.25.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.26.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

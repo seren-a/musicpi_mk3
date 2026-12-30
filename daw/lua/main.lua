@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups", "chain" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true, chain = true }
 
 local M = {}
 -- StepFX has a page of its own in place of the plugin page
@@ -45,6 +45,7 @@ local function on_pads(f, ...) local p = stepping() or here(); if p[f] then retu
 local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
 
 function state.go(view)
+  if view ~= "store" and view ~= "groups" then pi.chain("", "into") end   -- the browser fills the pad again
   if view == "lfo" or view == "options" then if state.kind ~= "lfo" then state.kind, state.slot = "lfo", 1 end
   elseif view == "macro" then if state.kind ~= "macro" then state.kind, state.slot = "macro", 1 end
   elseif view == "target" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
@@ -59,6 +60,10 @@ local function ready() return alone[state.view] or kit.plugin() end
 function M.view() return state.view end
 function M.open(view)
   local tab
+  local rest = view:match("^chain%s+(%w+)$")
+  if rest then pages.chain.show(rest); view = "chain" end
+  local what = view:match("^channel%s+(%w+)$")
+  if what then pages.channel.group = what == "group"; view = "channel" end
   view, tab = view:match("^(%a+)%s*(%d*)$")
   if view == "store" and tab ~= "" then pages.store.show(tonumber(tab)) end
   if view == "groups" and tab ~= "" then pages.groups.show(tonumber(tab)) end
@@ -138,6 +143,7 @@ function M.button(name, shift)
     if state.view == "lfo" then state.kind = "lfo"; state.go("map") else state.go("lfo") end
   elseif name == "auto" then state.go("auto")
   elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
+  elseif name == "channel" and shift then if state.view == "chain" then pi.command("close") else state.go("chain") end
   elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
   elseif name == "view" then if state.view == "view" then pages.view.push() else local from = state.view; state.go("view"); state.before = from end
   elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end

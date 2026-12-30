@@ -1363,10 +1363,10 @@ index 0000000..20d4361
 +return M
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..96a9681
+index 0000000..eb78ea0
 --- /dev/null
 +++ b/lua/main.lua
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,157 @@
 +-- What the two displays show and what the controls do. Every page is a script of
 +-- its own (page_*.lua) with some of these functions:
 +--   keys()            eight labels above the displays, "*" in front = lit
@@ -1382,10 +1382,10 @@ index 0000000..96a9681
 +local kit = require "kit"
 +local state = require "state"
 +local pages = {}
-+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups" } do pages[n] = require("page_" .. n) end
++for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups", "chain" } do pages[n] = require("page_" .. n) end
 +
 +-- These need no plugin and look the same whichever one is loaded
-+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true }
++local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true, chain = true }
 +
 +local M = {}
 +-- StepFX has a page of its own in place of the plugin page
@@ -1414,6 +1414,7 @@ index 0000000..96a9681
 +local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
 +
 +function state.go(view)
++  if view ~= "store" and view ~= "groups" then pi.chain("", "into") end   -- the browser fills the pad again
 +  if view == "lfo" or view == "options" then if state.kind ~= "lfo" then state.kind, state.slot = "lfo", 1 end
 +  elseif view == "macro" then if state.kind ~= "macro" then state.kind, state.slot = "macro", 1 end
 +  elseif view == "target" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
@@ -1428,6 +1429,10 @@ index 0000000..96a9681
 +function M.view() return state.view end
 +function M.open(view)
 +  local tab
++  local rest = view:match("^chain%s+(%w+)$")
++  if rest then pages.chain.show(rest); view = "chain" end
++  local what = view:match("^channel%s+(%w+)$")
++  if what then pages.channel.group = what == "group"; view = "channel" end
 +  view, tab = view:match("^(%a+)%s*(%d*)$")
 +  if view == "store" and tab ~= "" then pages.store.show(tonumber(tab)) end
 +  if view == "groups" and tab ~= "" then pages.groups.show(tonumber(tab)) end
@@ -1507,6 +1512,7 @@ index 0000000..96a9681
 +    if state.view == "lfo" then state.kind = "lfo"; state.go("map") else state.go("lfo") end
 +  elseif name == "auto" then state.go("auto")
 +  elseif name == "arp" then if state.view == "arp" then pi.command("close") else state.go("arp") end
++  elseif name == "channel" and shift then if state.view == "chain" then pi.command("close") else state.go("chain") end
 +  elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
 +  elseif name == "view" then if state.view == "view" then pages.view.push() else local from = state.view; state.go("view"); state.before = from end
 +  elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
@@ -1995,6 +2001,140 @@ index 0000000..0c0ab24
 +    say("For its clock: SETTINGS, Clock In or Clock Out.")
 +    say("It comes back by itself next time.")
 +  elseif not p.midi then say("This device has not said that it knows MIDI. It may still work.") end
++end
++return M
+diff --git a/lua/page_chain.lua b/lua/page_chain.lua
+new file mode 100644
+index 0000000..4a0bfcf
+--- /dev/null
++++ b/lua/page_chain.lua
+@@ -0,0 +1,128 @@
++-- CHAIN: SHIFT + CHANNEL. What a sound goes through, from the pad over its group to the
++-- master, like the plugin list of a Maschine. pi.chain(level) tells how it stands,
++-- pi.chain(level, what, slot, value) changes it. The pads keep playing.
++local kit, S = require "kit", require "state"
++local M = { level = 1, row = { 1, 1, 1, 1, 1, 1, 1 } }
++local levels = { "sound", "group", "master", "send1", "send2", "send3", "send4" }
++local ROWS = 6
++local kinds = { source = "Sound", sample = "Sample", instrument = "Instrument", notes = "MIDI out", midi = "MIDI effect", effect = "Effect", master = "Master" }
++local notes = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
++local max, min = math.max, math.min
++
++local function level() return levels[M.level] end
++local function here() return pi.chain(level()) end
++local function act(what, slot, value) local ok = pi.chain(level(), what, slot or 0, value or 0); pi.redraw(); return ok end
++local function at(c) M.row[M.level] = kit.clamp(M.row[M.level], 1, max(1, #c.rows)); return c.rows[M.row[M.level]], M.row[M.level] end
++local function to(l) M.level, M.sure = kit.clamp(l, 1, #levels), nil; pi.redraw() end
++function M.show(name) for i, l in ipairs(levels) do if l == name then M.level, M.sure = i, nil end end end
++function M.enter() M.sure = nil end
++
++function M.keys()
++  local c = here()
++  local r = at(c)
++  local empty = r and r.kind == "source"
++  return { (M.level == 1 and "*" or "") .. "Sound", (M.level == 2 and "*" or "") .. "Group", (M.level == 3 and "*" or "") .. "Master",
++    c.effects > 0 and (c.all_off and "*All off" or "All off") or "",
++    r and not empty and r.kind ~= "sample" and (r.on and "*On" or "Off") or "", r and r.opens and "Open" or "",
++    empty and "Load synth" or "Add effect", r and r.removes and (M.sure and "*Sure?" or "Remove") or "" }
++end
++local function browse(tab) pi.chain(level(), "into"); require("page_store").show(tab); S.go("store") end
++function M.press(i)
++  local c, sure = here(), M.sure
++  local r = at(c)
++  M.sure = nil
++  if i <= 3 then to(i)
++  elseif i == 4 then act("all")
++  elseif i == 5 then act("toggle", r.slot)
++  elseif i == 6 then act("open", r.slot)
++  elseif i == 7 then browse(r and r.kind == "source" and 2 or 3)
++  elseif i == 8 then if sure then act("remove", r.slot) else M.sure = true end end
++  pi.redraw()
++end
++local function move(d) local c = here(); local _, now = at(c); M.row[M.level] = kit.clamp(now + d, 1, max(1, #c.rows)); M.sure = nil; pi.redraw() end
++function M.wheel(d) move(d) end
++function M.push(shift) local r = at(here()); if not r or r.kind == "source" or r.kind == "sample" then return end; if shift then act("toggle", r.slot) elseif r.opens then act("open", r.slot) end end
++function M.arrow(d) to(M.level + d) end
++function M.knob(i, turns)
++  local c = here()
++  local r, n = at(c)
++  if i == 1 then n = kit.steps("chain", turns, 20); if n ~= 0 then move(n) end
++  elseif i == 2 and r and r.moves then
++    local s = kit.steps("chain place", turns, 12)
++    for _ = 1, math.abs(s) do
++      local before = r.slot
++      if not act("move", before, s) then break end
++      local now = here()
++      M.row[M.level] = kit.clamp(M.row[M.level] + (s > 0 and 1 or -1), 1, #now.rows); r = at(now)
++    end
++  elseif i == 5 and c.volume then act("volume", 0, kit.clamp(c.volume + turns * 40, -60, 6))
++  elseif i == 6 and c.plays and c.plays ~= "own" and c.group_instrument ~= "" then
++    local s = kit.steps("chain plays", turns, 10); if s ~= 0 and (s > 0) ~= (c.plays == "group") then act("plays", 0, s > 0 and 1 or 0) end
++  elseif i == 7 and c.note then local s = kit.steps("chain note", turns, 24); if s ~= 0 then act("note", 0, c.note + s) end end
++end
++function M.tick() if pi.time() - (M.seen or 0) > .2 then M.seen = pi.time(); pi.redraw() end end
++
++-- With a mouse: a click on the dot switches, on the name chooses, twice opens; on the right a click chooses the level
++local function top(c) local _, n = at(c); local first = kit.clamp(n - ROWS + 1, 1, max(1, n)); return kit.clamp(max(first, min(M.first or 1, n)), 1, max(1, #c.rows - ROWS + 1)) end
++function M.area() return 0, 48, 960, 180 end
++function M.pointer(what, x, y, amount)
++  if what == "wheel" then move(amount > 0 and -1 or 1); return end
++  if what ~= "down" then return end
++  if x >= 480 then to(kit.clamp((x - 480) // 160 + 1, 1, 3)); return end
++  local c = here()
++  local n = math.floor(top(c) + (y - 48) // 30)
++  local r = c.rows[n]
++  if not r then return end
++  local again = M.row[M.level] == n and amount >= 2
++  M.row[M.level], M.sure = n, nil
++  if x < 34 and r.kind ~= "source" and r.kind ~= "sample" then act("toggle", r.slot) elseif again and r.opens then act("open", r.slot) end
++  pi.redraw()
++end
++
++local function db(v) return v <= -60 and "Off" or ("%.1f dB"):format(math.abs(v) < 0.05 and 0 or v) end
++local function name_of(n) return notes[n % 12 + 1] .. n // 12 - 2 end
++function M.draw(side)
++  local L, c = kit.look(), here()
++  if side == 1 then
++    kit.head(c.place .. (c.name ~= "" and ": " .. c.name or ""), c.all_off and "Effects are off" or c.effects > 0 and c.live .. " of " .. c.effects .. (c.effects == 1 and " effect on" or " effects on") or "No effects")
++    local r, n = at(c)
++    M.first = top(c)
++    for i = 0, ROWS - 1 do
++      local p = c.rows[M.first + i]
++      if p then
++        local y, on = 48 + i * 30, M.first + i == n
++        if on then kit.row(0, y, 474, 29) end
++        if i > 0 then g.line(18, y - 6, 18, y + 5, L.line, 2) end
++        if p.on then g.circle(18, y + 14, 6, L.colours[1]) else g.circle(18, y + 14, 6, L.soft, 1.5) end
++        g.text(36, y + 19, 15, p.name, p.on and L.text or L.soft, "left", p.on, 290)
++        g.text(466, y + 19, 12, p.on and kinds[p.kind] or "Off", L.soft, "right")
++      end
++    end
++    if #c.rows == 0 then kit.note(M.level > 3 and "This send is not in use yet" or "Nothing here") end
++    if #c.rows > ROWS then g.rect(476, 48 + 180 * (M.first - 1) / #c.rows, 3, 180 * ROWS / #c.rows, L.colours[1]) end
++    kit.strip(1, { { "Browse", #c.rows > 0 and n .. " / " .. #c.rows or "", v = #c.rows > 1 and (n - 1) / (#c.rows - 1) or 0 }, r and r.moves and { "Place", "Move", v = .5 } or nil }, L.colours[1])
++    return
++  end
++  -- The whole way at a glance
++  kit.head(M.level > 3 and c.place or "Sound > Group > Master", "SHIFT + push: on / off")
++  for k = 1, 3 do
++    local x, d = (k - 1) * 160, pi.chain(levels[k])
++    local on = k == M.level
++    g.rect(x + 4, 50, 152, 174, on and (L.row or L.high) or L.panel, 5)
++    g.text(x + 80, 68, 14, d.place, L.text, "center", true, 140)
++    for i = 1, min(#d.rows, 8) do
++      local p, y = d.rows[i], 88 + (i - 1) * 17
++      if i == 8 and #d.rows > 8 then g.text(x + 24, y, 12, "and " .. #d.rows - 7 .. " more", L.soft)
++      else
++        if p.on then g.circle(x + 14, y - 4, 3.5, L.colours[k % #L.colours + 1]) else g.circle(x + 14, y - 4, 3.5, L.soft, 1) end
++        g.text(x + 24, y, 12, p.name, p.on and L.text or L.soft, "left", false, 128)
++      end
++    end
++    if k < 3 then g.path({ x + 157, 132, x + 163, 137, x + 157, 142 }, L.colours[1], 2) end
++  end
++  local plays = c.plays and (c.plays == "group" and "Group" or c.plays == "own" and "Own sound" or "Nothing")
++  kit.strip(2, { [5] = c.volume and { "Volume", db(c.volume), v = (c.volume + 60) / 66 } or nil,
++    [6] = plays and { "Pad plays", plays, v = c.plays == "group" and 1 or 0 } or nil,
++    [7] = c.note and { "Note", name_of(c.note), v = c.note / 127 } or nil }, L.colours[1])
 +end
 +return M
 diff --git a/lua/page_channel.lua b/lua/page_channel.lua
@@ -9668,10 +9808,10 @@ index 0000000..5a89a61
 +    bool open_ = false;
 +};
 diff --git a/src/engine/AudioEngine.cpp b/src/engine/AudioEngine.cpp
-index 161483f..d6777e6 100644
+index 161483f..afc0f8b 100644
 --- a/src/engine/AudioEngine.cpp
 +++ b/src/engine/AudioEngine.cpp
-@@ -1,10 +1,21 @@
+@@ -1,10 +1,22 @@
  #include "AudioEngine.h"
  
  #include "Arpeggiator.h"
@@ -9687,13 +9827,14 @@ index 161483f..d6777e6 100644
 +#include "StepFxPlugin.h"
 +#include "../devices/SilentAudioDevice.h"
 +#include "AudioInPlugin.h"
++#include "GroupInstrument.h"
 +#include "ChannelRouting.h"
 +#include "MidiOutPlugin.h"
 +#include "RelayPlugin.h"
  #include "RoundRobinMidiPlugin.h"
  #include "T9Dictionary.h"
  #include "../app/DataPaths.h"
-@@ -39,8 +50,11 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -39,8 +51,11 @@ AudioEngine::AudioEngine(te::Engine& e)
      : engine(e)
      , paused(false)
      , keyboardBank_(std::make_unique<KeyboardInstrumentBank>(*this))
@@ -9705,7 +9846,7 @@ index 161483f..d6777e6 100644
  {
      samplers_[0] = std::make_unique<SamplerInstrument>(*this, 0);
      groupManager = std::make_unique<GroupManager>(*this);
-@@ -48,6 +62,14 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -48,6 +63,16 @@ AudioEngine::AudioEngine(te::Engine& e)
      // Custom pad MIDI plugins must be registered before any Edit is loaded so
      // Tracktion can rehydrate them from saved track plugin chains.
      engine.getPluginManager().createBuiltInType<RoundRobinMidiPlugin>();
@@ -9717,10 +9858,12 @@ index 161483f..d6777e6 100644
 +    engine.getPluginManager().createBuiltInType<StepFxPlugin>();
 +    engine.getPluginManager().createBuiltInType<MidiOutPlugin>();
 +    engine.getPluginManager().createBuiltInType<AudioInPlugin>();
++    engine.getPluginManager().createBuiltInType<GroupInPlugin>();
++    engine.getPluginManager().createBuiltInType<GroupMixPlugin>();
  
      initialiseStateTree();
  
-@@ -71,6 +93,7 @@ AudioEngine::AudioEngine(te::Engine& e)
+@@ -71,6 +96,7 @@ AudioEngine::AudioEngine(te::Engine& e)
  
  AudioEngine::~AudioEngine()
  {
@@ -9728,7 +9871,7 @@ index 161483f..d6777e6 100644
      teardownEdit();
  }
  
-@@ -153,6 +176,13 @@ bool AudioEngine::installEdit(std::unique_ptr<te::Edit> newEdit, bool resetState
+@@ -153,6 +179,13 @@ bool AudioEngine::installEdit(std::unique_ptr<te::Edit> newEdit, bool resetState
              list.insertPlugin(newPlugin, -1, nullptr);
      };
  
@@ -9742,7 +9885,7 @@ index 161483f..d6777e6 100644
      ensureMeterOnList(edit->getMasterPluginList());
      for (auto* track : te::getTopLevelTracks(*edit))
          if (auto* folder = dynamic_cast<te::FolderTrack*>(track))
-@@ -195,6 +225,12 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
+@@ -195,6 +228,12 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
      if (err.isNotEmpty())
          juce::Logger::writeToLog("[AudioEngine] device setup: " + err);
  
@@ -9755,7 +9898,7 @@ index 161483f..d6777e6 100644
      deviceManager.enableAllWaveOutputs();
  
      // Disable all wave input devices if there are no input channels to prevent assertions
-@@ -219,6 +255,75 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
+@@ -219,6 +258,75 @@ bool AudioEngine::initialiseAudioDevice(int sampleRate, int bufferSize)
      return true;
  }
  
@@ -9831,7 +9974,7 @@ index 161483f..d6777e6 100644
  bool AudioEngine::setBufferSize(int bufferSize)
  {
      // Shell out to pw-metadata on a background thread so the message thread
-@@ -490,6 +595,9 @@ bool AudioEngine::loadProjectFromFile(const juce::File& file)
+@@ -490,6 +598,9 @@ bool AudioEngine::loadProjectFromFile(const juce::File& file)
      if (keyboardBank_ != nullptr && appState.isValid())
          keyboardBank_->restoreFromState(
              appState.getChildWithName("KeyboardInstrumentBank"));
@@ -9841,7 +9984,7 @@ index 161483f..d6777e6 100644
  
      // Restore arp settings (mode / rate / oct / gate / latch).
      if (keyboardArp_ != nullptr && appState.isValid())
-@@ -745,6 +853,7 @@ void AudioEngine::play()
+@@ -745,6 +856,7 @@ void AudioEngine::play()
              if (!loopRange.contains(position))
                  transport.setPosition(loopRange.getStart());
          }
@@ -9849,7 +9992,7 @@ index 161483f..d6777e6 100644
  
          // When armed, enter via transport.record() instead of play() so TE
          // runs its native one-bar count-in: the playhead is parked at a
-@@ -791,6 +900,7 @@ void AudioEngine::stop()
+@@ -791,6 +903,7 @@ void AudioEngine::stop()
      }
  
      transport.stop(false, false, true);
@@ -9857,7 +10000,7 @@ index 161483f..d6777e6 100644
      paused = false;
  
      // Tear down any materialized song-timeline clips so the pad timeline
-@@ -1528,6 +1638,8 @@ void AudioEngine::ensureStateChildren()
+@@ -1528,6 +1641,8 @@ void AudioEngine::ensureStateChildren()
      mixerState = ensureChild(appState, kStateMixerNode);
      uiState = ensureChild(appState, kStateUiNode);
      settingsState = ensureChild(appState, kStateSettingsNode);
@@ -10274,20 +10417,21 @@ index 0000000..62b33b5
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioInPlugin)
 +};
 diff --git a/src/engine/ChannelInsertUtils.cpp b/src/engine/ChannelInsertUtils.cpp
-index 32aee2f..663e003 100644
+index 32aee2f..dfefc13 100644
 --- a/src/engine/ChannelInsertUtils.cpp
 +++ b/src/engine/ChannelInsertUtils.cpp
-@@ -1,5 +1,9 @@
+@@ -1,5 +1,10 @@
  #include "ChannelInsertUtils.h"
  
 +#include "AudioInPlugin.h"
++#include "GroupInstrument.h"
 +#include "MasterChainPlugin.h"
 +#include "MidiOutPlugin.h"
 +
  namespace ChannelInsertUtils
  {
  bool isInfrastructurePlugin(const te::Plugin* plugin)
-@@ -9,7 +13,10 @@ bool isInfrastructurePlugin(const te::Plugin* plugin)
+@@ -9,7 +14,11 @@ bool isInfrastructurePlugin(const te::Plugin* plugin)
  
      return dynamic_cast<const te::VolumeAndPanPlugin*>(plugin) != nullptr
          || dynamic_cast<const te::LevelMeterPlugin*>(plugin) != nullptr
@@ -10295,15 +10439,17 @@ index 32aee2f..663e003 100644
 +        || dynamic_cast<const te::AuxSendPlugin*>(plugin) != nullptr
 +        || dynamic_cast<const MasterChainPlugin*>(plugin) != nullptr
 +        || dynamic_cast<const DepthPlugin*>(plugin) != nullptr
++        || GroupInstrument::isHelper(plugin)
 +        || dynamic_cast<const AnalyserTapPlugin*>(plugin) != nullptr;
  }
  
  int insertionIndex(const te::PluginList& list)
-@@ -17,13 +24,50 @@ int insertionIndex(const te::PluginList& list)
+@@ -17,13 +26,51 @@ int insertionIndex(const te::PluginList& list)
      const auto plugins = list.getPlugins();
      for (int i = 0; i < plugins.size(); ++i)
      {
 -        if (isInfrastructurePlugin(plugins[i].get()))
++        if (GroupInstrument::isHelper(plugins[i].get())) continue;
 +        // An analyzer tap belongs to the EQ before it, so new effects go behind it.
 +        if (isInfrastructurePlugin(plugins[i].get())
 +            && dynamic_cast<const AnalyserTapPlugin*>(plugins[i].get()) == nullptr)
@@ -10328,7 +10474,7 @@ index 32aee2f..663e003 100644
 +{
 +    const auto plugins = list.getPlugins();
 +    int i = 0;
-+    while (i < plugins.size() && isMidiEffect(plugins[i].get()))
++    while (i < plugins.size() && (isMidiEffect(plugins[i].get()) || dynamic_cast<const GroupInPlugin*>(plugins[i].get()) != nullptr))
 +        ++i;
 +    return i;
 +}
@@ -10351,7 +10497,7 @@ index 32aee2f..663e003 100644
  te::EqualiserPlugin* findEqualiser(const te::PluginList& list)
  {
      for (auto* plugin : list.getPlugins())
-@@ -35,3 +79,55 @@ te::EqualiserPlugin* findEqualiser(const te::PluginList& list)
+@@ -35,3 +82,55 @@ te::EqualiserPlugin* findEqualiser(const te::PluginList& list)
      return nullptr;
  }
  }
@@ -10438,15 +10584,16 @@ index af30b3e..591860b 100644
  }
 diff --git a/src/engine/ChannelRouting.cpp b/src/engine/ChannelRouting.cpp
 new file mode 100644
-index 0000000..879563d
+index 0000000..d50bcf0
 --- /dev/null
 +++ b/src/engine/ChannelRouting.cpp
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,336 @@
 +#include "ChannelRouting.h"
 +
 +#include "AudioEngine.h"
 +#include "AudioInPlugin.h"
 +#include "ChannelInsertUtils.h"
++#include "GroupInstrument.h"
 +#include "GroupManager.h"
 +#include "MidiClock.h"
 +#include "MidiOutPlugin.h"
@@ -10497,6 +10644,7 @@ index 0000000..879563d
 +        o->setProperty("midi_out", out != nullptr ? out->device() : juce::String());
 +        o->setProperty("out_channel", out != nullptr ? out->channel() : 1);
 +        juce::StringArray outs { "" };
++        if (auto* folder = engine_.getSampler().getFolder(); folder != nullptr && GroupInstrument::find(folder->pluginList) != nullptr) outs.add(GroupInstrument::kDevice);
 +        outs.addArray(MidiOutHub::devices());
 +        if (out != nullptr) outs.addIfNotAlreadyThere(out->device());
 +
@@ -10599,7 +10747,7 @@ index 0000000..879563d
 +    auto* track = focus.track();
 +    auto& undo = engine_.getUndoManager();
 +    auto* now = MidiOutPlugin::find(track->pluginList);
-+    const auto name = "MIDI: " + MidiClock::shortName(device);
++    const auto name = device == GroupInstrument::kDevice ? juce::String("Notes") : "MIDI: " + MidiClock::shortName(device);
 +    if (device.isEmpty())
 +    {
 +        if (now == nullptr) return;
@@ -10971,6 +11119,302 @@ index 0000000..52187ad
 +
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DynamicsPlugin)
 +};
+diff --git a/src/engine/GroupInstrument.cpp b/src/engine/GroupInstrument.cpp
+new file mode 100644
+index 0000000..d2aca21
+--- /dev/null
++++ b/src/engine/GroupInstrument.cpp
+@@ -0,0 +1,175 @@
++#include "GroupInstrument.h"
++
++#include "AudioEngine.h"
++#include "ChannelInsertUtils.h"
++#include "ChannelRouting.h"
++#include "MidiOutPlugin.h"
++#include "SoundFocus.h"
++#include "commands/ClearPadInstrumentCommand.h"
++#include "commands/RemovePluginCommand.h"
++#include "commands/SetPadInstrumentCommand.h"
++
++void GroupNotes::Way::add(const juce::MidiMessage& m, double at) noexcept
++{
++    const juce::SpinLock::ScopedLockType l(lock_);
++    if (used_ < static_cast<int>(items_.size())) items_[static_cast<size_t>(used_++)] = { m, at };
++}
++
++void GroupNotes::Way::take(te::MidiMessageArray& to) noexcept
++{
++    const juce::SpinLock::ScopedLockType l(lock_);
++    for (int i = 0; i < used_; ++i) to.addMidiMessage(items_[static_cast<size_t>(i)].first, juce::jmax(0.0, items_[static_cast<size_t>(i)].second), te::MPESourceID {});
++    used_ = 0;
++    to.sortByTimestamp();
++}
++
++std::shared_ptr<GroupNotes::Way> GroupNotes::way(te::EditItemID group)
++{
++    const juce::ScopedLock l(lock_);
++    auto& w = ways_[group.getRawID()];
++    auto r = w.lock();
++    if (r == nullptr) { r = std::make_shared<Way>(); w = r; }
++    return r;
++}
++
++void GroupInPlugin::initialise(const te::PluginInitialisationInfo& info)
++{
++    if (auto* t = getOwnerTrack()) way_ = notes_->way(t->itemID);
++    if (way_ != nullptr) way_->pads.setSize(2, juce::jmax(64, info.blockSizeSamples), false, true, true);
++}
++
++void GroupInPlugin::applyToBuffer(const te::PluginRenderContext& c)
++{
++    if (way_ == nullptr) return;
++    way_->padsLength = 0;
++    if (c.destBuffer != nullptr && c.bufferNumSamples <= way_->pads.getNumSamples())
++    {
++        const int channels = c.destBuffer->getNumChannels();
++        for (int i = 0; i < 2 && channels > 0; ++i) way_->pads.copyFrom(i, 0, *c.destBuffer, juce::jmin(i, channels - 1), c.bufferStartSample, c.bufferNumSamples);
++        way_->padsLength = c.bufferNumSamples;
++        c.destBuffer->clear(c.bufferStartSample, c.bufferNumSamples);
++    }
++    if (c.bufferForMidiMessages != nullptr)
++    {
++        // The channels of the pads are summed with their notes; only what was sent on purpose counts
++        const bool panic = c.bufferForMidiMessages->isAllNotesOff;
++        c.bufferForMidiMessages->clear();
++        c.bufferForMidiMessages->isAllNotesOff = panic;
++        way_->take(*c.bufferForMidiMessages);
++    }
++}
++
++void GroupMixPlugin::initialise(const te::PluginInitialisationInfo&) { if (auto* t = getOwnerTrack()) way_ = notes_->way(t->itemID); }
++
++void GroupMixPlugin::applyToBuffer(const te::PluginRenderContext& c)
++{
++    if (c.bufferForMidiMessages != nullptr) c.bufferForMidiMessages->clear();
++    if (way_ == nullptr || c.destBuffer == nullptr || way_->padsLength != c.bufferNumSamples) return;
++    for (int i = 0; i < juce::jmin(2, c.destBuffer->getNumChannels()); ++i) c.destBuffer->addFrom(i, c.bufferStartSample, way_->pads, i, 0, c.bufferNumSamples);
++    way_->padsLength = 0;
++}
++
++namespace GroupInstrument
++{
++bool isHelper(const te::Plugin* p) { return dynamic_cast<const GroupInPlugin*>(p) != nullptr || dynamic_cast<const GroupMixPlugin*>(p) != nullptr; }
++
++juce::Range<int> places(const te::PluginList& list)
++{
++    int first = -1, last = -1, i = 0;
++    for (auto* p : list.getPlugins()) { if (dynamic_cast<GroupInPlugin*>(p) != nullptr) first = i; if (dynamic_cast<GroupMixPlugin*>(p) != nullptr) last = i; ++i; }
++    return first >= 0 && last > first ? juce::Range<int>(first, last) : juce::Range<int>(-1, -1);
++}
++
++te::Plugin* find(const te::PluginList& list)
++{
++    const auto r = places(list);
++    if (r.getStart() < 0) return nullptr;
++    const auto all = list.getPlugins();
++    for (int i = r.getEnd() - 1; i > r.getStart(); --i) if (! ChannelInsertUtils::isMidiEffect(all[i].get())) return all[i].get();
++    return nullptr;
++}
++
++namespace
++{
++/** Puts ready made plugins into a list, or takes them out. */
++struct InsertCommand final : juce::UndoableAction
++{
++    InsertCommand(te::PluginList& l, te::Plugin::Ptr p, int at) : list(l), plugin(std::move(p)), index(at) {}
++    bool perform() override
++    {
++        if (parent.isValid()) { parent.addChild(plugin->state, tree, nullptr); return true; }
++        list.insertPlugin(plugin, index, nullptr);
++        parent = plugin->state.getParent();
++        tree = parent.indexOf(plugin->state);
++        return tree >= 0;
++    }
++    bool undo() override { parent.removeChild(plugin->state, nullptr); return true; }
++    int getSizeInUnits() override { return 1; }
++    te::PluginList& list;
++    te::Plugin::Ptr plugin;
++    juce::ValueTree parent;
++    const int index;
++    int tree = -1;
++};
++SamplerInstrument* padsOf(AudioEngine& e, const te::Track& folder)
++{
++    for (int g = 0; g < 8; ++g) if (auto* s = e.getSamplerForGroup(g); s != nullptr && s->getFolder() == &folder) return s;
++    return nullptr;
++}
++}
++
++bool padSends(const te::Track& t) { auto* out = MidiOutPlugin::find(t.pluginList); return out != nullptr && out->device() == kDevice; }
++
++void setPadSends(AudioEngine& e, int pad, bool on, int note)
++{
++    auto& s = e.getSampler();
++    auto* info = s.getPad(pad);
++    if (info == nullptr || info->track == nullptr || on == padSends(*info->track)) return;
++    auto& undo = e.getUndoManager();
++    if (! on) { if (auto* out = MidiOutPlugin::find(info->track->pluginList)) out->release(); undo.perform(new ClearPadInstrumentCommand(e, pad)); return; }
++    if (s.isUsed(pad)) return;                      // a pad with a sound keeps it
++    if (! undo.perform(new SetPadInstrumentCommand(e, pad, te::PluginManager::createBuiltInPluginDescription<MidiOutPlugin>()))) return;
++    if (auto* out = MidiOutPlugin::find(info->track->pluginList)) out->setDevice(kDevice, &undo);
++    if (note >= 0) s.setStepNote(pad, note);
++    s.setPadName(pad, "Notes");
++}
++
++bool load(AudioEngine& e, te::FolderTrack& folder, const juce::PluginDescription& desc)
++{
++    auto plugin = ChannelInsertUtils::createInstrument(folder.edit, desc);
++    if (plugin == nullptr) return false;
++    auto& undo = e.getUndoManager();
++    undo.beginNewTransaction("Group instrument " + desc.name);
++    auto& list = folder.pluginList;
++    auto& cache = folder.edit.getPluginCache();
++    if (auto* old = find(list))
++    {
++        const int at = list.indexOf(old);
++        undo.perform(new RemovePluginCommand(e, list, at));
++        undo.perform(new InsertCommand(list, plugin, at));
++    }
++    else
++    {
++        undo.perform(new InsertCommand(list, cache.createNewPlugin(GroupInPlugin::xmlTypeName, {}), 0));
++        undo.perform(new InsertCommand(list, plugin, 1));
++        undo.perform(new InsertCommand(list, cache.createNewPlugin(GroupMixPlugin::xmlTypeName, {}), 2));
++        if (auto* s = padsOf(e, folder); s != nullptr && s == &e.getSampler())
++            for (int i = 0; i < s->getPadCount(); ++i) if (! s->isUsed(i)) setPadSends(e, i, true, 36 + i);
++    }
++    folder.edit.restartPlayback();
++    return find(list) != nullptr;
++}
++
++void remove(AudioEngine& e, te::FolderTrack& folder)
++{
++    auto& list = folder.pluginList;
++    const auto r = places(list);
++    if (r.getStart() < 0) return;
++    auto& undo = e.getUndoManager();
++    undo.beginNewTransaction("Remove group instrument");
++    if (auto* s = padsOf(e, folder); s != nullptr && s == &e.getSampler())
++        for (int i = 0; i < s->getPadCount(); ++i) if (auto* t = s->getPad(i)->track; t != nullptr && padSends(*t)) setPadSends(e, i, false);
++    for (int i = r.getEnd(); i >= r.getStart(); --i) undo.perform(new RemovePluginCommand(e, list, i));
++    folder.edit.restartPlayback();
++}
++}
+diff --git a/src/engine/GroupInstrument.h b/src/engine/GroupInstrument.h
+new file mode 100644
+index 0000000..c56713f
+--- /dev/null
++++ b/src/engine/GroupInstrument.h
+@@ -0,0 +1,109 @@
++#pragma once
++
++#include <array>
++#include <map>
++#include <memory>
++
++#include <tracktion_engine/tracktion_engine.h>
++
++namespace te = tracktion::engine;
++class AudioEngine;
++
++/** What the pads of a group send to the instrument of the group. The channels of the
++    pads are always worked out before the one of the group, so everything arrives in
++    the same block, at its exact place in it. */
++class GroupNotes
++{
++public:
++    struct Way
++    {
++        void add(const juce::MidiMessage&, double secondsIntoBlock) noexcept;
++        /** Moves everything into the block of the group. */
++        void take(te::MidiMessageArray&) noexcept;
++        juce::AudioBuffer<float> pads;            // the sound of the pads, while the instrument works
++        int padsLength = 0;
++        std::atomic<int> readers { 0 };           // is there an instrument at all?
++    private:
++        juce::SpinLock lock_;
++        std::array<std::pair<juce::MidiMessage, double>, 512> items_;
++        int used_ = 0;
++    };
++    /** Message thread. The same one for a group as long as anybody holds it. */
++    std::shared_ptr<Way> way(te::EditItemID group);
++private:
++    juce::CriticalSection lock_;
++    std::map<juce::uint64, std::weak_ptr<Way>> ways_;
++};
++
++/** In front of the instrument of a group: takes the notes in and the sound of the pads out of its way. */
++class GroupInPlugin final : public te::Plugin
++{
++public:
++    explicit GroupInPlugin(te::PluginCreationInfo i) : te::Plugin(i) {}
++    ~GroupInPlugin() override { notifyListenersOfDeletion(); }
++    static const char* getPluginName() { return "Notes of the pads"; }
++    static inline const char* xmlTypeName = "maschinepiGroupIn";
++    juce::String getName() const override { return getPluginName(); }
++    juce::String getPluginType() override { return xmlTypeName; }
++    juce::String getShortName(int) override { return "In"; }
++    juce::String getSelectableDescription() override { return getName(); }
++    void initialise(const te::PluginInitialisationInfo&) override;
++    void deinitialise() override {}
++    int getNumOutputChannelsGivenInputs(int n) override { return juce::jmax(2, n); }
++    bool takesAudioInput() override { return true; }
++    bool takesMidiInput() override { return true; }
++    bool canBeAddedToClip() override { return false; }
++    bool needsConstantBufferSize() override { return false; }
++    void applyToBuffer(const te::PluginRenderContext&) override;
++private:
++    juce::SharedResourcePointer<GroupNotes> notes_;
++    std::shared_ptr<GroupNotes::Way> way_;
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GroupInPlugin)
++};
++
++/** Behind it: mixes the sound of the pads back in. */
++class GroupMixPlugin final : public te::Plugin
++{
++public:
++    explicit GroupMixPlugin(te::PluginCreationInfo i) : te::Plugin(i) {}
++    ~GroupMixPlugin() override { notifyListenersOfDeletion(); }
++    static const char* getPluginName() { return "Mix of the pads"; }
++    static inline const char* xmlTypeName = "maschinepiGroupMix";
++    juce::String getName() const override { return getPluginName(); }
++    juce::String getPluginType() override { return xmlTypeName; }
++    juce::String getShortName(int) override { return "Mix"; }
++    juce::String getSelectableDescription() override { return getName(); }
++    void initialise(const te::PluginInitialisationInfo&) override;
++    void deinitialise() override {}
++    int getNumOutputChannelsGivenInputs(int n) override { return juce::jmax(2, n); }
++    bool takesAudioInput() override { return true; }
++    bool takesMidiInput() override { return true; }
++    bool canBeAddedToClip() override { return false; }
++    bool needsConstantBufferSize() override { return false; }
++    void applyToBuffer(const te::PluginRenderContext&) override;
++private:
++    juce::SharedResourcePointer<GroupNotes> notes_;
++    std::shared_ptr<GroupNotes::Way> way_;
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GroupMixPlugin)
++};
++
++/** One instrument for a whole group. Every pad chooses for itself: a sound of its own as
++    ever, or only notes for the instrument of the group. */
++namespace GroupInstrument
++{
++/** The "device" of a MidiOutPlugin that means the instrument of the group. */
++inline const juce::String kDevice { "Group instrument" };
++
++te::Plugin* find(const te::PluginList& group);
++/** Its first and last place in the list, {-1, -1} without one. */
++juce::Range<int> places(const te::PluginList& group);
++bool isHelper(const te::Plugin*);
++
++/** Puts it in, in place of the one before. With the first one all empty pads become keys of it, from C1 (36) up. */
++bool load(AudioEngine&, te::FolderTrack&, const juce::PluginDescription&);
++/** Takes it out, and the pads that only had notes for it are empty again. */
++void remove(AudioEngine&, te::FolderTrack&);
++/** The chosen pad: notes for the group, or not. */
++bool padSends(const te::Track&);
++void setPadSends(AudioEngine&, int pad, bool, int note = -1);
++}
 diff --git a/src/engine/GroupManager.cpp b/src/engine/GroupManager.cpp
 index eb467f2..ca5f8c9 100644
 --- a/src/engine/GroupManager.cpp
@@ -12207,10 +12651,10 @@ index 0000000..8edec8a
 +};
 diff --git a/src/engine/MidiOutPlugin.cpp b/src/engine/MidiOutPlugin.cpp
 new file mode 100644
-index 0000000..122175e
+index 0000000..c2e6516
 --- /dev/null
 +++ b/src/engine/MidiOutPlugin.cpp
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,254 @@
 +#include "MidiOutPlugin.h"
 +
 +#include "MidiClock.h"
@@ -12396,7 +12840,11 @@ index 0000000..122175e
 +{
 +    device_.forceUpdateOfCachedValue(); channel_.forceUpdateOfCachedValue();
 +    sendChannel_ = channel();
-+    if (const int port = hub_->port(device_.get()); port != queue_->port) { silence(0); queue_->port = port; }
++    const bool toGroup = device_.get() == GroupInstrument::kDevice;
++    if (toGroup)
++        if (auto* track = getOwnerTrack(); track != nullptr && track->getParentFolderTrack() != nullptr) group_ = groups_->way(track->getParentFolderTrack()->itemID);
++    if (toGroup != toGroup_) { silence(0); toGroup_ = toGroup; }
++    if (const int port = toGroup ? -1 : hub_->port(device_.get()); port != queue_->port) { silence(0); queue_->port = port; }
 +}
 +
 +void MidiOutPlugin::restorePluginStateFromValueTree(const juce::ValueTree& v)
@@ -12405,14 +12853,20 @@ index 0000000..122175e
 +    configure();
 +}
 +
-+void MidiOutPlugin::initialise(const te::PluginInitialisationInfo&) { gate_.prepare(edit); next_ = 0; }
++void MidiOutPlugin::initialise(const te::PluginInitialisationInfo&) { gate_.prepare(edit); next_ = 0; configure(); }
++
++void MidiOutPlugin::put(const juce::MidiMessage& m, double due) noexcept
++{
++    if (! toGroup_) queue_->push(m, due);
++    else if (group_ != nullptr) group_->add(m, juce::jmax(0.0, due - block_.load(std::memory_order_relaxed)));
++}
 +
 +void MidiOutPlugin::silence(double due) noexcept
 +{
 +    due = juce::jmax(due, last_.load(std::memory_order_relaxed));
 +    for (size_t n = 0; n < held_.size(); ++n)
 +        if (const int channel = held_[n].exchange(0); channel != 0)
-+            queue_->push(juce::MidiMessage::noteOff(channel, static_cast<int>(n)), due);
++            put(juce::MidiMessage::noteOff(channel, static_cast<int>(n)), due);
 +}
 +
 +void MidiOutPlugin::applyToBuffer(const te::PluginRenderContext& c)
@@ -12422,12 +12876,13 @@ index 0000000..122175e
 +    // The blocks come in bursts, what they stand for is even: follow the clock slowly
 +    const double now = seconds(), length = c.bufferNumSamples / juce::jmax(1.0, sampleRate);
 +    if (std::abs(now - next_) > 0.05) next_ = now; else next_ += (now - next_) * 0.02;
-+    if (! c.isRendering) send(*c.bufferForMidiMessages, next_ + timeline_->delay.load(std::memory_order_relaxed));
++    if (! c.isRendering || toGroup_) send(*c.bufferForMidiMessages, next_ + timeline_->delay.load(std::memory_order_relaxed));
 +    next_ += length;
 +}
 +
 +void MidiOutPlugin::send(const te::MidiMessageArray& messages, double due) noexcept
 +{
++    block_.store(due, std::memory_order_relaxed);
 +    if (messages.isAllNotesOff) silence(due);
 +    const int channel = sendChannel_;
 +    for (const auto& m : messages)
@@ -12437,29 +12892,29 @@ index 0000000..122175e
 +        if (m.isNoteOn())
 +        {
 +            auto& held = held_[static_cast<size_t>(m.getNoteNumber())];
-+            if (const int was = held.exchange(static_cast<juce::uint8>(channel)); was != 0) queue_->push(juce::MidiMessage::noteOff(was, m.getNoteNumber()), at);
-+            queue_->push(juce::MidiMessage::noteOn(channel, m.getNoteNumber(), m.getVelocity()), at);
++            if (const int was = held.exchange(static_cast<juce::uint8>(channel)); was != 0) put(juce::MidiMessage::noteOff(was, m.getNoteNumber()), at);
++            put(juce::MidiMessage::noteOn(channel, m.getNoteNumber(), m.getVelocity()), at);
 +        }
 +        else if (m.isNoteOff())
 +        {
 +            if (const int was = held_[static_cast<size_t>(m.getNoteNumber())].exchange(0); was != 0)
-+                queue_->push(juce::MidiMessage::noteOff(was, m.getNoteNumber()), at);
++                put(juce::MidiMessage::noteOff(was, m.getNoteNumber()), at);
 +        }
 +        else if (m.isAllNotesOff() || m.isAllSoundOff()) silence(at);
 +        else if (m.isController() || m.isPitchWheel() || m.isChannelPressure() || m.isAftertouch() || m.isProgramChange())
 +        {
 +            juce::MidiMessage copy(m);
 +            copy.setChannel(channel);
-+            queue_->push(copy, at);
++            put(copy, at);
 +        }
 +    }
 +}
 diff --git a/src/engine/MidiOutPlugin.h b/src/engine/MidiOutPlugin.h
 new file mode 100644
-index 0000000..d46aa09
+index 0000000..4fefbed
 --- /dev/null
 +++ b/src/engine/MidiOutPlugin.h
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,123 @@
 +#pragma once
 +
 +#include <array>
@@ -12471,6 +12926,7 @@ index 0000000..d46aa09
 +#include <juce_audio_devices/juce_audio_devices.h>
 +#include <tracktion_engine/tracktion_engine.h>
 +
++#include "GroupInstrument.h"
 +#include "StepTrig.h"
 +
 +struct ClockTimeline;
@@ -12563,6 +13019,11 @@ index 0000000..d46aa09
 +    };
 +    void configure();
 +    void silence(double due) noexcept;
++    void put(const juce::MidiMessage&, double due) noexcept;
++    juce::SharedResourcePointer<GroupNotes> groups_;
++    std::shared_ptr<GroupNotes::Way> group_;             // in place of a device
++    std::atomic<bool> toGroup_ { false };
++    std::atomic<double> block_ { 0 };                    // when the block that is being sent begins
 +
 +    juce::CachedValue<juce::String> device_;
 +    juce::CachedValue<int> channel_;
@@ -21913,10 +22374,10 @@ index 1828ed6..7717a9d 100644
      std::optional<int> bpm;
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..d42551b
+index 0000000..118fcde
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1663 @@
+@@ -0,0 +1,1677 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/DynamicsPlugin.h"
@@ -22640,6 +23101,20 @@ index 0000000..d42551b
 +        if (links.channel) push(L, links.channel(group)); else lua_newtable(L);
 +        return 1;
 +    }
++    static int chain(lua_State* L) // chain(level [, what, slot, value]) : see page_chain.lua
++    {
++        auto& links = host(L).links_;
++        const auto level = juce::String(luaL_checkstring(L, 1));
++        if (lua_gettop(L) >= 2)
++        {
++            lua_pushboolean(L, links.chainDo && links.chainDo(level, luaL_checkstring(L, 2), static_cast<int>(luaL_optinteger(L, 3, 0)), luaL_optnumber(L, 4, 0)));
++            host(L).redraw_ = true;
++            return 1;
++        }
++        if (links.chain) push(L, links.chain(level));
++        else { auto* o = new juce::DynamicObject(); for (auto* k : { "place", "name", "group_instrument" }) o->setProperty(k, ""); o->setProperty("rows", juce::Array<juce::var>()); o->setProperty("effects", 0); o->setProperty("live", 0); push(L, juce::var(o)); }
++        return 1;
++    }
 +    static int metre(lua_State* L) // metre([key, value, all]) : see page_metre.lua
 +    {
 +        auto& links = host(L).links_;
@@ -23089,7 +23564,7 @@ index 0000000..d42551b
 +                                { "fill", fill }, { "text", text }, { "width", measure }, { "mix", mix }, { "alpha", alpha }, { "pixel", pixel }, { "glow", glow }, { nullptr, nullptr } };
 +        const luaL_Reg pi[] { { "plugin", plugin }, { "params", params }, { "base", base }, { "live", live }, { "rest", rest }, { "set", turn }, { "states", states }, { "text", value },
 +                              { "default", fresh }, { "step", step }, { "toast", toast }, { "command", command }, { "next_plugin", nextPlugin }, { "setting", setting }, { "keep", keep },
-+                              { "time", time }, { "playing", playing }, { "record", record }, { "let_go", letGo }, { "recording", recording }, { "steps", steps }, { "toggle_step", toggleStep }, { "focus", focus }, { "one", one }, { "channel", channel }, { "metre", metre }, { "arp", arp }, { "scenes", scenes }, { "midi_effects", midiEffects }, { "known", known }, { "pattern", pattern }, { "redraw", redraw }, { "animate", animate }, { nullptr, nullptr } };
++                              { "time", time }, { "playing", playing }, { "record", record }, { "let_go", letGo }, { "recording", recording }, { "steps", steps }, { "toggle_step", toggleStep }, { "focus", focus }, { "one", one }, { "channel", channel }, { "chain", chain }, { "metre", metre }, { "arp", arp }, { "scenes", scenes }, { "midi_effects", midiEffects }, { "known", known }, { "pattern", pattern }, { "redraw", redraw }, { "animate", animate }, { nullptr, nullptr } };
 +        const luaL_Reg modulation[] { { "targets", targets }, { "assign", assign }, { "release", release }, { "map", map }, { "macro", macro }, { "lfo", lfo },
 +                                      { "lfo_now", lfoNow }, { "wave", wave }, { "waves", waves }, { "rates", rates }, { "lanes", lanes }, { "lane", lane },
 +                                      { "lock", lock }, { "locks", locks }, { "unlock", unlock }, { "lane_all", laneAll }, { "lane_gap", laneGap }, { "lane_length", laneLength }, { "lane_add", laneAdd }, { "lane_curve", laneCurve },
@@ -23582,10 +24057,10 @@ index 0000000..d42551b
 +}
 diff --git a/src/script/ScriptHost.h b/src/script/ScriptHost.h
 new file mode 100644
-index 0000000..721e81d
+index 0000000..51b4bac
 --- /dev/null
 +++ b/src/script/ScriptHost.h
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,155 @@
 +#pragma once
 +
 +#include <functional>
@@ -23634,6 +24109,8 @@ index 0000000..721e81d
 +        std::function<bool(const juce::String& what, int slot, const juce::var&, const juce::var&)> changeScene;
 +        std::function<juce::var()> arp, midiEffects;           // the same for its arpeggiator
 +        std::function<void(const juce::String&, double, bool all)> setArp;
++        std::function<juce::var(const juce::String& level)> chain;
++        std::function<bool(const juce::String& level, const juce::String& what, int slot, double value)> chainDo;
 +        std::function<juce::var()> known;                       // plugins the store does not know, in its form
 +        std::function<int()> knownRevision;
 +        class PluginStore* store = nullptr;             // may be missing
@@ -52781,7 +53258,7 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..7b7ce12 100644
+index 8e77905..c4fa967 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
 @@ -1,11 +1,17 @@
@@ -52849,7 +53326,7 @@ index 8e77905..7b7ce12 100644
                    safeThis->audio.getUndoManager().beginNewTransaction();
                    safeThis->audio.getUndoManager().perform(
                        new InsertEffectPluginCommand(safeThis->audio, *targetList, desc, insertAt));
-@@ -217,31 +226,58 @@ UiHost::UiHost()
+@@ -217,31 +226,84 @@ UiHost::UiHost()
                    const auto* owner = equaliser->getOwnerTrack();
                    const juce::String channelName = owner != nullptr ? owner->getName()
                                                                       : juce::String("Master");
@@ -52870,10 +53347,43 @@ index 8e77905..7b7ce12 100644
 +              if (auto* list = resolvePluginList(safeThis->audio, *locator)) safeThis->openDynamics(*list);
 +          });
 +      });
++      const auto later = [this](std::function<void(UiHost&)> f)
++      {
++          juce::Component::SafePointer<UiHost> safeThis(this);
++          juce::MessageManager::callAsync([safeThis, f = std::move(f)] { if (safeThis != nullptr) f(*safeThis); });
++      };
++      details->setOnChainRequested([this, later]
++      {
++          auto* w = dynamic_cast<ChannelDetailsWidget*>(windowManager_.getWidget(DisplaySide::Right));
++          const auto id = w != nullptr && w->channel() != nullptr ? w->channel()->itemID : te::EditItemID();
++          later([id](UiHost& h) { if (auto* edit = h.audio.getEdit()) h.openChainFor(id.isValid() ? te::findTrackForID(*edit, id) : nullptr); });
++      });
++      auto mixer = std::make_unique<MixerWidget>(initialGroup, initialChannel);
++      mixer->onField = [this, later](const te::Track* t, int field)
++      {
++          const auto id = t != nullptr ? t->itemID : te::EditItemID();
++          later([id, field](UiHost& h)
++          {
++              auto* edit = h.audio.getEdit();
++              if (edit == nullptr) return;
++              auto* track = id.isValid() ? te::findTrackForID(*edit, id) : nullptr;
++              if (field == MixerWidget::Plugins || (field == MixerWidget::Sends && (track == nullptr || track->state.hasProperty("sendBus")))) h.openChainFor(track);
++              else if (field == MixerWidget::Eq)
++              {
++                  if (auto* w = dynamic_cast<ChannelDetailsWidget*>(h.windowManager_.getWidget(DisplaySide::Right))) w->invokeEq();
++              }
++              else if (field == MixerWidget::Sends)
++              {
++                  h.openChainFor(track);                 // makes it the chosen pad or group
++                  h.scripts_->open(track->isFolderTrack() ? "channel group" : "channel pad");
++              }
++          });
++      };
        windowManager_.open(std::move(details), DisplaySide::Right);
-       windowManager_.open(
-           std::make_unique<MixerWidget>(initialGroup, initialChannel),
-           DisplaySide::Left);
+-      windowManager_.open(
+-          std::make_unique<MixerWidget>(initialGroup, initialChannel),
+-          DisplaySide::Left);
++      windowManager_.open(std::move(mixer), DisplaySide::Left);
    };
  
 +  masterAnalysis_ = std::make_shared<juce::SharedResourcePointer<MasterAnalysis>>();
@@ -52891,11 +53401,7 @@ index 8e77905..7b7ce12 100644
            if (! event.isPressed()) return;
 +          if (event.isShift())
 +          {
-+              if (keyboardModeActive_)
-+                  hideKeyboard();
-+              windowManager_.dismissAllDialogs();
-+              windowManager_.open(std::make_unique<MasterWidget>(), DisplaySide::Left);
-+              masterPageOpen_ = true;
++              openMasterPage();
 +              event.consumed = true;
 +              return;
 +          }
@@ -52915,7 +53421,7 @@ index 8e77905..7b7ce12 100644
            }
            openMixerPair(initialGroup, initialChannel);
            event.consumed = true;
-@@ -253,23 +289,13 @@ UiHost::UiHost()
+@@ -253,23 +315,13 @@ UiHost::UiHost()
            if (! event.isPressed()) return;
            if (event.isShift())
            {
@@ -52941,7 +53447,7 @@ index 8e77905..7b7ce12 100644
            windowManager_.dismissAllDialogs();
            openSamplingWorkflow();
            event.consumed = true;
-@@ -279,7 +305,7 @@ UiHost::UiHost()
+@@ -279,7 +331,7 @@ UiHost::UiHost()
    inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "arranger",
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
@@ -52950,7 +53456,7 @@ index 8e77905..7b7ce12 100644
            windowManager_.dismissAllDialogs();
            windowManager_.open(std::make_unique<ArrangerWidget>(), DisplaySide::Left);
            event.consumed = true;
-@@ -389,11 +415,6 @@ UiHost::UiHost()
+@@ -389,11 +441,6 @@ UiHost::UiHost()
            if (keyboardModeActive_)
            {
                pw->navigateChannel(dir);
@@ -52962,7 +53468,7 @@ index 8e77905..7b7ce12 100644
                updateKeyboardWidget();
                windowManager_.refreshBars();
                event.consumed = true;
-@@ -410,38 +431,36 @@ UiHost::UiHost()
+@@ -410,38 +457,36 @@ UiHost::UiHost()
            event.consumed = before != windowManager_.getWidget(DisplaySide::Left);
        });
  
@@ -53027,7 +53533,7 @@ index 8e77905..7b7ce12 100644
            event.consumed = true;
        });
  
-@@ -450,30 +469,7 @@ UiHost::UiHost()
+@@ -450,30 +495,7 @@ UiHost::UiHost()
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
  
@@ -53059,7 +53565,7 @@ index 8e77905..7b7ce12 100644
            event.consumed = true;
        });
  
-@@ -486,10 +482,7 @@ UiHost::UiHost()
+@@ -486,10 +508,7 @@ UiHost::UiHost()
    inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "keyboard",
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
@@ -53071,7 +53577,7 @@ index 8e77905..7b7ce12 100644
            event.consumed = true;
        });
  
-@@ -533,38 +526,25 @@ UiHost::UiHost()
+@@ -533,38 +552,25 @@ UiHost::UiHost()
            event.consumed = true;
        });
  
@@ -53121,7 +53627,7 @@ index 8e77905..7b7ce12 100644
            event.consumed = true;
        });
  
-@@ -580,6 +560,9 @@ UiHost::UiHost()
+@@ -580,6 +586,9 @@ UiHost::UiHost()
            const int padIndex = event.padIndex();
            if (padIndex < 0) return;
            const bool pressed = event.isPressed();
@@ -53131,7 +53637,7 @@ index 8e77905..7b7ce12 100644
            const bool shift = event.isShift();
            if (padIndex >= HardwareConstants::kPadCount)
                return;
-@@ -596,33 +579,34 @@ UiHost::UiHost()
+@@ -596,33 +605,34 @@ UiHost::UiHost()
  
                if (padIndex >= 12)
                {
@@ -53177,7 +53683,7 @@ index 8e77905..7b7ce12 100644
                            + stepLabel + "  (" + rangeLabel + ")");
                }
                return;
-@@ -633,23 +617,26 @@ UiHost::UiHost()
+@@ -633,23 +643,26 @@ UiHost::UiHost()
                return;
            }
  
@@ -53214,7 +53720,7 @@ index 8e77905..7b7ce12 100644
            if (! pressed && pitch < 0)
            {
                event.consumed = true;
-@@ -693,27 +680,10 @@ UiHost::UiHost()
+@@ -693,27 +706,10 @@ UiHost::UiHost()
            if (pressed)
                keyboardHeldPitches_[static_cast<size_t>(padIndex)] = pitch;
  
@@ -53246,7 +53752,7 @@ index 8e77905..7b7ce12 100644
  
            if (keyboardWidgetPtr_ != nullptr)
                keyboardWidgetPtr_->setPadFlashed(padIndex, pressed, velocity);
-@@ -722,39 +692,30 @@ UiHost::UiHost()
+@@ -722,39 +718,30 @@ UiHost::UiHost()
            // when recordArmed + transport is playing. Press captures the
            // start beat + pitch + velocity; release computes the length
            // and commits the note. Skipped during count-in (no capture
@@ -53297,7 +53803,7 @@ index 8e77905..7b7ce12 100644
                    {
                        double length = beatInClip - pending.startBeat;
                        if (length <= 0)
-@@ -786,24 +747,12 @@ UiHost::UiHost()
+@@ -786,24 +773,12 @@ UiHost::UiHost()
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
  
@@ -53328,7 +53834,7 @@ index 8e77905..7b7ce12 100644
            event.consumed = true;
        });
  
-@@ -865,6 +814,21 @@ UiHost::UiHost()
+@@ -865,6 +840,21 @@ UiHost::UiHost()
            {
                auto dialog = std::make_unique<SettingsDialog>();
                dialog->setDismissCallback([this]() { windowManager_.dismissDialog(); });
@@ -53350,7 +53856,7 @@ index 8e77905..7b7ce12 100644
                windowManager_.showDialog(std::move(dialog));
            }
            event.consumed = true;
-@@ -895,14 +859,14 @@ UiHost::UiHost()
+@@ -895,14 +885,14 @@ UiHost::UiHost()
                if (padIndex >= 0 && padIndex < static_cast<int>(snapshots.size()))
                {
                    pads.selectPad(snapshots[static_cast<size_t>(padIndex)].id);
@@ -53367,7 +53873,7 @@ index 8e77905..7b7ce12 100644
            {
                if (pw->isStepModeActive())
                {
-@@ -951,8 +915,8 @@ UiHost::UiHost()
+@@ -951,8 +941,8 @@ UiHost::UiHost()
            // the transport reports playing but we must not capture yet.
            if (audio.isRecordArmed() && audio.isPlaying() && !audio.isCountingIn())
            {
@@ -53378,7 +53884,7 @@ index 8e77905..7b7ce12 100644
                int stepIndex = static_cast<int>(std::round(playhead)) % stepCount;
                if (stepIndex < 0) stepIndex += stepCount;
                const int patternIndex = pads.getActivePatternIndex();
-@@ -961,6 +925,7 @@ UiHost::UiHost()
+@@ -961,6 +951,7 @@ UiHost::UiHost()
                                     juce::jlimit(midi::kVelocityLiveMin, midi::kVelocityMax, static_cast<int>(velocity * 127.0f)));
            }
  
@@ -53386,7 +53892,7 @@ index 8e77905..7b7ce12 100644
            pads.trigger(padIndex, velocity);
            event.consumed = true;
        });
-@@ -983,10 +948,7 @@ UiHost::UiHost()
+@@ -983,10 +974,7 @@ UiHost::UiHost()
            auto& pads = audio.getSampler();
  
            if (!padIndex.has_value())
@@ -53397,7 +53903,7 @@ index 8e77905..7b7ce12 100644
  
            const int index = *padIndex;
            auto snapshots = pads.getPadsSnapshot(
-@@ -995,39 +957,12 @@ UiHost::UiHost()
+@@ -995,39 +983,12 @@ UiHost::UiHost()
                return;
  
            pads.selectPad(snapshots[static_cast<size_t>(index)].id);
@@ -53438,7 +53944,7 @@ index 8e77905..7b7ce12 100644
  
    // Default bindings for transport control
    auto bindTransportActions = [this]() {
-@@ -1356,11 +1291,21 @@ UiHost::UiHost()
+@@ -1356,11 +1317,21 @@ UiHost::UiHost()
    control.setButtonActive("tapMetro", true);
    control.endLedBatch();
  
@@ -53460,7 +53966,7 @@ index 8e77905..7b7ce12 100644
    setWantsKeyboardFocus(true);
    grabKeyboardFocus();
  }
-@@ -1368,6 +1313,11 @@ UiHost::UiHost()
+@@ -1368,6 +1339,11 @@ UiHost::UiHost()
  UiHost::~UiHost()
  {
    audio.removeListener(this);
@@ -53472,7 +53978,7 @@ index 8e77905..7b7ce12 100644
  
    // 1. Stop the display/bar refresh timer first. After this point no more
    //    display frames or LED writes originate from the message thread.
-@@ -1376,6 +1326,8 @@ UiHost::~UiHost()
+@@ -1376,6 +1352,8 @@ UiHost::~UiHost()
    // 2. Detach input sources so nothing can post events into a dying host.
    keyboardInput.stop();
    midiInput.stop();
@@ -53481,7 +53987,7 @@ index 8e77905..7b7ce12 100644
  
    // 3. Clear the MK3 displays to black — visible shutdown signal, bounded
    //    by libusb's two bulk-transfer timeouts (~2 s worst case). LEDs stay in
-@@ -1392,6 +1344,9 @@ UiHost::~UiHost()
+@@ -1392,6 +1370,9 @@ UiHost::~UiHost()
  
  void UiHost::editAboutToBeReplaced()
  {
@@ -53491,7 +53997,7 @@ index 8e77905..7b7ce12 100644
    windowManager_.notifyEditAboutToBeReplaced();
    notifyStashedWidgets(true);
  }
-@@ -1399,17 +1354,26 @@ void UiHost::editAboutToBeReplaced()
+@@ -1399,17 +1380,26 @@ void UiHost::editAboutToBeReplaced()
  void UiHost::editReplaced()
  {
    windowManager_.notifyEditReplaced();
@@ -53518,7 +54024,7 @@ index 8e77905..7b7ce12 100644
  }
  
  void UiHost::notifyStashedWidgets(bool beforeReplacement)
-@@ -1425,7 +1389,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
+@@ -1425,7 +1415,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
        audioRecorderStashLeft_.get(),
        audioRecorderStashRight_.get(),
        sliceDetailsStashRight_.get(),
@@ -53529,10 +54035,18 @@ index 8e77905..7b7ce12 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,8 +1440,79 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,8 +1466,87 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
++void UiHost::openMasterPage()
++{
++    if (keyboardModeActive_) hideKeyboard();
++    windowManager_.dismissAllDialogs();
++    windowManager_.open(std::make_unique<MasterWidget>(), DisplaySide::Left);
++    masterPageOpen_ = true;
++}
++
 +void UiHost::setupExternalMidi()
 +{
 +  // Tracks are addressed by ItemID, not pointer: a project load can delete the
@@ -53609,7 +54123,7 @@ index 8e77905..7b7ce12 100644
      const double callbackStarted = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
      double updateFinished = callbackStarted;
-@@ -1528,6 +1565,9 @@ void UiHost::timerCallback()
+@@ -1528,6 +1599,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -53619,7 +54133,7 @@ index 8e77905..7b7ce12 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -1643,7 +1683,7 @@ void UiHost::showSampleBrowser()
+@@ -1643,7 +1717,7 @@ void UiHost::showSampleBrowser()
      sampleBrowser_->setSelectLabels("Load", "Open");
      sampleBrowser_->setPathDisplayName("samples");
      sampleBrowser_->setDefaultRootDirectory(DataPaths::getSamplesDir());
@@ -53628,7 +54142,7 @@ index 8e77905..7b7ce12 100644
      sampleBrowser_->setOnBrowseModeChanged([this](SampleBrowserComponent::BrowseMode mode)
      {
          audio.getUiState().setProperty(
-@@ -1665,15 +1705,11 @@ void UiHost::showSampleBrowser()
+@@ -1665,15 +1739,11 @@ void UiHost::showSampleBrowser()
          {
              if (safeThis == nullptr)
                  return;
@@ -53649,7 +54163,7 @@ index 8e77905..7b7ce12 100644
          });
      });
      sampleBrowser_->setOnCancel([safeThis]() mutable
-@@ -1715,8 +1751,31 @@ void UiHost::showSampleBrowser()
+@@ -1715,8 +1785,31 @@ void UiHost::showSampleBrowser()
                                             : SampleBrowserComponent::BrowseMode::Folders);
      sampleBrowser_->setSampleIndex(sampleIndexer_->snapshot());
      sampleBrowser_->setScanning(sampleIndexer_->isScanning());
@@ -53681,7 +54195,7 @@ index 8e77905..7b7ce12 100644
  }
  
  void UiHost::hideSampleBrowser()
-@@ -1724,14 +1783,20 @@ void UiHost::hideSampleBrowser()
+@@ -1724,14 +1817,20 @@ void UiHost::hideSampleBrowser()
      if (sampleBrowser_ == nullptr)
          return;
  
@@ -53702,7 +54216,7 @@ index 8e77905..7b7ce12 100644
      grabKeyboardFocus();
  }
  
-@@ -1980,9 +2045,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
+@@ -1980,9 +2079,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
      details->setOnSetInstrumentRequested([this](int padIndex) {
          showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
              [this, padIndex](const juce::PluginDescription& desc) {
@@ -53714,7 +54228,7 @@ index 8e77905..7b7ce12 100644
              });
      });
      details->setOnClearInstrumentRequested([this](int padIndex) {
-@@ -2163,6 +2227,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2163,6 +2261,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
          return;
      }
  
@@ -53722,7 +54236,7 @@ index 8e77905..7b7ce12 100644
      showSampleBrowser();
  
      // Override the file-chosen callback to load onto the specific pad
-@@ -2187,9 +2252,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2187,9 +2286,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
                                 : juce::String("Could not add layer"));
                      return;
                  }
@@ -53734,7 +54248,7 @@ index 8e77905..7b7ce12 100644
                  safeThis->windowManager_.showToast(DisplaySide::Left, ToastKind::Success,
                      "Pad " + juce::String(padId + 1) + ": "
                          + file.getFileNameWithoutExtension());
-@@ -2283,6 +2347,7 @@ void UiHost::openFilePreviewOnRight()
+@@ -2283,6 +2381,7 @@ void UiHost::openFilePreviewOnRight()
      rawPreview->setOnRenameRequested([browser](const juce::File& file) {
          browser->beginRename(file);
      });
@@ -53742,7 +54256,7 @@ index 8e77905..7b7ce12 100644
      rawPreview->setOnDeleteRequested([this, browser](const juce::File& file) {
          pushDeleteConfirm(file, browser);
      });
-@@ -2318,7 +2383,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
+@@ -2318,7 +2417,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
  {
      showOptionDialog(
          "Load Project",
@@ -53751,7 +54265,7 @@ index 8e77905..7b7ce12 100644
          {
              OptionDialogComponent::Button{
                  .label = "Load",
-@@ -2381,6 +2446,7 @@ void UiHost::dismissFileDialog()
+@@ -2381,6 +2480,7 @@ void UiHost::dismissFileDialog()
  std::unique_ptr<PatternWidget> UiHost::createPatternWidget()
  {
      auto widget = std::make_unique<PatternWidget>();
@@ -53759,7 +54273,7 @@ index 8e77905..7b7ce12 100644
      widget->setOnPianoRollRequested(
          [this]() { openPianoRollForSelectedChannel(); });
      return widget;
-@@ -2396,27 +2462,11 @@ void UiHost::openPianoRollForSelectedChannel()
+@@ -2396,27 +2496,11 @@ void UiHost::openPianoRollForSelectedChannel()
      if (pattern == nullptr)
          return;
  
@@ -53792,7 +54306,7 @@ index 8e77905..7b7ce12 100644
  
      if (midiClip == nullptr)
          return;
-@@ -2442,72 +2492,54 @@ void UiHost::enterKeyboardMode()
+@@ -2442,72 +2526,54 @@ void UiHost::enterKeyboardMode()
      if (keyboardModeActive_) return;
      keyboardModeActive_ = true;
      updateKeyboardLed();
@@ -53899,7 +54413,7 @@ index 8e77905..7b7ce12 100644
  void UiHost::exitKeyboardMode()
  {
      if (!keyboardModeActive_) return;
-@@ -2516,28 +2548,195 @@ void UiHost::exitKeyboardMode()
+@@ -2516,28 +2582,195 @@ void UiHost::exitKeyboardMode()
      updateKeyboardLed();
      updateFixedVelocityLed();
  
@@ -54110,7 +54624,7 @@ index 8e77905..7b7ce12 100644
  }
  
  void UiHost::emergencyPanic()
-@@ -2554,33 +2753,67 @@ void UiHost::emergencyPanic()
+@@ -2554,33 +2787,67 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -54193,7 +54707,7 @@ index 8e77905..7b7ce12 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,8 +2831,9 @@ void UiHost::updateModeLeds()
+@@ -2598,8 +2865,9 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
@@ -54205,7 +54719,7 @@ index 8e77905..7b7ce12 100644
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
      if (signature == lastModeLedSignature_ && ++modeLedRefreshTicks_ < 60)
-@@ -2617,7 +2851,7 @@ void UiHost::updateModeLeds()
+@@ -2617,7 +2885,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -54214,7 +54728,7 @@ index 8e77905..7b7ce12 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2625,10 +2859,10 @@ void UiHost::updateModeLeds()
+@@ -2625,10 +2893,10 @@ void UiHost::updateModeLeds()
      setLeftModeLed("arranger", "arranger");
  
      control.setButtonBrightness("keyboard",
@@ -54227,7 +54741,7 @@ index 8e77905..7b7ce12 100644
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
  
-@@ -2637,6 +2871,7 @@ void UiHost::updateModeLeds()
+@@ -2637,6 +2905,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -54235,7 +54749,7 @@ index 8e77905..7b7ce12 100644
      control.endLedBatch();
  }
  
-@@ -2651,6 +2886,7 @@ void UiHost::updateFixedVelocityLed()
+@@ -2651,6 +2920,7 @@ void UiHost::updateFixedVelocityLed()
          (fixedVelocity_ || sixteenVelocities_)
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
@@ -54243,7 +54757,7 @@ index 8e77905..7b7ce12 100644
  }
  
  juce::String UiHost::describeCurrentPadSource() const
-@@ -2658,38 +2894,14 @@ juce::String UiHost::describeCurrentPadSource() const
+@@ -2658,38 +2928,14 @@ juce::String UiHost::describeCurrentPadSource() const
      // Legacy helper — the widget now reads slot info directly from the bank
      // via updateKeyboardWidget. Kept for other call sites that may still
      // want a source label.
@@ -54286,7 +54800,7 @@ index 8e77905..7b7ce12 100644
  }
  
  void UiHost::togglePluginEditor()
-@@ -2703,18 +2915,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2949,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -54307,7 +54821,7 @@ index 8e77905..7b7ce12 100644
          return;
      }
  
-@@ -2753,6 +2958,12 @@ public:
+@@ -2753,6 +2992,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -54321,7 +54835,7 @@ index 8e77905..7b7ce12 100644
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..90077b0 100644
+index 5b64b5f..8de48da 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
 @@ -1,14 +1,20 @@
@@ -54411,7 +54925,7 @@ index 5b64b5f..90077b0 100644
    void exitKeyboardMode();
    std::unique_ptr<PatternWidget> createPatternWidget();
    void openPianoRollForSelectedChannel();
-@@ -103,10 +146,59 @@ private:
+@@ -103,10 +146,65 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -54449,6 +54963,12 @@ index 5b64b5f..90077b0 100644
 +  void loadFromStore(const juce::String& id);
 +  juce::var knownPlugins() const;
 +  te::AudioTrack* sendOnShow();
++  te::PluginList* chainList(const juce::String& level);   // UiHostChain.cpp
++  juce::var chainState(const juce::String& level);
++  bool chainDo(const juce::String& level, const juce::String& what, int slot, double value);
++  void openChainFor(const te::Track*);
++  void openMasterPage();
++  juce::String browserInto_;             // the level of the chain that the browser is filling
 +  void openSend(int index);
 +  juce::var sceneState();
 +  bool changeScene(const juce::String& what, int slot, const juce::var&, const juce::var&);
@@ -54472,7 +54992,7 @@ index 5b64b5f..90077b0 100644
  
    // Plugin-editor toggle: pluginInstance button opens the active keyboard
    // plugin's UI on the Left panel; pressing again closes it.
-@@ -116,8 +208,6 @@ private:
+@@ -116,8 +214,6 @@ private:
  
    // Arpeggiator controls wired to the noteRepeatArp button.
    void toggleArp();
@@ -54481,7 +55001,7 @@ index 5b64b5f..90077b0 100644
  
    // Piano-roll toggle: navPush in keyboard mode opens the piano roll for
    // the selected instrument channel; navPush again closes it.
-@@ -182,6 +272,14 @@ private:
+@@ -182,6 +278,14 @@ private:
    // and later Browser presses cannot dereference a stale component.
    juce::Component::SafePointer<SampleBrowserComponent> sampleBrowser_;
    std::unique_ptr<Widget> sampleBrowserStashLeft_;
@@ -54496,12 +55016,265 @@ index 5b64b5f..90077b0 100644
    std::unique_ptr<SampleIndexer> sampleIndexer_;
    std::unique_ptr<OptionDialogComponent> optionDialog;
    juce::Image frameBuffer_;
+diff --git a/src/ui/UiHostChain.cpp b/src/ui/UiHostChain.cpp
+new file mode 100644
+index 0000000..98f531f
+--- /dev/null
++++ b/src/ui/UiHostChain.cpp
+@@ -0,0 +1,247 @@
++// The page CHAIN: what the sound of a pad, a group, the master or a send goes through,
++// in order, like the plugin list of a Maschine. Every part can be switched off by itself,
++// or all effects of a level together.
++#include "UiHost.h"
++
++#include "../engine/AudioInPlugin.h"
++#include "../engine/ChannelInsertUtils.h"
++#include "../engine/ChannelRouting.h"
++#include "../engine/DynamicsPlugin.h"
++#include "../engine/GroupInstrument.h"
++#include "../engine/GroupManager.h"
++#include "../engine/MasterChainPlugin.h"
++#include "../engine/MidiOutPlugin.h"
++#include "../engine/RelayPlugin.h"
++#include "../engine/RoundRobinMidiPlugin.h"
++#include "../engine/SoundFocus.h"
++#include "../engine/StepFxPlugin.h"
++#include "../engine/commands/RemovePluginCommand.h"
++#include "../engine/commands/SetPadInstrumentCommand.h"
++
++namespace
++{
++const juce::Identifier kBypassed { "fxBypassed" };   // what "All off" has switched off, so that it can come back
++struct Section { const char* name; int param; };
++constexpr std::array<Section, 3> kMaster { { { "Multiband", MasterChainPlugin::MultibandOn }, { "Colour", MasterChainPlugin::ColourOn }, { "Limiter", MasterChainPlugin::LimiterOn } } };
++}
++
++te::PluginList* UiHost::chainList(const juce::String& level)
++{
++    auto* edit = audio.getEdit();
++    if (edit == nullptr) return nullptr;
++    if (level == "master") return &edit->getMasterPluginList();
++    te::Track* t = nullptr;
++    if (level == "group") t = audio.getSampler().getFolder();
++    else if (level.startsWith("send")) t = audio.getRouting().bus(level.getTrailingIntValue() - 1);
++    else t = audio.getFocus().track();
++    return t != nullptr ? &t->pluginList : nullptr;
++}
++
++juce::var UiHost::chainState(const juce::String& level)
++{
++    auto* o = new juce::DynamicObject();
++    juce::var result(o);
++    auto& focus = audio.getFocus();
++    const auto letter = focus.place().substring(0, 1);
++    const bool sound = level == "sound", group = level == "group", master = level == "master";
++    o->setProperty("place", master ? juce::String("Master") : group ? "Group " + letter : level.startsWith("send") ? ChannelRouting::busName(level.getTrailingIntValue() - 1) : "Pad " + focus.place());
++    o->setProperty("name", sound ? focus.name() : juce::String());
++    juce::Array<juce::var> rows;
++    const auto row = [&rows](int slot, const juce::String& name, const char* kind, bool on)
++    {
++        auto* r = new juce::DynamicObject();
++        r->setProperty("slot", slot); r->setProperty("name", name); r->setProperty("kind", kind); r->setProperty("on", on);
++        rows.add(juce::var(r));
++        return r;
++    };
++    auto* list = chainList(level);
++    auto* folder = audio.getSampler().getFolder();
++    auto* groupInstrument = folder != nullptr ? GroupInstrument::find(folder->pluginList) : nullptr;
++    o->setProperty("group_instrument", groupInstrument != nullptr ? groupInstrument->getName() : juce::String());
++    int effects = 0, live = 0;
++    if (list != nullptr)
++    {
++        auto* instrument = sound ? focus.instrument() : group ? groupInstrument : nullptr;
++        if (sound && focus.isEmpty()) row(0, "Empty", "source", true);
++        if (group && instrument == nullptr) row(0, "Pads", "source", true);
++        int i = 0;
++        for (auto* p : list->getPlugins())
++        {
++            ++i;
++            if (p == nullptr || ChannelInsertUtils::isInfrastructurePlugin(p) || dynamic_cast<RoundRobinMidiPlugin*>(p) != nullptr || dynamic_cast<te::AuxReturnPlugin*>(p) != nullptr) continue;
++            if (dynamic_cast<te::SamplerPlugin*>(p) != nullptr) { if (! focus.isEmpty() && sound) row(i, focus.name(), "sample", true); continue; }
++            const bool source = p == instrument;
++            auto* out = dynamic_cast<MidiOutPlugin*>(p);
++            const char* kind = out != nullptr ? "notes" : source ? "instrument" : ChannelInsertUtils::isMidiEffect(p) ? "midi" : "effect";
++            juce::String name = p->getName();
++            if (out != nullptr) name = out->device() == GroupInstrument::kDevice ? "Notes for " + (groupInstrument != nullptr ? groupInstrument->getName() : "the group") : "Notes for " + out->device();
++            if (dynamic_cast<te::EqualiserPlugin*>(p) != nullptr) name = "EQ";
++            auto* r = row(i, name, kind, p->isEnabled());
++            r->setProperty("opens", out == nullptr && dynamic_cast<AudioInPlugin*>(p) == nullptr);
++            r->setProperty("removes", true);
++            if (juce::String(kind) == "effect" || juce::String(kind) == "midi") r->setProperty("moves", true);
++            if (juce::String(kind) == "effect") { ++effects; live += p->isEnabled() ? 1 : 0; }
++        }
++    }
++    if (master)
++        if (auto* chain = MasterChainPlugin::find(audio.getEdit()))
++            for (int k = 0; k < 3; ++k)
++            {
++                const bool on = chain->value(kMaster[static_cast<size_t>(k)].param) >= 0.5f;
++                row(-1 - k, kMaster[static_cast<size_t>(k)].name, "master", on)->setProperty("opens", true);
++                ++effects; live += on ? 1 : 0;
++            }
++    o->setProperty("rows", rows);
++    o->setProperty("effects", effects);
++    o->setProperty("live", live);
++    o->setProperty("all_off", effects > 0 && live == 0);
++    if (list != nullptr)
++        if (auto* v = list->findFirstPluginOfType<te::VolumeAndPanPlugin>()) o->setProperty("volume", v->getVolumeDb());
++    if (master)
++        if (auto* edit = audio.getEdit()) o->setProperty("volume", edit->getMasterVolumePlugin()->getVolumeDb());
++    if (sound)
++    {
++        const bool sends = focus.track() != nullptr && GroupInstrument::padSends(*focus.track());
++        o->setProperty("plays", sends ? "group" : focus.isEmpty() ? "" : "own");
++        if (focus.hasInstrument()) o->setProperty("note", audio.getSampler().getStepNote(juce::jmax(0, focus.index())));
++    }
++    return result;
++}
++
++bool UiHost::chainDo(const juce::String& level, const juce::String& what, int slot, double value)
++{
++    auto* list = chainList(level);
++    auto* edit = audio.getEdit();
++    if (list == nullptr || edit == nullptr) return false;
++    auto& undo = audio.getUndoManager();
++    auto* chain = level == "master" ? MasterChainPlugin::find(edit) : nullptr;
++    const auto plugins = list->getPlugins();
++    auto* p = slot > 0 && slot <= plugins.size() ? plugins[slot - 1].get() : nullptr;
++    const auto section = [&](int s) { return kMaster[static_cast<size_t>(juce::jlimit(0, 2, -1 - s))].param; };
++
++    if (what == "toggle")
++    {
++        undo.beginNewTransaction("Bypass");
++        if (slot < 0 && chain != nullptr) { chain->set(section(slot), chain->value(section(slot)) >= 0.5f ? 0.0f : 1.0f); return true; }
++        if (p == nullptr) return false;
++        if (p->isEnabled()) if (auto* out = dynamic_cast<MidiOutPlugin*>(p)) out->release();
++        p->setEnabled(! p->isEnabled());
++        return true;
++    }
++    if (what == "all")
++    {
++        // Off: remember which ones were on. On: those come back, or all of them if nothing is known.
++        undo.beginNewTransaction("Bypass all effects");
++        juce::StringArray was;
++        std::vector<te::Plugin*> effects;
++        for (auto* x : plugins)
++            if (x != nullptr && ! ChannelInsertUtils::isInfrastructurePlugin(x) && ! ChannelInsertUtils::isMidiEffect(x) && dynamic_cast<te::SamplerPlugin*>(x) == nullptr
++                && dynamic_cast<RoundRobinMidiPlugin*>(x) == nullptr && dynamic_cast<te::AuxReturnPlugin*>(x) == nullptr && dynamic_cast<MidiOutPlugin*>(x) == nullptr && dynamic_cast<AudioInPlugin*>(x) == nullptr
++                && x != (level == "sound" ? audio.getFocus().instrument() : level == "group" ? GroupInstrument::find(*list) : nullptr)) effects.push_back(x);
++        for (auto* x : effects) if (x->isEnabled()) was.add(x->itemID.toString());
++        if (chain != nullptr) for (int k = 0; k < 3; ++k) if (chain->value(section(-1 - k)) >= 0.5f) was.add("master" + juce::String(k));
++        auto state = list->state;
++        const bool off = ! was.isEmpty();
++        juce::StringArray back;
++        if (! off) back.addTokens(state[kBypassed].toString(), " ", {});
++        back.removeEmptyStrings();
++        for (auto* x : effects) x->setEnabled(! off && (back.isEmpty() || back.contains(x->itemID.toString())));
++        if (chain != nullptr) for (int k = 0; k < 3; ++k) chain->set(section(-1 - k), ! off && (back.isEmpty() || back.contains("master" + juce::String(k))) ? 1.0f : 0.0f);
++        state.setProperty(kBypassed, off ? was.joinIntoString(" ") : juce::String(), nullptr);
++        return true;
++    }
++    if (what == "open")
++    {
++        if (slot < 0)
++        {
++            juce::Component::SafePointer<UiHost> safe(this);
++            juce::MessageManager::callAsync([safe] { if (safe != nullptr) { safe->closeScripts(); safe->openMasterPage(); } });
++            return true;
++        }
++        if (p == nullptr) return false;
++        if (auto* eq = dynamic_cast<te::EqualiserPlugin*>(p))
++        {
++            const auto id = eq->itemID;
++            const auto name = chainState(level)["place"].toString();
++            juce::Component::SafePointer<UiHost> safe(this);
++            juce::MessageManager::callAsync([safe, id, name, level]
++            {
++                if (safe == nullptr) return;
++                safe->closeScripts();
++                if (auto* l = safe->chainList(level)) if (auto* q = ChannelInsertUtils::findEqualiser(*l); q != nullptr && q->itemID == id) safe->openEqualiser(*q, name);
++            });
++            return true;
++        }
++        showInScripts(*p);
++        return true;
++    }
++    if (what == "remove")
++    {
++        if (p == nullptr) return false;
++        if (level == "group" && p == GroupInstrument::find(*list)) { GroupInstrument::remove(audio, *audio.getSampler().getFolder()); return true; }
++        if (level == "sound" && p == audio.getFocus().instrument()) return audio.getFocus().clear();
++        if (auto* out = dynamic_cast<MidiOutPlugin*>(p)) out->release();
++        undo.beginNewTransaction("Remove " + p->getName());
++        return undo.perform(new RemovePluginCommand(audio, *list, slot - 1));
++    }
++    if (what == "move")
++    {
++        // One place on among its own kind: MIDI effects stay in front of the sound, effects behind it
++        if (p == nullptr) return false;
++        const bool midi = ChannelInsertUtils::isMidiEffect(p);
++        const int way = value > 0 ? 1 : -1;
++        auto* instrument = level == "sound" ? audio.getFocus().instrument() : level == "group" ? GroupInstrument::find(*list) : nullptr;
++        for (int i = slot - 1 + way; juce::isPositiveAndBelow(i, plugins.size()); i += way)
++        {
++            auto* x = plugins[i].get();
++            if (x == instrument || dynamic_cast<te::SamplerPlugin*>(x) != nullptr || GroupInstrument::isHelper(x)) return false;
++            if (ChannelInsertUtils::isInfrastructurePlugin(x) || dynamic_cast<RoundRobinMidiPlugin*>(x) != nullptr) { if (way > 0) return false; continue; }
++            if (ChannelInsertUtils::isMidiEffect(x) != midi) return false;
++            undo.beginNewTransaction("Move " + p->getName());
++            auto parent = p->state.getParent();
++            parent.moveChild(parent.indexOf(p->state), parent.indexOf(x->state), &undo);
++            return true;
++        }
++        return false;
++    }
++    if (what == "volume")
++    {
++        const auto db = juce::jlimit(-60.0f, 6.0f, static_cast<float>(value));
++        if (level == "master") edit->getMasterVolumePlugin()->setVolumeDb(db);
++        else if (auto* v = list->findFirstPluginOfType<te::VolumeAndPanPlugin>()) v->setVolumeDb(db);
++        return true;
++    }
++    if (what == "note") { audio.getSampler().setStepNote(juce::jmax(0, audio.getFocus().index()), juce::jlimit(0, 127, juce::roundToInt(value))); return true; }
++    if (what == "plays")
++    {
++        // An empty pad becomes a key of the group's instrument, and back. A sound is never thrown away for it.
++        const int pad = juce::jmax(0, audio.getFocus().index());
++        undo.beginNewTransaction("Pad plays");
++        GroupInstrument::setPadSends(audio, pad, value > 0, 36 + pad);
++        edit->restartPlayback();
++        return true;
++    }
++    return false;
++}
++
++/** From the mixer: its channel becomes the chosen one, and its chain opens. */
++void UiHost::openChainFor(const te::Track* track)
++{
++    juce::String level = "master";
++    if (track != nullptr)
++    {
++        for (int i = 0; i < ChannelRouting::kSends; ++i) if (audio.getRouting().bus(i) == track) level = "send" + juce::String(i + 1);
++        for (int g = 0; g < GroupManager::kGroupCount && level == "master"; ++g)
++            if (auto* s = audio.getSamplerForGroup(g); s != nullptr && s->getFolder() != nullptr)
++            {
++                const bool whole = s->getFolder() == track;
++                int pad = -1;
++                for (int i = 0; i < s->getPadCount(); ++i) if (s->getPad(i)->track == track) pad = i;
++                if (! whole && pad < 0) continue;
++                if (g != audio.getGroupManager().getActiveGroupIndex()) audio.getGroupManager().recallGroup(g);
++                if (pad >= 0) audio.getFocus().choose(pad);
++                level = whole ? "group" : "sound";
++            }
++    }
++    openScripts("chain " + level);
++}
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..2218b5a
+index 0000000..ea2ba95
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,862 @@
+@@ -0,0 +1,887 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -54519,6 +55292,7 @@ index 0000000..2218b5a
 +#include "../engine/RelayPlugin.h"
 +#include "../engine/commands/InsertBuiltInPluginCommand.h"
 +#include "../engine/commands/InsertEffectPluginCommand.h"
++#include "../engine/GroupInstrument.h"
 +#include "../engine/commands/ToggleSequencerStepCommand.h"
 +
 +#include "../engine/GroupManager.h"
@@ -54534,7 +55308,7 @@ index 0000000..2218b5a
 +
 +namespace
 +{
-+bool hasNoKnobs(te::Plugin& p) { return p.getPluginType() == "maschinepiMidiOut" || p.getPluginType() == "maschinepiAudioIn"; }
++bool hasNoKnobs(te::Plugin& p) { return p.getPluginType() == "maschinepiMidiOut" || p.getPluginType() == "maschinepiAudioIn" || GroupInstrument::isHelper(&p); }
 +
 +/** Buttons that lead to another page. The script page steps aside first, so they find the usual layout. */
 +bool leadsElsewhere(const juce::String& name)
@@ -54869,7 +55643,7 @@ index 0000000..2218b5a
 +        for (auto* p : track->pluginList.getPlugins())
 +            if (p != nullptr && hasControls(*p) && (p == audio.getFocus().instrument() || dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr || dynamic_cast<StepFxPlugin*>(p) != nullptr)) r.addIfNotAlreadyThere(p);
 +    for (auto* p : edit->getMasterPluginList().getPlugins())
-+        if (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr || dynamic_cast<StepFxPlugin*>(p) != nullptr) r.addIfNotAlreadyThere(p);
++        if (dynamic_cast<te::ExternalPlugin*>(p) != nullptr || dynamic_cast<RelayPlugin*>(p) != nullptr || dynamic_cast<DynamicsPlugin*>(p) != nullptr || dynamic_cast<StepFxPlugin*>(p) != nullptr || (p != nullptr && p->itemID == scriptPluginId_ && hasControls(*p))) r.addIfNotAlreadyThere(p);
 +    return r;
 +}
 +
@@ -54945,12 +55719,19 @@ index 0000000..2218b5a
 +    };
 +    links.focus = [this]
 +    {
-+        // The browser can also be filling a send instead of the pad
++        // The browser can also be filling a send, a group or the master instead of the pad
++        if (browserInto_.isNotEmpty()) return std::pair { chainState(browserInto_)["place"].toString(), browserInto_ == "sound" ? audio.getFocus().name() : juce::String("Effects") };
 +        if (auto* t = sendOnShow()) return std::pair { t->getName(), juce::String("Effects") };
 +        return std::pair { "Pad " + audio.getFocus().place(), audio.getFocus().name() };
 +    };
 +    links.channel = [this](bool group) { return audio.getRouting().state(group); };
 +    links.setChannel = [this](bool group, const juce::String& key, const juce::var& value) { audio.getRouting().set(group, key, value); };
++    links.chain = [this](const juce::String& level) { return chainState(level); };
++    links.chainDo = [this](const juce::String& level, const juce::String& what, int slot, double value)
++    {
++        if (what == "into") { browserInto_ = level; return true; }
++        return chainDo(level, what, slot, value);
++    };
 +    links.metre = [this] { return metreState(); };
 +    links.setMetre = [this](const juce::String& key, double value, bool all) { setMetre(key, value, all); };
 +    links.scenes = [this] { return sceneState(); };
@@ -55006,7 +55787,7 @@ index 0000000..2218b5a
 +                return;
 +            }
 +            // A MIDI instrument or a microphone has no knobs of its own, what there is to set is where it comes from
-+            openScripts(name == "plugin" && scriptPlugin() == nullptr && audio.getFocus().hasInstrument() && hasNoKnobs(*audio.getFocus().instrument()) ? juce::String("channel") : name == "plugin" && e.isShift() ? juce::String("presets") : page);
++            openScripts(name == "plugin" && scriptPlugin() == nullptr && audio.getFocus().hasInstrument() && hasNoKnobs(*audio.getFocus().instrument()) ? juce::String("channel") : name == "plugin" && e.isShift() ? juce::String("presets") : name == "channelMidi" && e.isShift() ? juce::String("chain") : page);
 +        });
 +    }
 +
@@ -55024,7 +55805,7 @@ index 0000000..2218b5a
 +        if (name == "keyboard" || name == "padMode" || name == "step") return; // they see to the pages themselves
 +        if (name == "browserPlugin" && scripts_->view() == "store")
 +        {
-+            if (e.isPressed()) closeScripts();
++            if (e.isPressed()) { if (browserInto_.isNotEmpty()) openScripts("chain " + std::exchange(browserInto_, {})); else closeScripts(); }
 +            e.consumed = true;
 +            return;
 +        }
@@ -55096,6 +55877,7 @@ index 0000000..2218b5a
 +void UiHost::openPluginStore(int tab)
 +{
 +    browserOnPlugins_ = true;
++    browserInto_ = {};
 +    openScripts(tab > 0 ? "store " + juce::String(tab) : juce::String("store"));
 +}
 +
@@ -55160,6 +55942,21 @@ index 0000000..2218b5a
 +    const bool synth = id.startsWith("known:") ? found->isInstrument && !ChannelInsertUtils::isMidiEffect(*found) : entry["kind"].toString() == "synth";
 +    bool ok = false;
 +    auto* send = synth ? nullptr : sendOnShow();
++    if (browserInto_.isNotEmpty() && browserInto_ != "sound" && (! synth || browserInto_ == "group"))
++    {
++        auto* list = chainList(browserInto_);
++        const auto place = chainState(browserInto_)["place"].toString();
++        if (list == nullptr) return;
++        if (synth) ok = GroupInstrument::load(audio, *audio.getSampler().getFolder(), *found);
++        else
++        {
++            auto& undo = audio.getUndoManager();
++            undo.beginNewTransaction("Add " + found->name);
++            ok = undo.perform(new InsertEffectPluginCommand(audio, *list, *found, ChannelInsertUtils::insertionIndex(*list, *found)));
++        }
++        toast(ok ? ToastKind::Success : ToastKind::Warning, ok ? place + ": " + found->name : "Failed to load: " + found->name);
++        return;
++    }
 +    if (synth) { scriptTrackId_ = {}; ok = focus.loadInstrument(*found); }
 +    else if (send != nullptr)
 +    {
@@ -55273,6 +56070,7 @@ index 0000000..2218b5a
 +
 +void UiHost::closeScripts()
 +{
++    browserInto_ = {};
 +    if (scriptPage() != nullptr) windowManager_.close("script");
 +    if (sendOnShow() != nullptr) { scriptTrackId_ = {}; scriptPluginId_ = {}; }
 +    restoreAfterScripts();
@@ -55352,7 +56150,7 @@ index 0000000..2218b5a
 +    // scroll where there is a list, and turn what is under the mouse everywhere else.
 +    const auto id = left != nullptr ? left->describe().id : juce::String();
 +    const bool whole = sampleBrowser_ != nullptr || id == "plugin_browser" || id == "file_browser" || view == "bluetooth";
-+    const bool list = ! windowManager_.hasDialog() && (whole || view == "store" || view == "groups" || (view.isEmpty() && id == "pattern"));
++    const bool list = ! windowManager_.hasDialog() && (whole || view == "store" || view == "groups" || view == "chain" || (view.isEmpty() && id == "pattern"));
 +    const bool sideways = view.isNotEmpty() || sampleBrowser_ != nullptr;
 +    for (auto [name, on] : { std::pair { "navUp", list }, { "navDown", list }, { "navLeft", sideways }, { "navRight", sideways } })
 +        control.setNavigationLed(name, ! on ? HardwareConstants::kColorOff : whole ? HardwareConstants::kColorWhite : HardwareConstants::kColorWhiteDim);
@@ -55360,7 +56158,7 @@ index 0000000..2218b5a
 +    if (scriptPage() != nullptr && ! scriptPage()->onOne()) light("step", scripts_->stepLamp());
 +    light("mod", view == "lfo" || view == "options");
 +    light("auto", view == "auto");
-+    light("channelMidi", view == "channel");
++    light("channelMidi", view == "channel" || view == "chain");
 +    light("noteRepeatArp", view == "arp" || audio.getSampler().getArp(audio.getFocus().index()).on);
 +    light("macroSet", view == "macro" || view == "map" || view == "target");
 +}
@@ -56980,10 +57778,67 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/ui/components/ChannelStripsComponent.cpp b/src/ui/components/ChannelStripsComponent.cpp
-index 8716235..d26bd4c 100644
+index 8716235..8c99d4f 100644
 --- a/src/ui/components/ChannelStripsComponent.cpp
 +++ b/src/ui/components/ChannelStripsComponent.cpp
-@@ -145,7 +145,7 @@ public:
+@@ -76,6 +76,22 @@ public:
+         requestUiRefresh(*this);
+     }
+ 
++    void setField(int field)
++    {
++        if (field_ == field) return;
++        field_ = field;
++        repaint();
++        requestUiRefresh(*this);
++    }
++
++    void paintOverChildren(juce::Graphics& g) override
++    {
++        const std::array<const juce::Component*, 5> fields { muteIndicator_.get(), pluginsIndicator_.get(), eqIndicator_.get(), auxIndicator_.get(), &panRadial_ };
++        if (! active_ || field_ < 0 || field_ > 4) return;
++        g.setColour(UiTheme::kForeground);
++        g.drawRect(fields[static_cast<size_t>(field_)]->getBounds().expanded(1), 2);
++    }
++
+     void refreshFromState()
+     {
+         if (state_ == nullptr)
+@@ -93,6 +109,7 @@ public:
+             state_->pan.load(std::memory_order_relaxed));
+         const bool muted = state_->mute.load(std::memory_order_relaxed);
+         const int pluginCount = state_->activePlugins.load(std::memory_order_relaxed);
++        const bool eq = state_->eq.load(std::memory_order_relaxed), sends = state_->sends.load(std::memory_order_relaxed);
+ 
+         // Per-strip delta gate: when raw atomics match last tick AND the
+         // peak-hold has already decayed to its floor, the whole downstream
+@@ -106,7 +123,7 @@ public:
+             && std::abs(gainDb - lastSnapshot_.gainDb) <= kEps
+             && std::abs(panValue - lastSnapshot_.pan) <= kEps
+             && muted == lastSnapshot_.muted
+-            && pluginCount == lastSnapshot_.pluginCount;
++            && pluginCount == lastSnapshot_.pluginCount && eq == lastSnapshot_.eq && sends == lastSnapshot_.sends;
+         if (rawMatches && peakHoldAtFloor)
+             return;
+ 
+@@ -123,13 +140,13 @@ public:
+         muteIndicator_->setIndicatorState(muted);
+         pluginsIndicator_->setIndicatorState(pluginCount > 0);
+         pluginsIndicator_->setBadgeText(juce::String(pluginCount));
+-        eqIndicator_->setIndicatorState(false);
+-        auxIndicator_->setIndicatorState(false);
++        eqIndicator_->setIndicatorState(eq);
++        auxIndicator_->setIndicatorState(sends);
+ 
+         if (!gainSlider_.isMouseButtonDown())
+             gainSlider_.setValue(gainDb, juce::dontSendNotification);
+ 
+-        lastSnapshot_ = { peakRaw, rmsRaw, gainDb, panValue, muted, pluginCount };
++        lastSnapshot_ = { peakRaw, rmsRaw, gainDb, panValue, muted, pluginCount, eq, sends };
+         lastSnapshotValid_ = true;
+     }
+ 
+@@ -145,7 +162,7 @@ public:
  
          // Name header
          auto header = bounds.removeFromTop(18);
@@ -56992,6 +57847,57 @@ index 8716235..d26bd4c 100644
          g.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
          g.drawFittedText(descriptor_.name, header.reduced(4, 0),
                           juce::Justification::centredLeft, 1);
+@@ -189,6 +206,7 @@ private:
+     std::shared_ptr<MixerChannelState> state_;
+     ChannelDescriptor descriptor_;
+     bool active_ { false };
++    int field_ { -1 };
+ 
+     void updatePeakHold(float newPeakDb)
+     {
+@@ -228,6 +246,7 @@ private:
+         float pan { 0.0f };
+         bool muted { false };
+         int pluginCount { 0 };
++        bool eq { false }, sends { false };
+     };
+     Snapshot lastSnapshot_ {};
+     bool lastSnapshotValid_ { false };
+@@ -290,6 +309,12 @@ void ChannelStripsComponent::setActiveIndex(int index)
+     requestUiRefresh(*this);
+ }
+ 
++void ChannelStripsComponent::setField(int field)
++{
++    field_ = field;
++    for (auto* s : strips_) s->setField(field);
++}
++
+ void ChannelStripsComponent::setMuteModifierHeld(bool held)
+ {
+     if (muteModifierHeld_ == held)
+diff --git a/src/ui/components/ChannelStripsComponent.h b/src/ui/components/ChannelStripsComponent.h
+index 6bdfcf2..f666997 100644
+--- a/src/ui/components/ChannelStripsComponent.h
++++ b/src/ui/components/ChannelStripsComponent.h
+@@ -28,6 +28,8 @@ public:
+ 
+     void setChannels(std::vector<ChannelView> channels);
+     void setActiveIndex(int index);
++    /** What the wheel has chosen in the active strip: 0 mute, 1 plugins, 2 EQ, 3 sends, 4 pan. */
++    void setField(int field);
+     void setMuteModifierHeld(bool held);
+     void setSoloModifierHeld(bool held);
+ 
+@@ -45,7 +47,7 @@ private:
+     void layoutContent();
+ 
+     std::vector<ChannelView> channels_;
+-    int activeIndex_ { -1 };
++    int activeIndex_ { -1 }, field_ { -1 };
+     bool muteModifierHeld_ { false };
+     bool soloModifierHeld_ { false };
+ 
 diff --git a/src/ui/components/KnobBarComponent.cpp b/src/ui/components/KnobBarComponent.cpp
 index 1efd35a..4be3fc1 100644
 --- a/src/ui/components/KnobBarComponent.cpp
@@ -57453,6 +58359,20 @@ index d24df8c..c4fe2f3 100644
          g.fillRect(rmsRect);
      }
  
+diff --git a/src/ui/components/mixer/MixerChannelState.h b/src/ui/components/mixer/MixerChannelState.h
+index b6a3106..368a483 100644
+--- a/src/ui/components/mixer/MixerChannelState.h
++++ b/src/ui/components/mixer/MixerChannelState.h
+@@ -14,7 +14,8 @@ struct MixerChannelState
+     std::atomic<float> pan { 0.0f };
+     std::atomic<bool> mute { false };
+     std::atomic<bool> solo { false };
+-    std::atomic<int> activePlugins { 0 };
++    std::atomic<int> activePlugins { 0 };          // that are switched on
++    std::atomic<bool> eq { false }, sends { false };
+ 
+     juce::String name;
+     juce::String subLabel;
 diff --git a/src/ui/hw/HardwareState.cpp b/src/ui/hw/HardwareState.cpp
 index 003bde9..2e4c300 100644
 --- a/src/ui/hw/HardwareState.cpp
@@ -58811,17 +59731,21 @@ index 7889960..363e1a4 100644
                                                juce::Font::bold)));
          g.drawText(label, area.reduced(5, 0), juce::Justification::centredLeft);
 diff --git a/src/ui/widget/ChannelDetailsWidget.cpp b/src/ui/widget/ChannelDetailsWidget.cpp
-index 8bc615f..04e9b61 100644
+index 8bc615f..4d06330 100644
 --- a/src/ui/widget/ChannelDetailsWidget.cpp
 +++ b/src/ui/widget/ChannelDetailsWidget.cpp
-@@ -1,4 +1,6 @@
+@@ -1,7 +1,10 @@
  #include "ChannelDetailsWidget.h"
 +#include "../../engine/DynamicsPlugin.h"
 +#include "../../engine/dsp/EqCurve.h"
  
  #include "../../engine/AudioEngine.h"
  #include "../../engine/ChannelInsertUtils.h"
-@@ -98,7 +100,7 @@ void ChannelDetailsWidget::onEditAboutToBeReplaced()
++#include "../../engine/RoundRobinMidiPlugin.h"
+ #include "../theme/UiTheme.h"
+ #include "ChannelSource.h"
+ #include "MixerStateKeys.h"
+@@ -98,7 +101,7 @@ void ChannelDetailsWidget::onEditAboutToBeReplaced()
      sendSlots_ = {};
      pluginCount_ = 0;
      sampleFileName_.clear();
@@ -58830,15 +59754,16 @@ index 8bc615f..04e9b61 100644
  
      watchedMixerState_ = juce::ValueTree();
  }
-@@ -139,6 +141,7 @@ std::vector<std::string> ChannelDetailsWidget::requiredResources(int page)
+@@ -139,6 +142,8 @@ std::vector<std::string> ChannelDetailsWidget::requiredResources(int page)
      const int base = (panelOffset_ == 0) ? 1 : 5;
      res.push_back("d" + std::to_string(base));
      res.push_back("d" + std::to_string(base + 1));
 +    res.push_back("d" + std::to_string(base + 2));
++    res.push_back("d" + std::to_string(base + 3));
      return res;
  }
  
-@@ -164,7 +167,14 @@ std::vector<Option> ChannelDetailsWidget::getOptions(int page)
+@@ -164,7 +169,20 @@ std::vector<Option> ChannelDetailsWidget::getOptions(int page)
                          : OptionState::Disabled;
      equaliser.onInvoke = [this]() { triggerEq(); };
  
@@ -58850,11 +59775,17 @@ index 8bc615f..04e9b61 100644
 +    dynamics.state = onDynamicsRequested_ != nullptr && list != nullptr ? OptionState::Enabled : OptionState::Disabled;
 +    dynamics.onInvoke = [this]() { if (auto* target = resolveTargetPluginList(); target != nullptr && onDynamicsRequested_ != nullptr) onDynamicsRequested_(target); };
 +
-+    return { addInsert, equaliser, dynamics };
++    Option chain;
++    chain.id = "channel.chain";
++    chain.label = "Chain";
++    chain.state = onChainRequested_ != nullptr && list != nullptr ? OptionState::Enabled : OptionState::Disabled;
++    chain.onInvoke = [this] { if (onChainRequested_ != nullptr) onChainRequested_(); };
++
++    return { addInsert, equaliser, dynamics, chain };
  }
  
  std::vector<Knob> ChannelDetailsWidget::getKnobs(int page)
-@@ -204,7 +214,7 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
+@@ -204,7 +222,7 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
  
      // Header.
      auto headerArea = inner.removeFromTop(14);
@@ -58863,7 +59794,7 @@ index 8bc615f..04e9b61 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kKnobBarTitle, juce::Font::bold)));
      g.drawFittedText("INSERTS", headerArea, juce::Justification::centredLeft, 1);
  
-@@ -229,12 +239,12 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
+@@ -229,12 +247,12 @@ void ChannelDetailsWidget::paintInserts(juce::Graphics& g, juce::Rectangle<int>
  
          if (i % 2 == 1)
          {
@@ -58879,7 +59810,7 @@ index 8bc615f..04e9b61 100644
          g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBodySmall,
                                                 filled ? juce::Font::plain : juce::Font::italic)));
          g.drawFittedText(label, row.reduced(6, 0),
-@@ -251,7 +261,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
+@@ -251,7 +269,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
  
      // Header.
      auto headerArea = inner.removeFromTop(14);
@@ -58888,7 +59819,7 @@ index 8bc615f..04e9b61 100644
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kKnobBarTitle, juce::Font::bold)));
      g.drawFittedText("Sends", headerArea, juce::Justification::centredLeft, 1);
  
-@@ -266,9 +276,9 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
+@@ -266,9 +284,9 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
          return;
  
      const juce::Colour activeColour   = UiTheme::kAccentGreen;
@@ -58901,7 +59832,7 @@ index 8bc615f..04e9b61 100644
  
      for (int r = 0; r < kSendRows; ++r)
      {
-@@ -318,7 +328,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
+@@ -318,7 +336,7 @@ void ChannelDetailsWidget::paintSends(juce::Graphics& g, juce::Rectangle<int> bo
              g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBodySmall,
                                                     active ? juce::Font::bold : juce::Font::plain)));
              const juce::String text = active && slot.label.isNotEmpty() ? slot.label
@@ -58910,7 +59841,7 @@ index 8bc615f..04e9b61 100644
              g.drawFittedText(text, labelRect.toNearestInt(),
                               juce::Justification::centredLeft, 1);
          }
-@@ -338,7 +348,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -338,7 +356,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
  
      if (currentEq_ == nullptr)
      {
@@ -58919,7 +59850,7 @@ index 8bc615f..04e9b61 100644
          g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBodySmall)));
          g.drawFittedText("(EQ unavailable)", curveArea.toNearestInt(),
                           juce::Justification::centred, 1);
-@@ -347,7 +357,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -347,7 +365,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
  
      // 0 dB baseline.
      const float baselineY = curveArea.getCentreY();
@@ -58928,7 +59859,7 @@ index 8bc615f..04e9b61 100644
      g.drawLine(curveArea.getX(), baselineY, curveArea.getRight(), baselineY, 0.8f);
  
      const float minF = te::EqualiserPlugin::minFreq;
-@@ -371,18 +381,19 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -371,18 +389,19 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
      // Response curve.
      {
          const int nPoints = juce::jmax(2, static_cast<int>(curveArea.getWidth()));
@@ -58950,7 +59881,7 @@ index 8bc615f..04e9b61 100644
          g.strokePath(curve, juce::PathStrokeType(1.5f));
      }
  
-@@ -402,7 +413,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
+@@ -402,7 +421,7 @@ void ChannelDetailsWidget::paintEqCurve(juce::Graphics& g, juce::Rectangle<int>
          const float r = isSelected ? 4.5f : 3.5f;
  
          g.setColour(isSelected ? UiTheme::kMeterYellow
@@ -58959,7 +59890,7 @@ index 8bc615f..04e9b61 100644
          g.fillEllipse(x - r, y - r, r * 2.0f, r * 2.0f);
  
          if (isSelected)
-@@ -532,7 +543,7 @@ void ChannelDetailsWidget::resolveActiveChannel()
+@@ -532,7 +551,7 @@ void ChannelDetailsWidget::resolveActiveChannel()
      sampleFileName_ = resolveSampleFilename();
      cachedTitle_ = "Channel > " + (currentDescriptor_.name.isNotEmpty()
                                         ? currentDescriptor_.name
@@ -58968,21 +59899,34 @@ index 8bc615f..04e9b61 100644
  
      refreshPluginLists();
  }
+@@ -572,7 +591,8 @@ void ChannelDetailsWidget::refreshPluginLists()
+         if (ChannelInsertUtils::isInfrastructurePlugin(p))
+             continue;
+ 
+-        insertsList_.push_back(p->getName());
++        if (dynamic_cast<RoundRobinMidiPlugin*>(p) != nullptr) continue;
++        insertsList_.push_back(p->isEnabled() ? p->getName() : p->getName() + " (off)");
+     }
+ }
+ 
 diff --git a/src/ui/widget/ChannelDetailsWidget.h b/src/ui/widget/ChannelDetailsWidget.h
-index df7f58f..72debf0 100644
+index df7f58f..3895b88 100644
 --- a/src/ui/widget/ChannelDetailsWidget.h
 +++ b/src/ui/widget/ChannelDetailsWidget.h
-@@ -71,6 +71,9 @@ public:
+@@ -71,6 +71,12 @@ public:
          onEqRequested_ = std::move(cb);
      }
  
 +    /** The channel's gate and compressor: insert it if need be, then show it. */
++    void setOnChainRequested(std::function<void()> cb) { onChainRequested_ = std::move(cb); }
++    void invokeEq() { triggerEq(); }
++    te::Track* channel() const { return currentDescriptor_.track; }
 +    void setOnDynamicsRequested(std::function<void(te::PluginList*)> cb) { onDynamicsRequested_ = std::move(cb); }
 +
      /** Test hook. Drives the same dispatch path as the "Add Insert" option
          button so headless tests don't need a hardware controller. */
      void invokeAddInsertForTesting() { triggerAddInsert(); }
-@@ -123,7 +126,7 @@ private:
+@@ -123,7 +129,7 @@ private:
      juce::String sampleFileName_;
      // Cached title: composed in resolveActiveChannel(), read per-frame by
      // WindowManager's titlebar refresh — avoids a String concat every tick.
@@ -58991,11 +59935,12 @@ index df7f58f..72debf0 100644
  
      std::vector<Knob> currentKnobs_;
  
-@@ -132,6 +135,7 @@ private:
+@@ -132,6 +138,8 @@ private:
  
      std::function<void(te::PluginList*)> onAddInsertRequested_;
      std::function<void(te::PluginList*, te::EqualiserPlugin*)> onEqRequested_;
 +    std::function<void(te::PluginList*)> onDynamicsRequested_;
++    std::function<void()> onChainRequested_;
  
      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChannelDetailsWidget)
  };
@@ -61364,10 +62309,19 @@ index 0000000..63efc5d
 +    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MasterWidget)
 +};
 diff --git a/src/ui/widget/MixerWidget.cpp b/src/ui/widget/MixerWidget.cpp
-index ae489c7..81865af 100644
+index ae489c7..1af2251 100644
 --- a/src/ui/widget/MixerWidget.cpp
 +++ b/src/ui/widget/MixerWidget.cpp
-@@ -73,7 +73,7 @@ juce::String MixerWidget::getTitleSubtitle() const
+@@ -1,4 +1,8 @@
+ #include "MixerWidget.h"
++#include "WindowManager.h"
++#include "../../engine/ChannelInsertUtils.h"
++#include "../../engine/ChannelRouting.h"
++#include "../../engine/RoundRobinMidiPlugin.h"
+ 
+ #include "../../control/ControllerHost.h"
+ #include "../../control/HardwareConstants.h"
+@@ -73,7 +77,7 @@ juce::String MixerWidget::getTitleSubtitle() const
      {
          auto* track = te::findTrackForID(*engine().getEdit(), *focusedGroup_);
          if (track != nullptr)
@@ -61376,7 +62330,69 @@ index ae489c7..81865af 100644
      }
      return "Sounds";
  }
-@@ -205,7 +205,23 @@ void MixerWidget::onActiveSamplerChanged()
+@@ -145,10 +149,61 @@ void MixerWidget::onActivated(int offset)
+     pickInitialActiveChannel();
+     updateNavLeds();
+     writeMixerStateToValueTree();
++    stripsComponent_.setField(field_);
++
++    // Without a mouse: the wheel goes through the fields of the channel, pushing it opens or
++    // switches the one chosen, tilting it left and right goes to the next channel.
++    if (auto* im = controllerHost() != nullptr ? controllerHost()->getInputManager() : nullptr)
++    {
++        const auto here = [this] { return windowManager() != nullptr && ! windowManager()->hasDialog() && ! windowManager()->isTempoHeld(); };
++        bindings_.push_back(im->addStepperHandler(InputManager::HandlerPriority::Modal, "", [this, here](InputEvent& e)
++        {
++            if (! here() || e.stepperDirection() == 0) return;
++            moveField(e.stepperDirection());
++            e.consumed = true;
++        }));
++        for (const auto* name : { "navPush", "navLeft", "navRight" })
++            bindings_.push_back(im->addButtonHandler(InputManager::HandlerPriority::Modal, "", name, [this, here, n = juce::String(name)](InputEvent& e)
++            {
++                if (! here()) return;
++                e.consumed = true;
++                if (! e.isPressed()) return;
++                if (n == "navPush") pushField(); else moveChannel(n == "navRight" ? 1 : -1);
++            }));
++    }
++}
++
++void MixerWidget::moveField(int direction)
++{
++    field_ = juce::jlimit(0, static_cast<int>(kNumFields) - 1, field_ + (direction > 0 ? 1 : -1));
++    stripsComponent_.setField(field_);
++    repaint();
++}
++
++void MixerWidget::pushField()
++{
++    rebindStaleDescriptors();
++    auto* d = descriptorForChannel(scrollOffset_ + activeChannelIndex_);
++    if (d == nullptr) return;
++    if (field_ == Mute) { if (d->track != nullptr) d->track->setMute(! d->track->isMuted(false)); }
++    else if (field_ == Pan) performPanChange(d->id, 0.0f);   // back to the middle
++    else if (onField) onField(d->track, field_);
++}
++
++void MixerWidget::moveChannel(int direction)
++{
++    const int now = scrollOffset_ + juce::jmax(0, activeChannelIndex_), next = juce::jlimit(0, static_cast<int>(descriptors_.size()) - 1, now + direction);
++    if (next == now) return;
++    if (next / kChannelsPerPanel != now / kChannelsPerPanel) scrollBy(direction * kChannelsPerPanel);
++    const bool solo = std::exchange(soloHeld_, false), mute = std::exchange(muteHeld_, false);
++    handleOption(next - scrollOffset_);
++    soloHeld_ = solo; muteHeld_ = mute;
+ }
+ 
+ void MixerWidget::onDeactivated()
+ {
++    if (auto* im = controllerHost() != nullptr ? controllerHost()->getInputManager() : nullptr) for (auto b : bindings_) im->removeHandler(b);
++    bindings_.clear();
+     knobTransactionOpen_ = false;
+ 
+     if (lastSeenEdit_ == engine().getEdit() && !hasStaleDescriptors())
+@@ -205,7 +260,23 @@ void MixerWidget::onActiveSamplerChanged()
  {
      engine().getSampler().addListener(this);
      padFlashDb_.clear();
@@ -61400,7 +62416,7 @@ index ae489c7..81865af 100644
      repaint();
  }
  
-@@ -361,7 +377,7 @@ void MixerWidget::handleKnob(int localIndex, int16_t delta, uint16_t, bool shift
+@@ -361,7 +432,7 @@ void MixerWidget::handleKnob(int localIndex, int16_t delta, uint16_t, bool shift
      if (shift)
      {
          const float current = volume->getPan();
@@ -61409,7 +62425,36 @@ index ae489c7..81865af 100644
          performPanChange(desc->id, next);
      }
      else
-@@ -867,13 +883,6 @@ void MixerWidget::drillDown()
+@@ -730,9 +801,25 @@ void MixerWidget::fastRefresh()
+         state.inputRmsDbfs.store(newPeak, std::memory_order_relaxed);
+         state.peakHoldDbfs.store(newPeak, std::memory_order_relaxed);
+ 
+-        state.activePlugins.store(
+-            desc.track != nullptr ? desc.track->pluginList.getPlugins().size() : 0,
+-            std::memory_order_relaxed);
++        // What is switched on, without the parts that every channel has
++        int on = 0;
++        bool eq = false, sends = false;
++        const auto look = [&](const te::PluginList& list)
++        {
++            for (auto* p : list.getPlugins())
++            {
++                if (p == nullptr) continue;
++                if (auto* s = dynamic_cast<te::AuxSendPlugin*>(p)) { sends = sends || s->getGainDb() > ChannelRouting::kSendOff; continue; }
++                if (ChannelInsertUtils::isInfrastructurePlugin(p) || dynamic_cast<te::SamplerPlugin*>(p) != nullptr || dynamic_cast<RoundRobinMidiPlugin*>(p) != nullptr || ! p->isEnabled()) continue;
++                ++on;
++                eq = eq || dynamic_cast<te::EqualiserPlugin*>(p) != nullptr;
++            }
++        };
++        if (desc.track != nullptr) look(desc.track->pluginList);
++        else if (desc.kind == ChannelDescriptor::Kind::Master && lastSeenEdit_ != nullptr) look(lastSeenEdit_->getMasterPluginList());
++        state.activePlugins.store(on, std::memory_order_relaxed);
++        state.eq.store(eq, std::memory_order_relaxed);
++        state.sends.store(sends, std::memory_order_relaxed);
+     }
+ 
+     // Update the knob model's live value so the knob-bar readout follows
+@@ -867,13 +954,6 @@ void MixerWidget::drillDown()
          if (auto* track = sampler.getTrack(sampler.getSelectedPad()))
              preferredChannel_ = track->itemID;
      }
@@ -61423,6 +62468,42 @@ index ae489c7..81865af 100644
      scrollOffset_ = 0;
      activeChannelIndex_ = -1;
      refreshChannels();
+diff --git a/src/ui/widget/MixerWidget.h b/src/ui/widget/MixerWidget.h
+index 3be69bd..f628144 100644
+--- a/src/ui/widget/MixerWidget.h
++++ b/src/ui/widget/MixerWidget.h
+@@ -9,6 +9,7 @@
+ #include <tracktion_engine/tracktion_engine.h>
+ 
+ #include "Widget.h"
++#include "../../input/InputManager.h"
+ #include "ChannelSource.h"
+ #include "../components/ChannelStripsComponent.h"
+ #include "../components/mixer/MixerChannelState.h"
+@@ -62,6 +63,14 @@ public:
+     void handleOption(int localIndex) override;
+     void handleButton(const controller_events::ButtonEvent& e) override;
+ 
++    /** Opens what a field of a channel stands for. No track: the master. */
++    std::function<void(const te::Track*, int field)> onField;
++    enum Field { Mute, Plugins, Eq, Sends, Pan, kNumFields };
++    int getField() const { return field_; }
++    void moveField(int direction);
++    void pushField();
++    void moveChannel(int direction);
++
+     // Test accessors
+     MixerLevel getLevel() const { return level_; }
+     std::optional<te::EditItemID> getFocusedGroup() const { return focusedGroup_; }
+@@ -107,6 +116,8 @@ private:
+ 
+     int scrollOffset_ { 0 };
+     int activeChannelIndex_ { -1 };
++    int field_ { Plugins };
++    std::vector<InputManager::BindingId> bindings_;
+ 
+     bool muteHeld_ { false };
+     bool soloHeld_ { false };
 diff --git a/src/ui/widget/PadDetailsWidget.cpp b/src/ui/widget/PadDetailsWidget.cpp
 index 3b18603..43f58e8 100644
 --- a/src/ui/widget/PadDetailsWidget.cpp
@@ -64161,26 +65242,27 @@ index 0000000..5891ecf
 +    unsetenv("DBUS_SYSTEM_BUS_ADDRESS");
 +}
 diff --git a/tests/ChannelDetailsPluginInsertTests.cpp b/tests/ChannelDetailsPluginInsertTests.cpp
-index ccf359b..68926c1 100644
+index ccf359b..a07c15f 100644
 --- a/tests/ChannelDetailsPluginInsertTests.cpp
 +++ b/tests/ChannelDetailsPluginInsertTests.cpp
-@@ -127,8 +127,9 @@ TEST(ChannelDetailsPluginInsertTests, ExistingMasterEqIsOfferedForOpening)
+@@ -127,8 +127,10 @@ TEST(ChannelDetailsPluginInsertTests, ExistingMasterEqIsOfferedForOpening)
          [&](te::PluginList*, te::EqualiserPlugin* equaliser) { seen = equaliser; });
  
      const auto options = widget.getOptions(0);
 -    ASSERT_EQ(options.size(), 2u);
-+    ASSERT_EQ(options.size(), 3u);
++    ASSERT_EQ(options.size(), 4u);
      EXPECT_EQ(options[1].label, "Open EQ");
 +    EXPECT_EQ(options[2].label, "Add Dynamics");
++    EXPECT_EQ(options[3].label, "Chain");
      widget.invokeEqForTesting();
      EXPECT_EQ(seen, expected);
  }
 diff --git a/tests/ChannelRoutingTests.cpp b/tests/ChannelRoutingTests.cpp
 new file mode 100644
-index 0000000..93fb68c
+index 0000000..183fcba
 --- /dev/null
 +++ b/tests/ChannelRoutingTests.cpp
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,337 @@
 +#include <gtest/gtest.h>
 +
 +#include <cmath>
@@ -64192,6 +65274,8 @@ index 0000000..93fb68c
 +#include "../src/engine/AudioInPlugin.h"
 +#include "../src/engine/ChannelRouting.h"
 +#include "../src/engine/GroupManager.h"
++#include "../src/engine/ChannelInsertUtils.h"
++#include "../src/engine/GroupInstrument.h"
 +#include "../src/engine/MidiOutPlugin.h"
 +#include "../src/engine/SamplerInstrument.h"
 +#include "../src/engine/SoundFocus.h"
@@ -64456,6 +65540,65 @@ index 0000000..93fb68c
 +    EXPECT_EQ(s["source"].toString(), "synth");
 +    EXPECT_EQ(s["midi_out"].toString(), "Other");
 +    file.deleteFile();
++}
++
++TEST_F(ChannelRoutingTests, AGroupInstrumentMakesKeysOfTheEmptyPads)
++{
++    ASSERT_TRUE(focus().loadInstrument(synth()));         // pad 1 keeps its own sound
++    auto* folder = h.pads().getFolder();
++    ASSERT_NE(folder, nullptr);
++    ASSERT_TRUE(GroupInstrument::load(h.audio(), *folder, synth()));
++    ASSERT_NE(GroupInstrument::find(folder->pluginList), nullptr);
++    EXPECT_FALSE(GroupInstrument::padSends(*h.pads().getPad(0)->track));
++    for (int i = 1; i < 16; ++i)
++    {
++        EXPECT_TRUE(GroupInstrument::padSends(*h.pads().getPad(i)->track)) << i;
++        EXPECT_EQ(h.pads().getStepNote(i), 36 + i);
++    }
++    EXPECT_EQ(folder->pluginList.indexOf(GroupInstrument::find(folder->pluginList)), 1);
++    EXPECT_GT(ChannelInsertUtils::insertionIndex(folder->pluginList), 2) << "effects go behind the mix";
++    focus().choose(1);
++    const auto outs = routing().state(false)["choices"]["midi_out"];
++    EXPECT_EQ(outs[1].toString(), GroupInstrument::kDevice);
++    h.audio().getUndoManager().undo();
++    EXPECT_EQ(GroupInstrument::find(folder->pluginList), nullptr);
++    EXPECT_TRUE(focus().isEmpty());
++    h.audio().getUndoManager().redo();
++    EXPECT_NE(GroupInstrument::find(folder->pluginList), nullptr);
++    EXPECT_TRUE(GroupInstrument::padSends(*h.pads().getPad(1)->track));
++    GroupInstrument::remove(h.audio(), *folder);
++    EXPECT_EQ(GroupInstrument::places(folder->pluginList).getStart(), -1);
++    EXPECT_TRUE(focus().isEmpty());
++    focus().choose(0);
++    EXPECT_FALSE(focus().isEmpty());
++}
++
++TEST(ChannelRoutingGroup, TheInstrumentOfTheGroupIsHeardBesideTheOtherPads)
++{
++    // own: pad 1 plays its synth on the first beat. shared: pad 2 only sends a note on the second.
++    auto heard = [](bool own, bool shared, bool on)
++    {
++        testharness::EngineHarness one;
++        one.createEmptyEdit();
++        auto& audio = one.audio();
++        const auto four = te::PluginManager::createBuiltInPluginDescription<te::FourOscPlugin>(true);
++        EXPECT_TRUE(audio.getFocus().loadInstrument(four));
++        EXPECT_TRUE(GroupInstrument::load(audio, *one.pads().getFolder(), four));
++        GroupInstrument::find(one.pads().getFolder()->pluginList)->setEnabled(on);
++        EXPECT_TRUE(one.pads().setPatternLength(0, 2, 16));
++        if (own) audio.getUndoManager().perform(new ToggleSequencerStepCommand(audio, 0, 0, 0, true));
++        if (shared) audio.getUndoManager().perform(new ToggleSequencerStepCommand(audio, 0, 1, 4, true));
++        const auto out = play(audio, 1.0);
++        return std::pair { loud(out, 0, 0.0, 0.1), loud(out, 0, 0.5, 0.6) };
++    };
++    const auto both = heard(true, true, true), alone = heard(true, false, true), off = heard(true, true, false);
++    EXPECT_GT(both.first, 0.001f);
++    EXPECT_GT(both.second, 0.001f) << "the pad plays the instrument of the group";
++    EXPECT_LT(alone.first, both.first * 4) << "4OSC begins at a phase of its own every time";
++    EXPECT_GT(alone.first, both.first / 4);
++    EXPECT_LT(alone.second, both.second * 0.2f) << "a pad with its own sound does not play it, too";
++    EXPECT_LT(off.second, both.second * 0.2f);
++    EXPECT_GT(off.first, 0.001f) << "without it the pads are still there";
 +}
 diff --git a/tests/DynamicsTests.cpp b/tests/DynamicsTests.cpp
 new file mode 100644
@@ -67640,7 +68783,7 @@ index 0000000..9d23cf9
 +}
 diff --git a/tests/ScriptHostTests.cpp b/tests/ScriptHostTests.cpp
 new file mode 100644
-index 0000000..3a98d35
+index 0000000..5186f66
 --- /dev/null
 +++ b/tests/ScriptHostTests.cpp
 @@ -0,0 +1,779 @@
@@ -67735,7 +68878,7 @@ index 0000000..3a98d35
 +    ASSERT_EQ(d.host->error(), "");
 +    std::mt19937 random(7);
 +    auto pick = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
-+    for (auto* view : { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "groups" })
++    for (auto* view : { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "groups", "chain" })
 +    {
 +        d.host->open(view);
 +        EXPECT_EQ(d.host->view(), view);
@@ -67765,7 +68908,7 @@ index 0000000..3a98d35
 +TEST(ScriptHost, WorksWithoutAPlugin)
 +{
 +    Desk d(false);
-+    for (auto* view : { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "groups" })
++    for (auto* view : { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "groups", "chain" })
 +    {
 +        d.host->open(view);
 +        for (int i = 0; i < 8; ++i) { d.host->press(i); d.host->knob(i, 0.3f, false); d.host->pad(i, true); d.host->pad(i, false); }
