@@ -11,6 +11,7 @@
   musicpi remove ID ...
   musicpi refresh                 fetch the lists again
   musicpi realtime                the real-time kernel: try it, measure it, keep it or not
+  musicpi measure                 what every plugin and effect costs on this Pi, unattended
   musicpi tags komplete.db3       take over the sample tags from the Maschine software
   musicpi source [add URL | remove NAME]   the URL of a repo or of one of its branches; add --first: this one wins
 
@@ -514,6 +515,10 @@ def main(a):
         import realtime
         try: return realtime.main(rest)
         except realtime.Stop as e: raise Stop(str(e))
+    if cmd == "measure":
+        import measure
+        try: return measure.main(rest)
+        except measure.Stop as e: raise Stop(str(e))
     if cmd == "names":                  # the DAW asks for this by itself
         with alone(): n = missing_names()
         say(finished=True, text=f"{n} preset names read."); return 0

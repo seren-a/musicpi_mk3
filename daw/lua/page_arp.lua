@@ -37,6 +37,7 @@ function M.press(i)
   pi.redraw()
 end
 function M.push() add_or_remove(); pi.redraw() end
+function M.arrow(d) if d > 0 then require("page_pipes").show(1); require("state").go("pipes") end end
 function M.wheel(d) M.row = kit.clamp(M.row + d, 1, math.max(1, #M.list)); pi.redraw() end
 
 local function turn(key, now, low, high, turns, per)
@@ -62,7 +63,7 @@ function M.knob(i, turns)
 end
 function M.busy() return pi.arp().keys > 0 end
 function M.tick()
-  local now = store.revision() .. "/" .. pi.known() .. "/" .. pi.focus()
+  local now = store.revision() .. "/" .. (pi.known() or 0) .. "/" .. (pi.focus() or "")
   if now ~= M.seen or pi.time() - (M.at or 0) > .5 then M.seen, M.at = now, pi.time(); build() end
   if pi.arp().keys > 0 then pi.redraw() end
 end
@@ -115,7 +116,7 @@ function M.draw(side)
       { "Octaves", a.pitched and a.octaves or "One pitch", v = a.pitched and (a.octaves - 1) / 3 or 0 } }, L.colours[1])
     return
   end
-  kit.head("MIDI effects", "In front of the sound")
+  kit.head("MIDI effects", "Right arrow: MIDI filters")
   local first = kit.clamp(M.row - 3, 1, math.max(1, #M.list - ROWS + 1))
   for r = 0, ROWS - 1 do
     local e = M.list[first + r]

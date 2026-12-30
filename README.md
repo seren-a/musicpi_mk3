@@ -36,7 +36,7 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | STEP | die Pads werden die 16 Steps dieses Sounds, bei Samples genauso wie bei Synths. Bei einem Synth stellt Regler 1 die Note des Steps ein. Mehr als 16 Steps: Pfeiltasten |
 | PATTERN | alle Sounds der Gruppe untereinander. Ein Pattern gehört zur Gruppe |
 | SHIFT + PATTERN | **Metre**: Raster, Tuplet, Länge und Tempo je Pad, und wie ein neues Pattern einsetzt (siehe „Polymetrik“) |
-| NOTE RP | **Arp**: Arpeggiator und MIDI-Effekte des Pads. SHIFT + NOTE RP schaltet den Arpeggiator an und aus |
+| NOTE RP | **Arp**: Arpeggiator und MIDI-Effekte des Pads, Pfeil rechts: MIDI-Filter, Linien und Pedale. SHIFT + NOTE RP schaltet den Arpeggiator an und aus |
 | PLUG-IN | die Regler des Synths und der Effekte auf dem Pad. Nav drücken: auf einem oder beiden Displays. SHIFT + Nav drücken: Bilder oder Regler |
 | VARIATION (virtuelle MK3: VAR/NAV) | **Look** aller Plugin-Seiten wählen (siehe „Looks“) |
 | SHIFT + PLUG-IN | **Presets** des Plugins: durchblättern, laden, speichern |
@@ -237,6 +237,36 @@ Rechts stehen die MIDI-Effekte vor dem Klang, zuerst die auf diesem Pad, darunte
 
 Bei der Aufnahme landen die gehaltenen Tasten im Pattern, nicht die Noten des Arpeggiators. Er spielt sie dann wieder, und die Einstellungen lassen sich später noch ändern.
 
+## MIDI-Filter, Linien und Pedale
+**NOTE RP, dann Pfeil rechts.** Drei Seiten, D1 bis D3. Die Bausteine sind nach dem Vorbild des Blokas Midihub gebaut, 38 Stück, bis zu zwölf hintereinander.
+
+| Seite | Wofür |
+|---|---|
+| **Pad** | Filter und MIDI-Effekte vor dem Klang des gewählten Pads. Wird mit dem Projekt gespeichert |
+| **Lines** | acht Linien von einem MIDI-Gerät zu den Pads, zu einem anderen Gerät oder in einen Bus. Pfeile wechseln die Linie. Gilt für alle Projekte |
+| **Controls** | was ein Pedal oder Knopf in der DAW auslöst. Gilt für alle Projekte |
+
+| Bedienung | Was passiert |
+|---|---|
+| Nav drehen, drücken | Baustein wählen, aus und an. SHIFT + drehen verschiebt ihn |
+| D5 **Add**, D8 **Remove** | Baustein dazu (die Liste erklärt jeden), entfernen (zweimal drücken) |
+| Regler 1 bis 8 | die Werte des Bausteins, D7 **More** zeigt die zweite Hälfte |
+| D4 **Learn** | was als Nächstes hereinkommt, wird übernommen: als Eingang der Linie, als Auslöser im Baustein oder als neue Zeile unter Controls |
+| D7 **Also direct** | bei einer Linie: Das Original geht zusätzlich seinen gewohnten Weg |
+
+- **Filter:** Nachrichtenarten, Kanäle, Noten-, Velocity-, CC- und Programmbereiche
+- **Umsetzen:** Kanal, Note, CC, Programm, Tonleiter, Note zu Stufe und zurück, andere Stimmungen (eigene Scala-Dateien nach `~/maschinepi/tunings`)
+- **Verändern:** Transpose, Velocity, Chance, Harmonizer, Randomizer, Limiter, Rescale, Equalizer, Dispatcher, Sustain, Notenlänge, Delay, Repeater, Arpeggiator, Transform
+- **Clock:** Teiler, Versatz in Clocks oder Millisekunden
+- **Erzeugen:** CC-LFO, Clock, CC-Tabelle, CC/RPN/NRPN
+
+### Pedal, das nur Programmwechsel schickt (zum Beispiel ART X-11)
+1. NOTE RP, Pfeil rechts, D3 **Controls**, D4 **Learn**, auf das Pedal treten.
+2. Mit Regler 5 aussuchen, was es tut: Scene, Pattern, Gruppe, Pad, Preset, Play/Stop, Record, Effekte von Sound, Gruppe oder Master umgehen, StepFX-Slot, Mute, Arp.
+3. Für das ganze Board reicht eine Zeile: Regler 2 auf **All**, Regler 6 auf **Its number**. Dann ist Programm 1 Scene 1, Programm 2 Scene 2 und so weiter.
+
+Braucht ein anderes Gerät CCs statt Programmwechsel: auf einer Linie **Program to CC** einfügen (Schalter an/aus, nur einer an, immer 127 oder die Nummer als Wert). **Program to note** spielt Noten, **Transform** macht aus allem alles.
+
 ## Scenes
 Eine Scene merkt sich, welches Pattern jede Gruppe spielt. **SCENE** öffnet die Seite, die Pads sind die Scenes, unten links ist die erste.
 
@@ -304,6 +334,26 @@ Kommt der Pi nicht hoch, Strom ab und wieder dran, dann startet der alte Kernel.
 
 Reihenfolge der Prioritäten: USB-Interrupts 90, PipeWire und Audio 88, Helfer der DAW 85, Pads und Tasten der Maschine 60, alles andere (Displays, Browser, Suche) ohne Echtzeit. SETTINGS zeigt Last und Aussetzer.
 
+## Was kostet welches Plugin? Der Messlauf
+```bash
+musicpi measure
+```
+Projekt speichern, Befehl starten, Enter, weggehen. Die DAW hält solange an und startet danach von selbst wieder. Jedes installierte Plugin, jeder eingebaute Effekt, jeder Master-Effekt und einige Display-Seiten werden einzeln gemessen, ungefähr eine halbe Minute pro Stück. Alles läuft ohne Ton und jeweils in einem eigenen Prozess: Stürzt ein Plugin ab oder hängt es, steht das im Bericht, und das nächste ist dran.
+
+| Gemessen wird | Wozu |
+|---|---|
+| Last mit 1, 4 und 8 Noten, bei Effekten mit Musik | was es im Alltag kostet, in Prozent eines Kerns |
+| Last in der Stille danach | ob es weiterrechnet, obwohl nichts klingt |
+| alle Regler zufällig verstellt | was die teuerste Einstellung kostet |
+| Spitzen und zu späte Blöcke | ob es knackst, obwohl der Mittelwert gut aussieht |
+| Speicher, Ladezeit, Latenz, Pegel | ob es überhaupt klingt, viel zu laut ist oder ungültige Werte liefert |
+
+Der Bericht liegt in `~/maschinepi/measure/report.html`: Urteil je Plugin (leicht, gut, schwer, zu schwer, geht nicht), wie viele davon gleichzeitig gehen, und was sich an der DAW lohnen würde. `results.json` daneben enthält alle Zahlen. Abbrechen geht jederzeit mit Strg+C, der nächste Aufruf macht dort weiter.
+
+- `musicpi measure master` nur ein Teil: `synth`, `effect`, `midi`, `master`, `stepfx`, `channel`, `page` oder ein Wort aus dem Namen
+- `musicpi measure --again` alles neu, zum Beispiel mit anderer Puffergröße oder dem Echtzeit-Kernel
+- Nur Installiertes wird gemessen. Für wirklich alle vorher `musicpi install all`.
+
 ## Im Browser bedienen
 Beide Displays und die ganze Maschine im Browser, für Maus, Finger und Tastatur, auch neben der echten MK3.
 
@@ -337,7 +387,7 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 ## Pflegen
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
-- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.3.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.26.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.4.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.27.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

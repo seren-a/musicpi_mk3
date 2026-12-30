@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups", "chain" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups", "chain", "pipes" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true, chain = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true, chain = true, pipes = true }
 
 local M = {}
 -- StepFX has a page of its own in place of the plugin page
@@ -67,6 +67,7 @@ function M.open(view)
   view, tab = view:match("^(%a+)%s*(%d*)$")
   if view == "store" and tab ~= "" then pages.store.show(tonumber(tab)) end
   if view == "groups" and tab ~= "" then pages.groups.show(tonumber(tab)) end
+  if view == "pipes" then pages.pipes.show(1) end
   if view == "map" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
   if pages[view] then state.go(view); state.before = nil end
 end
@@ -136,7 +137,7 @@ end
 function M.button(name, shift)
   if name == "navPush" then with("push", shift)
   elseif name == "navLeft" or name == "navRight" then with("arrow", name == "navRight" and 1 or -1, true)
-  elseif state.view == "store" and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
+  elseif (state.view == "store" or state.view == "pipes") and shift and name:sub(1, 5) == "arrow" then with("arrow", name == "arrowRight" and 1 or -1)
   elseif name == "macro" then
     if state.view == "macro" then state.kind = "macro"; state.go("map") else state.go("macro") end
   elseif name == "mod" then
