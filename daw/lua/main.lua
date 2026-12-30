@@ -24,6 +24,10 @@ local function here()
   if state.view == "plugin" then local p = kit.plugin(); if p and p.look.page then return pages[p.look.page] end end
   return pages[state.view]
 end
+-- STEP on a page without steps of its own: the pads are those of the pattern, the page stays
+local around = { macro = true, lfo = true, presets = true, channel = true }
+local function stepping() return state.steps and around[state.view] and pages.plugin or nil end
+local function on_pads(f, ...) local p = stepping() or here(); if p[f] then return p[f](...) end end
 local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
 
 function state.go(view)
@@ -67,15 +71,16 @@ end
 function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if not alone[state.view] then pi.step("Modulation") end; with("press", i); kit.forget() end end
 function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
 function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
-function M.pads() return ready() and with("pads") or nil end
-function M.step_lamp() return state.view == "plugin" and state.steps == true or state.view == "arp" and pages.arp.step_lamp() end
+function M.pads() return ready() and on_pads("pads") or nil end
+function M.takes_steps() return ready() and (state.view == "plugin" or state.view == "arp" or around[state.view] == true) end
+function M.step_lamp() return (state.view == "plugin" or around[state.view]) and state.steps == true or state.view == "arp" and pages.arp.step_lamp() end
 function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
 function M.area() if ready() then return with("area") end end
 function M.pointer(kind, ...) if ready() then if kind == "down" and not alone[state.view] then pi.step("Mouse") end; with("pointer", kind, ...); kit.forget() end end
 function M.tick()
   if state.held and not state.held.done and pi.time() - state.held.since > 0.45 then
     state.held.done = true
-    if kit.plugin() then with("hold", state.held.pad) end
+    if kit.plugin() and not stepping() then with("hold", state.held.pad) end
   end
   with("tick")
   -- Moving parts need repainting all the time, the rest only on change. Four times a
@@ -90,12 +95,12 @@ function M.pad(i, down)
     state.down[i] = true
     state.held = { pad = i, since = pi.time() }
     if not alone[state.view] then pi.step("Pad") end
-    with("pad_down", i)
+    on_pads("pad_down", i)
   else
     state.down[i] = nil
     local h = state.held
-    if h and h.pad == i then state.held = nil; if not h.done then with("pad", i) end end
-    with("pad_up", i)
+    if h and h.pad == i then state.held = nil; if not h.done then on_pads("pad", i) end end
+    on_pads("pad_up", i)
   end
   kit.forget()
 end
@@ -112,12 +117,12 @@ function M.button(name, shift)
   elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
   elseif name == "view" then if state.view == "view" then pages.view.push() else local from = state.view; state.go("view"); state.before = from end
   elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
-  elseif name == "step" then with("step_key")
+  elseif name == "step" then if around[state.view] then pages.plugin.step_key() else with("step_key") end
   elseif name == "plugin" then
     if shift then if state.view == "presets" then state.go("plugin") else state.go("presets") end elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
   elseif name == "arrowLeft" or name == "arrowRight" then
     local d = name == "arrowRight" and 1 or -1
-    if shift then pi.next_plugin(d); state.reset(); pi.redraw() else with("arrow", d) end
+    if shift then pi.next_plugin(d); state.reset(); pi.redraw() elseif stepping() and pi.steps().count > 16 then pages.plugin.arrow(d) else with("arrow", d) end
   end
 end
 return M

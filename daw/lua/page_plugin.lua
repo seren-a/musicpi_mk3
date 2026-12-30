@@ -47,7 +47,7 @@ function M.pads()
     local n = step_of(i)
     if n > s.count then r[i] = { 0, false }
     elseif n == S.step or n == s.now then r[i] = { 0xffffff, true }
-    elseif #mod.locks(n) > 0 then r[i] = { kit.source_colour("auto"), true }
+    elseif kit.plugin() and #mod.locks(n) > 0 then r[i] = { kit.source_colour("auto"), true }
     else r[i] = { s.on[n] and c or kit.look().line, s.on[n] == true } end
   end
   return r

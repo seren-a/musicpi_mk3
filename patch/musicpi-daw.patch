@@ -1260,10 +1260,10 @@ index 0000000..20d4361
 +return M
 diff --git a/lua/main.lua b/lua/main.lua
 new file mode 100644
-index 0000000..c28e8d4
+index 0000000..5c7ff4d
 --- /dev/null
 +++ b/lua/main.lua
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,128 @@
 +-- What the two displays show and what the controls do. Every page is a script of
 +-- its own (page_*.lua) with some of these functions:
 +--   keys()            eight labels above the displays, "*" in front = lit
@@ -1290,6 +1290,10 @@ index 0000000..c28e8d4
 +  if state.view == "plugin" then local p = kit.plugin(); if p and p.look.page then return pages[p.look.page] end end
 +  return pages[state.view]
 +end
++-- STEP on a page without steps of its own: the pads are those of the pattern, the page stays
++local around = { macro = true, lfo = true, presets = true, channel = true }
++local function stepping() return state.steps and around[state.view] and pages.plugin or nil end
++local function on_pads(f, ...) local p = stepping() or here(); if p[f] then return p[f](...) end end
 +local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
 +
 +function state.go(view)
@@ -1333,15 +1337,16 @@ index 0000000..c28e8d4
 +function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if not alone[state.view] then pi.step("Modulation") end; with("press", i); kit.forget() end end
 +function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
 +function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
-+function M.pads() return ready() and with("pads") or nil end
-+function M.step_lamp() return state.view == "plugin" and state.steps == true or state.view == "arp" and pages.arp.step_lamp() end
++function M.pads() return ready() and on_pads("pads") or nil end
++function M.takes_steps() return ready() and (state.view == "plugin" or state.view == "arp" or around[state.view] == true) end
++function M.step_lamp() return (state.view == "plugin" or around[state.view]) and state.steps == true or state.view == "arp" and pages.arp.step_lamp() end
 +function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
 +function M.area() if ready() then return with("area") end end
 +function M.pointer(kind, ...) if ready() then if kind == "down" and not alone[state.view] then pi.step("Mouse") end; with("pointer", kind, ...); kit.forget() end end
 +function M.tick()
 +  if state.held and not state.held.done and pi.time() - state.held.since > 0.45 then
 +    state.held.done = true
-+    if kit.plugin() then with("hold", state.held.pad) end
++    if kit.plugin() and not stepping() then with("hold", state.held.pad) end
 +  end
 +  with("tick")
 +  -- Moving parts need repainting all the time, the rest only on change. Four times a
@@ -1356,12 +1361,12 @@ index 0000000..c28e8d4
 +    state.down[i] = true
 +    state.held = { pad = i, since = pi.time() }
 +    if not alone[state.view] then pi.step("Pad") end
-+    with("pad_down", i)
++    on_pads("pad_down", i)
 +  else
 +    state.down[i] = nil
 +    local h = state.held
-+    if h and h.pad == i then state.held = nil; if not h.done then with("pad", i) end end
-+    with("pad_up", i)
++    if h and h.pad == i then state.held = nil; if not h.done then on_pads("pad", i) end end
++    on_pads("pad_up", i)
 +  end
 +  kit.forget()
 +end
@@ -1378,12 +1383,12 @@ index 0000000..c28e8d4
 +  elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
 +  elseif name == "view" then if state.view == "view" then pages.view.push() else local from = state.view; state.go("view"); state.before = from end
 +  elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
-+  elseif name == "step" then with("step_key")
++  elseif name == "step" then if around[state.view] then pages.plugin.step_key() else with("step_key") end
 +  elseif name == "plugin" then
 +    if shift then if state.view == "presets" then state.go("plugin") else state.go("presets") end elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
 +  elseif name == "arrowLeft" or name == "arrowRight" then
 +    local d = name == "arrowRight" and 1 or -1
-+    if shift then pi.next_plugin(d); state.reset(); pi.redraw() else with("arrow", d) end
++    if shift then pi.next_plugin(d); state.reset(); pi.redraw() elseif stepping() and pi.steps().count > 16 then pages.plugin.arrow(d) else with("arrow", d) end
 +  end
 +end
 +return M
@@ -2481,7 +2486,7 @@ index 0000000..2cfc368
 +return M
 diff --git a/lua/page_plugin.lua b/lua/page_plugin.lua
 new file mode 100644
-index 0000000..a4877c1
+index 0000000..0a7a7e9
 --- /dev/null
 +++ b/lua/page_plugin.lua
 @@ -0,0 +1,183 @@
@@ -2534,7 +2539,7 @@ index 0000000..a4877c1
 +    local n = step_of(i)
 +    if n > s.count then r[i] = { 0, false }
 +    elseif n == S.step or n == s.now then r[i] = { 0xffffff, true }
-+    elseif #mod.locks(n) > 0 then r[i] = { kit.source_colour("auto"), true }
++    elseif kit.plugin() and #mod.locks(n) > 0 then r[i] = { kit.source_colour("auto"), true }
 +    else r[i] = { s.on[n] and c or kit.look().line, s.on[n] == true } end
 +  end
 +  return r
@@ -21030,10 +21035,10 @@ index c14df2e..6449e7a 100644
  };
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
-index 0000000..d35fdc3
+index 0000000..287f58d
 --- /dev/null
 +++ b/src/script/ScriptHost.cpp
-@@ -0,0 +1,1608 @@
+@@ -0,0 +1,1636 @@
 +#include "ScriptHost.h"
 +#include "../devices/BluetoothMidi.h"
 +#include "../engine/DynamicsPlugin.h"
@@ -21870,22 +21875,10 @@ index 0000000..d35fdc3
 +    /** The same for all projects: ~/maschinepi/pages.txt */
 +    static int keep(lua_State* L)
 +    {
-+        const auto file = host(L).folder_.getSiblingFile("pages.txt");
-+        juce::StringArray lines;
-+        if (file.existsAsFile()) file.readLines(lines);
-+        lines.removeEmptyStrings();
-+        const auto name = str(L, 1).retainCharacters("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") + "=";
-+        int at = -1;
-+        for (int i = 0; i < lines.size(); ++i) if (lines[i].startsWith(name)) at = i;
-+        if (lua_gettop(L) > 1)
-+        {
-+            const auto line = name + str(L, 2).removeCharacters("\r\n");
-+            if (at >= 0) lines.set(at, line); else { at = lines.size(); lines.add(line); }
-+            file.getParentDirectory().createDirectory();
-+            file.replaceWithText(lines.joinIntoString("\n") + "\n");
-+        }
-+        if (at < 0) return 0;
-+        put(L, lines[at].substring(name.length()));
++        if (lua_gettop(L) > 1) host(L).keep(str(L, 1), str(L, 2));
++        const auto kept = host(L).kept(str(L, 1));
++        if (! kept.has_value()) return 0;
++        put(L, *kept);
 +        return 1;
 +    }
 +    static int time(lua_State* L) { lua_pushnumber(L, juce::Time::getMillisecondCounterHiRes() / 1000.0); return 1; }
@@ -22517,6 +22510,37 @@ index 0000000..d35fdc3
 +void ScriptHost::pad(int i, bool down) { refreshPlugin(); redraw_ = true; call("page", "pad", 0, [&] { lua_pushinteger(lua_, i + 1); lua_pushboolean(lua_, down); return 2; }); }
 +void ScriptHost::button(const juce::String& n, bool shift) { refreshPlugin(); redraw_ = true; call("page", "button", 0, [&] { ScriptApi::put(lua_, n); lua_pushboolean(lua_, shift); return 2; }); }
 +void ScriptHost::wheel(int d, bool shift) { redraw_ = true; call("page", "wheel", 0, [&] { lua_pushinteger(lua_, d); lua_pushboolean(lua_, shift); return 2; }); }
++namespace
++{
++juce::String keptName(const juce::String& name) { return name.retainCharacters("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") + "="; }
++juce::StringArray keptLines(const juce::File& file)
++{
++    juce::StringArray lines;
++    if (file.existsAsFile()) file.readLines(lines);
++    lines.removeEmptyStrings();
++    return lines;
++}
++}
++
++std::optional<juce::String> ScriptHost::kept(const juce::String& name) const
++{
++    std::optional<juce::String> r;
++    for (auto& l : keptLines(folder_.getSiblingFile("pages.txt"))) if (l.startsWith(keptName(name))) r = l.substring(keptName(name).length());
++    return r;
++}
++
++void ScriptHost::keep(const juce::String& name, const juce::String& value)
++{
++    const auto file = folder_.getSiblingFile("pages.txt");
++    auto lines = keptLines(file);
++    const auto line = keptName(name) + value.removeCharacters("\r\n");
++    bool found = false;
++    for (auto& l : lines) if (l.startsWith(keptName(name))) { l = line; found = true; }
++    if (! found) lines.add(line);
++    file.getParentDirectory().createDirectory();
++    file.replaceWithText(lines.joinIntoString("\n") + "\n");
++}
++
 +void ScriptHost::open(const juce::String& v) { refreshPlugin(); redraw_ = true; call("page", "open", 0, [&] { ScriptApi::put(lua_, v); return 1; }); }
 +
 +juce::String ScriptHost::view()
@@ -22557,6 +22581,15 @@ index 0000000..d35fdc3
 +{
 +    refreshPlugin(); redraw_ = true;
 +    call("page", "pointer", 0, [&] { lua_pushstring(lua_, kind); lua_pushinteger(lua_, x); lua_pushinteger(lua_, y); lua_pushnumber(lua_, amount); lua_pushboolean(lua_, shift); return 5; });
++}
++
++/** Pages that can have the steps of the pattern on the pads and stay where they are. */
++bool ScriptHost::takesSteps()
++{
++    if (!call("page", "takes_steps", 1)) return false;
++    const bool on = lua_toboolean(lua_, -1);
++    lua_pop(lua_, 1);
++    return on;
 +}
 +
 +bool ScriptHost::stepLamp()
@@ -22644,10 +22677,10 @@ index 0000000..d35fdc3
 +}
 diff --git a/src/script/ScriptHost.h b/src/script/ScriptHost.h
 new file mode 100644
-index 0000000..76629e2
+index 0000000..2f5d767
 --- /dev/null
 +++ b/src/script/ScriptHost.h
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,151 @@
 +#pragma once
 +
 +#include <functional>
@@ -22731,6 +22764,10 @@ index 0000000..76629e2
 +    std::vector<Light> pads();
 +    /** The STEP lamp. */
 +    bool stepLamp();
++    bool takesSteps();
++    /** The same for all projects, in ~/maschinepi/pages.txt. In Lua pi.keep(). */
++    std::optional<juce::String> kept(const juce::String& name) const;
++    void keep(const juce::String& name, const juce::String& value);
 +    void tick();
 +    /** True once if something changed that the displays should show. */
 +    bool takeRedraw() { return std::exchange(redraw_, false); }
@@ -51837,7 +51874,7 @@ index 0000000..38f397f
 +
 +#endif
 diff --git a/src/ui/UiHost.cpp b/src/ui/UiHost.cpp
-index 8e77905..169f861 100644
+index 8e77905..fe80099 100644
 --- a/src/ui/UiHost.cpp
 +++ b/src/ui/UiHost.cpp
 @@ -1,11 +1,15 @@
@@ -51903,7 +51940,7 @@ index 8e77905..169f861 100644
                    safeThis->audio.getUndoManager().beginNewTransaction();
                    safeThis->audio.getUndoManager().perform(
                        new InsertEffectPluginCommand(safeThis->audio, *targetList, desc, insertAt));
-@@ -217,29 +224,56 @@ UiHost::UiHost()
+@@ -217,31 +224,58 @@ UiHost::UiHost()
                    const auto* owner = equaliser->getOwnerTrack();
                    const juce::String channelName = owner != nullptr ? owner->getName()
                                                                       : juce::String("Master");
@@ -51946,7 +51983,7 @@ index 8e77905..169f861 100644
 +          if (event.isShift())
 +          {
 +              if (keyboardModeActive_)
-+                  exitKeyboardMode();
++                  hideKeyboard();
 +              windowManager_.dismissAllDialogs();
 +              windowManager_.open(std::make_unique<MasterWidget>(), DisplaySide::Left);
 +              masterPageOpen_ = true;
@@ -51964,8 +52001,11 @@ index 8e77905..169f861 100644
 -              if (auto* track = bank.getTrack())
 +              if (auto* track = audio.getFocus().track())
                    initialChannel = track->itemID;
-               exitKeyboardMode();
+-              exitKeyboardMode();
++              hideKeyboard();
            }
+           openMixerPair(initialGroup, initialChannel);
+           event.consumed = true;
 @@ -262,13 +296,7 @@ UiHost::UiHost()
            }
            if (keyboardModeActive_)
@@ -51981,6 +52021,15 @@ index 8e77905..169f861 100644
            }
            windowManager_.dismissAllDialogs();
            openSamplingWorkflow();
+@@ -279,7 +307,7 @@ UiHost::UiHost()
+   inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "arranger",
+       [this](InputEvent& event) {
+           if (! event.isPressed()) return;
+-          if (keyboardModeActive_) exitKeyboardMode();
++          if (keyboardModeActive_) hideKeyboard();
+           windowManager_.dismissAllDialogs();
+           windowManager_.open(std::make_unique<ArrangerWidget>(), DisplaySide::Left);
+           event.consumed = true;
 @@ -389,11 +417,6 @@ UiHost::UiHost()
            if (keyboardModeActive_)
            {
@@ -51993,7 +52042,59 @@ index 8e77905..169f861 100644
                updateKeyboardWidget();
                windowManager_.refreshBars();
                event.consumed = true;
-@@ -533,38 +556,25 @@ UiHost::UiHost()
+@@ -414,6 +437,7 @@ UiHost::UiHost()
+   inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "step",
+       [this](InputEvent& event) {
+           if (! event.isPressed()) return;
++          if (event.isShift()) { padModeButton("step", true); event.consumed = true; return; }
+ 
+           // Step-mode flow across every context:
+           //   1. If PatternWidget isn't on Left, open it (exiting keyboard
+@@ -450,30 +474,7 @@ UiHost::UiHost()
+       [this](InputEvent& event) {
+           if (! event.isPressed()) return;
+ 
+-          // Pad mode and keyboard mode are mutually exclusive — exiting
+-          // keyboard mode flips PatternWidget back to the Pads channel
+-          // filter so the sequencer rows reflect the drum-kit world.
+-          if (keyboardModeActive_)
+-              exitKeyboardMode();
+-
+-          // Pad mode and Step mode are mutually exclusive. Merely focusing
+-          // Pad Overview used to leave PatternWidget's step state active in
+-          // the background, so Step-only controls such as Euclid remained
+-          // visible and Step mode could unexpectedly resume later.
+-          if (auto* pattern = dynamic_cast<PatternWidget*>(
+-                  windowManager_.getWidget(DisplaySide::Left));
+-              pattern != nullptr && pattern->isStepModeActive())
+-          {
+-              pattern->toggleStepMode();
+-          }
+-
+-          auto padOverview = std::make_unique<PadOverviewWidget>();
+-          padOverview->setPadSelectedCallback([this](int /*padIndex*/) {
+-              openPadDetailsForSelection();
+-          });
+-          windowManager_.open(std::move(padOverview), DisplaySide::Right);
+-          // Mode-active brightness; dim resumes when another mode takes over.
+-          control.setButtonBrightness("padMode", HardwareConstants::kLedMedium);
++          padModeButton("padMode", event.isShift());
+           event.consumed = true;
+       });
+ 
+@@ -486,10 +487,7 @@ UiHost::UiHost()
+   inputManager.addButtonHandler(InputManager::HandlerPriority::Global, "", "keyboard",
+       [this](InputEvent& event) {
+           if (! event.isPressed()) return;
+-          if (keyboardModeActive_)
+-              exitKeyboardMode();
+-          else
+-              enterKeyboardMode();
++          padModeButton("keyboard", event.isShift());
+           event.consumed = true;
+       });
+ 
+@@ -533,38 +531,25 @@ UiHost::UiHost()
            event.consumed = true;
        });
  
@@ -52043,7 +52144,7 @@ index 8e77905..169f861 100644
            event.consumed = true;
        });
  
-@@ -580,6 +590,9 @@ UiHost::UiHost()
+@@ -580,6 +565,9 @@ UiHost::UiHost()
            const int padIndex = event.padIndex();
            if (padIndex < 0) return;
            const bool pressed = event.isPressed();
@@ -52053,7 +52154,7 @@ index 8e77905..169f861 100644
            const bool shift = event.isShift();
            if (padIndex >= HardwareConstants::kPadCount)
                return;
-@@ -596,33 +609,34 @@ UiHost::UiHost()
+@@ -596,33 +584,34 @@ UiHost::UiHost()
  
                if (padIndex >= 12)
                {
@@ -52099,7 +52200,7 @@ index 8e77905..169f861 100644
                            + stepLabel + "  (" + rangeLabel + ")");
                }
                return;
-@@ -633,23 +647,26 @@ UiHost::UiHost()
+@@ -633,23 +622,26 @@ UiHost::UiHost()
                return;
            }
  
@@ -52136,9 +52237,11 @@ index 8e77905..169f861 100644
            if (! pressed && pitch < 0)
            {
                event.consumed = true;
-@@ -693,27 +710,10 @@ UiHost::UiHost()
+@@ -692,28 +684,12 @@ UiHost::UiHost()
+ 
            if (pressed)
                keyboardHeldPitches_[static_cast<size_t>(padIndex)] = pitch;
++          keyboardHeldVelocities_[static_cast<size_t>(padIndex)] = pressed ? velocity : 0;
  
 -          // Route through the keyboard arp when it's on. Off = the arp's
 -          // noteOn/Off are never emitted (mode==Off short-circuits), so we
@@ -52168,7 +52271,7 @@ index 8e77905..169f861 100644
  
            if (keyboardWidgetPtr_ != nullptr)
                keyboardWidgetPtr_->setPadFlashed(padIndex, pressed, velocity);
-@@ -722,39 +722,30 @@ UiHost::UiHost()
+@@ -722,39 +698,30 @@ UiHost::UiHost()
            // when recordArmed + transport is playing. Press captures the
            // start beat + pitch + velocity; release computes the length
            // and commits the note. Skipped during count-in (no capture
@@ -52219,7 +52322,7 @@ index 8e77905..169f861 100644
                    {
                        double length = beatInClip - pending.startBeat;
                        if (length <= 0)
-@@ -786,24 +777,12 @@ UiHost::UiHost()
+@@ -786,24 +753,12 @@ UiHost::UiHost()
        [this](InputEvent& event) {
            if (! event.isPressed()) return;
  
@@ -52250,7 +52353,7 @@ index 8e77905..169f861 100644
            event.consumed = true;
        });
  
-@@ -865,6 +844,12 @@ UiHost::UiHost()
+@@ -865,6 +820,12 @@ UiHost::UiHost()
            {
                auto dialog = std::make_unique<SettingsDialog>();
                dialog->setDismissCallback([this]() { windowManager_.dismissDialog(); });
@@ -52263,7 +52366,7 @@ index 8e77905..169f861 100644
                windowManager_.showDialog(std::move(dialog));
            }
            event.consumed = true;
-@@ -895,7 +880,7 @@ UiHost::UiHost()
+@@ -895,7 +856,7 @@ UiHost::UiHost()
                if (padIndex >= 0 && padIndex < static_cast<int>(snapshots.size()))
                {
                    pads.selectPad(snapshots[static_cast<size_t>(padIndex)].id);
@@ -52272,7 +52375,7 @@ index 8e77905..169f861 100644
                }
                event.consumed = true;
                return;
-@@ -951,8 +936,8 @@ UiHost::UiHost()
+@@ -951,8 +912,8 @@ UiHost::UiHost()
            // the transport reports playing but we must not capture yet.
            if (audio.isRecordArmed() && audio.isPlaying() && !audio.isCountingIn())
            {
@@ -52283,7 +52386,7 @@ index 8e77905..169f861 100644
                int stepIndex = static_cast<int>(std::round(playhead)) % stepCount;
                if (stepIndex < 0) stepIndex += stepCount;
                const int patternIndex = pads.getActivePatternIndex();
-@@ -961,6 +946,7 @@ UiHost::UiHost()
+@@ -961,6 +922,7 @@ UiHost::UiHost()
                                     juce::jlimit(midi::kVelocityLiveMin, midi::kVelocityMax, static_cast<int>(velocity * 127.0f)));
            }
  
@@ -52291,7 +52394,7 @@ index 8e77905..169f861 100644
            pads.trigger(padIndex, velocity);
            event.consumed = true;
        });
-@@ -983,10 +969,7 @@ UiHost::UiHost()
+@@ -983,10 +945,7 @@ UiHost::UiHost()
            auto& pads = audio.getSampler();
  
            if (!padIndex.has_value())
@@ -52302,7 +52405,7 @@ index 8e77905..169f861 100644
  
            const int index = *padIndex;
            auto snapshots = pads.getPadsSnapshot(
-@@ -995,39 +978,12 @@ UiHost::UiHost()
+@@ -995,39 +954,12 @@ UiHost::UiHost()
                return;
  
            pads.selectPad(snapshots[static_cast<size_t>(index)].id);
@@ -52343,7 +52446,7 @@ index 8e77905..169f861 100644
  
    // Default bindings for transport control
    auto bindTransportActions = [this]() {
-@@ -1356,11 +1312,21 @@ UiHost::UiHost()
+@@ -1356,11 +1288,21 @@ UiHost::UiHost()
    control.setButtonActive("tapMetro", true);
    control.endLedBatch();
  
@@ -52365,7 +52468,7 @@ index 8e77905..169f861 100644
    setWantsKeyboardFocus(true);
    grabKeyboardFocus();
  }
-@@ -1368,6 +1334,11 @@ UiHost::UiHost()
+@@ -1368,6 +1310,11 @@ UiHost::UiHost()
  UiHost::~UiHost()
  {
    audio.removeListener(this);
@@ -52377,7 +52480,7 @@ index 8e77905..169f861 100644
  
    // 1. Stop the display/bar refresh timer first. After this point no more
    //    display frames or LED writes originate from the message thread.
-@@ -1376,6 +1347,8 @@ UiHost::~UiHost()
+@@ -1376,6 +1323,8 @@ UiHost::~UiHost()
    // 2. Detach input sources so nothing can post events into a dying host.
    keyboardInput.stop();
    midiInput.stop();
@@ -52386,7 +52489,7 @@ index 8e77905..169f861 100644
  
    // 3. Clear the MK3 displays to black — visible shutdown signal, bounded
    //    by libusb's two bulk-transfer timeouts (~2 s worst case). LEDs stay in
-@@ -1392,6 +1365,9 @@ UiHost::~UiHost()
+@@ -1392,6 +1341,9 @@ UiHost::~UiHost()
  
  void UiHost::editAboutToBeReplaced()
  {
@@ -52396,7 +52499,7 @@ index 8e77905..169f861 100644
    windowManager_.notifyEditAboutToBeReplaced();
    notifyStashedWidgets(true);
  }
-@@ -1399,17 +1375,26 @@ void UiHost::editAboutToBeReplaced()
+@@ -1399,17 +1351,26 @@ void UiHost::editAboutToBeReplaced()
  void UiHost::editReplaced()
  {
    windowManager_.notifyEditReplaced();
@@ -52423,7 +52526,7 @@ index 8e77905..169f861 100644
  }
  
  void UiHost::notifyStashedWidgets(bool beforeReplacement)
-@@ -1425,7 +1410,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
+@@ -1425,7 +1386,9 @@ void UiHost::notifyStashedWidgets(bool beforeReplacement)
        audioRecorderStashLeft_.get(),
        audioRecorderStashRight_.get(),
        sliceDetailsStashRight_.get(),
@@ -52434,7 +52537,7 @@ index 8e77905..169f861 100644
    };
    for (auto* widget : stashedWidgets)
        if (widget != nullptr)
-@@ -1474,8 +1461,79 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
+@@ -1474,8 +1437,79 @@ void UiHost::requestDisplayRefresh(unsigned panelMask) noexcept
      displayDirtyMask_.fetch_or(panelMask & 3u, std::memory_order_release);
  }
  
@@ -52514,7 +52617,7 @@ index 8e77905..169f861 100644
      const double callbackStarted = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
      double updateFinished = callbackStarted;
-@@ -1528,6 +1586,9 @@ void UiHost::timerCallback()
+@@ -1528,6 +1562,9 @@ void UiHost::timerCallback()
      // 16ms window. Per-widget juce::Timer instances would break that
      // ordering, and juce::AsyncUpdater / VBlankAttachment don't model
      // headless USB framebuffers. See arch notes in CLAUDE.md if curious.
@@ -52524,7 +52627,7 @@ index 8e77905..169f861 100644
      windowManager_.refreshBars();
      const double barsFinished = performanceLoggingEnabled_
          ? juce::Time::getMillisecondCounterHiRes() : 0.0;
-@@ -1643,7 +1704,7 @@ void UiHost::showSampleBrowser()
+@@ -1643,7 +1680,7 @@ void UiHost::showSampleBrowser()
      sampleBrowser_->setSelectLabels("Load", "Open");
      sampleBrowser_->setPathDisplayName("samples");
      sampleBrowser_->setDefaultRootDirectory(DataPaths::getSamplesDir());
@@ -52533,7 +52636,7 @@ index 8e77905..169f861 100644
      sampleBrowser_->setOnBrowseModeChanged([this](SampleBrowserComponent::BrowseMode mode)
      {
          audio.getUiState().setProperty(
-@@ -1665,15 +1726,11 @@ void UiHost::showSampleBrowser()
+@@ -1665,15 +1702,11 @@ void UiHost::showSampleBrowser()
          {
              if (safeThis == nullptr)
                  return;
@@ -52554,7 +52657,7 @@ index 8e77905..169f861 100644
          });
      });
      sampleBrowser_->setOnCancel([safeThis]() mutable
-@@ -1715,8 +1772,31 @@ void UiHost::showSampleBrowser()
+@@ -1715,8 +1748,31 @@ void UiHost::showSampleBrowser()
                                             : SampleBrowserComponent::BrowseMode::Folders);
      sampleBrowser_->setSampleIndex(sampleIndexer_->snapshot());
      sampleBrowser_->setScanning(sampleIndexer_->isScanning());
@@ -52586,7 +52689,7 @@ index 8e77905..169f861 100644
  }
  
  void UiHost::hideSampleBrowser()
-@@ -1724,14 +1804,20 @@ void UiHost::hideSampleBrowser()
+@@ -1724,14 +1780,20 @@ void UiHost::hideSampleBrowser()
      if (sampleBrowser_ == nullptr)
          return;
  
@@ -52607,7 +52710,7 @@ index 8e77905..169f861 100644
      grabKeyboardFocus();
  }
  
-@@ -1980,9 +2066,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
+@@ -1980,9 +2042,8 @@ std::unique_ptr<PadDetailsWidget> UiHost::createPadDetailsWidget()
      details->setOnSetInstrumentRequested([this](int padIndex) {
          showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
              [this, padIndex](const juce::PluginDescription& desc) {
@@ -52619,7 +52722,7 @@ index 8e77905..169f861 100644
              });
      });
      details->setOnClearInstrumentRequested([this](int padIndex) {
-@@ -2163,6 +2248,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2163,6 +2224,7 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
          return;
      }
  
@@ -52627,7 +52730,7 @@ index 8e77905..169f861 100644
      showSampleBrowser();
  
      // Override the file-chosen callback to load onto the specific pad
-@@ -2187,9 +2273,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
+@@ -2187,9 +2249,8 @@ void UiHost::openBrowserForPad(int padId, bool addLayer)
                                 : juce::String("Could not add layer"));
                      return;
                  }
@@ -52639,7 +52742,7 @@ index 8e77905..169f861 100644
                  safeThis->windowManager_.showToast(DisplaySide::Left, ToastKind::Success,
                      "Pad " + juce::String(padId + 1) + ": "
                          + file.getFileNameWithoutExtension());
-@@ -2283,6 +2368,7 @@ void UiHost::openFilePreviewOnRight()
+@@ -2283,6 +2344,7 @@ void UiHost::openFilePreviewOnRight()
      rawPreview->setOnRenameRequested([browser](const juce::File& file) {
          browser->beginRename(file);
      });
@@ -52647,7 +52750,7 @@ index 8e77905..169f861 100644
      rawPreview->setOnDeleteRequested([this, browser](const juce::File& file) {
          pushDeleteConfirm(file, browser);
      });
-@@ -2318,7 +2404,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
+@@ -2318,7 +2380,7 @@ void UiHost::pushLoadConfirm(const juce::File& file)
  {
      showOptionDialog(
          "Load Project",
@@ -52656,7 +52759,7 @@ index 8e77905..169f861 100644
          {
              OptionDialogComponent::Button{
                  .label = "Load",
-@@ -2381,6 +2467,7 @@ void UiHost::dismissFileDialog()
+@@ -2381,6 +2443,7 @@ void UiHost::dismissFileDialog()
  std::unique_ptr<PatternWidget> UiHost::createPatternWidget()
  {
      auto widget = std::make_unique<PatternWidget>();
@@ -52664,7 +52767,7 @@ index 8e77905..169f861 100644
      widget->setOnPianoRollRequested(
          [this]() { openPianoRollForSelectedChannel(); });
      return widget;
-@@ -2396,27 +2483,11 @@ void UiHost::openPianoRollForSelectedChannel()
+@@ -2396,27 +2459,11 @@ void UiHost::openPianoRollForSelectedChannel()
      if (pattern == nullptr)
          return;
  
@@ -52697,19 +52800,24 @@ index 8e77905..169f861 100644
  
      if (midiClip == nullptr)
          return;
-@@ -2443,65 +2514,30 @@ void UiHost::enterKeyboardMode()
+@@ -2441,73 +2488,57 @@ void UiHost::enterKeyboardMode()
+ {
+     if (keyboardModeActive_) return;
      keyboardModeActive_ = true;
++    stopSteps(); // The pads can only do one thing: notes now, no longer steps
      updateKeyboardLed();
++}
  
 -    // Tell PatternWidget (if currently on Left) to switch to the
 -    // Instruments channel filter so the sequencer rows reflect the
 -    // keyboard-bank world instead of the drum-kit world.
 -    if (auto* pw = dynamic_cast<PatternWidget*>(windowManager_.getWidget(DisplaySide::Left)))
 -        pw->setChannelMode(PatternWidget::ChannelMode::Instruments);
-+    // The pads can only do one thing: notes now, no longer steps
-+    if (auto* pw = dynamic_cast<PatternWidget*>(windowManager_.getWidget(DisplaySide::Left)); pw != nullptr && pw->isStepModeActive())
-+        pw->toggleStepMode();
++bool UiHost::keyboardShown() { return keyboardWidgetPtr_ != nullptr && windowManager_.getWidget(DisplaySide::Right) == keyboardWidgetPtr_.getComponent(); }
  
++void UiHost::showKeyboard()
++{
++    if (keyboardWidgetPtr_ != nullptr) return; // there, or set aside for another page
      keyboardStashRight_ = windowManager_.takeWidget(DisplaySide::Right);
  
      auto widget = std::make_unique<KeyboardWidget>();
@@ -52729,20 +52837,7 @@ index 8e77905..169f861 100644
 -        showPluginBrowser(PluginBrowserWidget::Filter::Instruments,
 -            [this, &bank](const juce::PluginDescription& desc) {
 -                const bool ok = bank.loadInstrument(desc);
-+    keyboardWidgetPtr_->setOnPrevSound([this]() { audio.getFocus().step(-1); updateKeyboardWidget(); });
-+    keyboardWidgetPtr_->setOnNextSound([this]() { audio.getFocus().step(1); updateKeyboardWidget(); });
-+    keyboardWidgetPtr_->setOnBrowse([this]() { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<UiHost>(this)] { if (safe != nullptr) safe->openBrowser(); }); });
-+    keyboardWidgetPtr_->setOnClear([this]()
-+    {
-+        auto& focus = audio.getFocus();
-+        if (focus.isEmpty()) return;
-+        windowManager_.showDialog(std::make_unique<ConfirmDialog>(
-+            juce::String("Clear Pad"), "Take " + focus.name() + " off pad " + focus.place() + "?", juce::String("Clear"),
-+            [this]()
-+            {
-+                audio.getUndoManager().beginNewTransaction("Clear pad");
-+                audio.getFocus().clear();
-                 updateKeyboardWidget();
+-                updateKeyboardWidget();
 -                windowManager_.showToast(DisplaySide::Right,
 -                    ok ? ToastKind::Success : ToastKind::Warning,
 -                    ok ? ("Loaded: " + desc.name)
@@ -52769,7 +52864,20 @@ index 8e77905..169f861 100644
 -            juce::String("Delete"),
 -            [this, &bank, name]() {
 -                bank.deleteActiveSlot();
--                updateKeyboardWidget();
++    keyboardWidgetPtr_->setOnPrevSound([this]() { audio.getFocus().step(-1); updateKeyboardWidget(); });
++    keyboardWidgetPtr_->setOnNextSound([this]() { audio.getFocus().step(1); updateKeyboardWidget(); });
++    keyboardWidgetPtr_->setOnBrowse([this]() { juce::MessageManager::callAsync([safe = juce::Component::SafePointer<UiHost>(this)] { if (safe != nullptr) safe->openBrowser(); }); });
++    keyboardWidgetPtr_->setOnClear([this]()
++    {
++        auto& focus = audio.getFocus();
++        if (focus.isEmpty()) return;
++        windowManager_.showDialog(std::make_unique<ConfirmDialog>(
++            juce::String("Clear Pad"), "Take " + focus.name() + " off pad " + focus.place() + "?", juce::String("Clear"),
++            [this]()
++            {
++                audio.getUndoManager().beginNewTransaction("Clear pad");
++                audio.getFocus().clear();
+                 updateKeyboardWidget();
 -                windowManager_.showToast(DisplaySide::Right,
 -                    ToastKind::Info,
 -                    name.isNotEmpty() ? ("Deleted: " + name)
@@ -52780,7 +52888,29 @@ index 8e77905..169f861 100644
      });
  
      windowManager_.open(std::move(widget), DisplaySide::Right);
-@@ -2516,20 +2552,13 @@ void UiHost::exitKeyboardMode()
+     updateKeyboardWidget();
+ }
+ 
++/** What was beside it comes back, on the display or where the page was set aside. */
++void UiHost::hideKeyboard()
++{
++    keyboardFrom_ = {};
++    if (keyboardWidgetPtr_ == nullptr) { keyboardStashRight_.reset(); return; }
++    for (auto* stash : { &scriptStashRight_, &pluginBrowserStashRight_, &audioRecorderStashRight_, &sliceDetailsStashRight_, &sampleBrowserStashRight_ })
++        if (stash->get() == keyboardWidgetPtr_.getComponent())
++        {
++            *stash = std::move(keyboardStashRight_);
++            return;
++        }
++    windowManager_.close("keyboard");
++    if (keyboardStashRight_)
++        windowManager_.open(std::move(keyboardStashRight_), DisplaySide::Right);
++}
++
+ void UiHost::exitKeyboardMode()
+ {
+     if (!keyboardModeActive_) return;
+@@ -2516,28 +2547,125 @@ void UiHost::exitKeyboardMode()
      updateKeyboardLed();
      updateFixedVelocityLed();
  
@@ -52804,8 +52934,132 @@ index 8e77905..169f861 100644
 +                track->injectLiveMidiMessage(juce::MidiMessage::noteOff(1, pitch), {});
          pitch = -1;
          keyboardPendingRec_[i].active = false;
++        keyboardHeldVelocities_[i] = 0;
      }
-@@ -2554,33 +2583,67 @@ void UiHost::emergencyPanic()
++    hideKeyboard();
++}
+ 
+-    windowManager_.close("keyboard");
+-    keyboardWidgetPtr_ = nullptr;
+-    if (keyboardStashRight_)
+-        windowManager_.open(std::move(keyboardStashRight_), DisplaySide::Right);
++bool UiHost::besidePads()
++{
++    if (scriptPage() != nullptr || sampleBrowser_ != nullptr || pluginEditorOpen_ || masterPageOpen_) return false;
++    auto* left = windowManager_.getWidget(DisplaySide::Left);
++    if (left != nullptr && left->describe().display == DisplayConstraint::Both) return false;
++    auto* right = windowManager_.getWidget(DisplaySide::Right);
++    return right == nullptr || juce::StringArray { "pad_overview", "pad_details", "keyboard" }.contains(right->describe().id);
++}
++
++bool UiHost::pagePads()
++{
++    auto* page = scriptPage();
++    return page != nullptr && ! page->onOne() && padsFreeOn_ != scripts_->view() && ! scripts_->pads().empty();
++}
++
++bool UiHost::padModeOpensPage(const juce::String& button) { return scripts_ != nullptr && scripts_->kept(button + "Page") == juce::String("1"); }
++
++/** Both ways to have steps on the pads. */
++void UiHost::stopSteps()
++{
++    if (auto* pattern = dynamic_cast<PatternWidget*>(windowManager_.getWidget(DisplaySide::Left)); pattern != nullptr && pattern->isStepModeActive())
++        pattern->toggleStepMode();
++    if (scriptPage() != nullptr && scripts_->stepLamp()) scripts_->button("step", false);
++}
++
++/** KEYBOARD, PAD MODE and STEP change what the pads do and leave the displays alone. With
++    SHIFT each of them learns to bring its page along, or not to any more. */
++void UiHost::padModeButton(const juce::String& button, bool shift)
++{
++    const auto toast = [this](const juce::String& s) { windowManager_.showToast(DisplaySide::Right, ToastKind::Info, s); };
++    const auto open = [this, button] { return padModeOpensPage(button); };
++    if (shift)
++    {
++        if (scripts_ == nullptr) return;
++        const bool now = ! open();
++        scripts_->keep(button + "Page", now ? "1" : "0");
++        const auto name = button == "padMode" ? juce::String("PAD MODE") : button.toUpperCase();
++        toast(name + (now ? " opens its page" : " leaves the displays alone"));
++        return;
++    }
++    const bool onScript = scriptPage() != nullptr;
++    const bool taken = pagePads();
++    if (button == "keyboard")
++    {
++        stopSteps();
++        if (open())
++        {
++            // The page comes and goes, the pads stay keys until PAD MODE or STEP
++            const bool was = keyboardModeActive_;
++            enterKeyboardMode();
++            if (was && keyboardShown())
++            {
++                if (keyboardFrom_.isNotEmpty()) openScripts(std::exchange(keyboardFrom_, {}));
++                else hideKeyboard();
++                return;
++            }
++            const auto from = onScript ? scripts_->view() : juce::String();
++            if (onScript) closeScripts();
++            showKeyboard();
++            keyboardFrom_ = from;
++            return;
++        }
++        if (keyboardModeActive_ && ! taken) { exitKeyboardMode(); padsFreeOn_ = {}; toast("Pads: sounds"); return; }
++        enterKeyboardMode();
++        if (besidePads()) { showKeyboard(); return; }
++        if (onScript) padsFreeOn_ = scripts_->view();
++        toast("Pads: keys");
++        return;
++    }
++    // PAD MODE: neither keys nor steps
++    const bool changed = keyboardModeActive_ || taken;
++    exitKeyboardMode();
++    stopSteps();
++    if (open() && onScript) closeScripts();
++    if (open() || besidePads() || (! changed && ! onScript)) // nothing left to change: then the page is what is wanted
++    {
++        auto padOverview = std::make_unique<PadOverviewWidget>();
++        padOverview->setPadSelectedCallback([this](int /*padIndex*/) { openPadDetailsForSelection(); });
++        windowManager_.open(std::move(padOverview), DisplaySide::Right);
++        return;
++    }
++    // Once more gives the pads back to a page that has a use for them
++    padsFreeOn_ = onScript && (changed || padsFreeOn_ != scripts_->view()) ? scripts_->view() : juce::String();
++    toast(onScript && padsFreeOn_.isEmpty() && pagePads() ? "Pads: this page" : "Pads: sounds");
++}
++
++/** The keys light up although another page has the displays. */
++void UiHost::updatePadLayer()
++{
++    auto* page = scriptPage();
++    if (page == nullptr || padsFreeOn_ != scripts_->view()) padsFreeOn_ = {};
++    if (page != nullptr) page->setPadsFree(padsFreeOn_.isNotEmpty());
++    if (++padLayerTicks_ % 3 == 0) pageHasPads_ = pagePads();
++    std::array<int, 16> lights;
++    lights.fill(-1);
++    if (keyboardModeActive_ && ! keyboardShown() && ! windowManager_.hasDialog() && ! pageHasPads_)
++        for (int i = 0; i < 16; ++i)
++            lights[static_cast<size_t>(i)] = control.isShiftPressed() ? (i >= 12 ? HardwareConstants::kColorGoldMedium : HardwareConstants::kColorOff)
++                : KeyboardWidget::padLight(keyboardBase() + i, keyboardHeldVelocities_[static_cast<size_t>(i)]);
++    else if (! keyboardModeActive_ && ! windowManager_.hasDialog() && windowManager_.getHardwareState().getOwner("p1").empty())
++        // Beside the mixer nobody lights the pads, and still they play
++        for (int i = 0; i < juce::jmin(16, audio.getSampler().getPadCount()); ++i)
++            if (audio.getSampler().isUsed(i))
++                lights[static_cast<size_t>(i)] = i == audio.getFocus().index() ? HardwareConstants::kColorWhite : HardwareConstants::kColorWhiteDim;
++    windowManager_.getHardwareState().setPadOverlay(lights);
+ }
+ 
+ void UiHost::emergencyPanic()
+@@ -2547,6 +2675,7 @@ void UiHost::emergencyPanic()
+     for (size_t i = 0; i < keyboardHeldPitches_.size(); ++i)
+     {
+         keyboardHeldPitches_[i] = -1;
++        keyboardHeldVelocities_[i] = 0;
+         keyboardPendingRec_[i].active = false;
+         if (keyboardWidgetPtr_ != nullptr)
+             keyboardWidgetPtr_->setPadFlashed(static_cast<int>(i), false);
+@@ -2554,33 +2683,67 @@ void UiHost::emergencyPanic()
  
      control.setButtonBrightness("muteChoke", HardwareConstants::kLedBright);
      windowManager_.showToast(windowManager_.getFocus(), ToastKind::Warning,
@@ -52888,17 +53142,19 @@ index 8e77905..169f861 100644
      const auto leftId = [this]()
      {
          if (auto* w = windowManager_.getWidget(DisplaySide::Left))
-@@ -2598,7 +2661,8 @@ void UiHost::updateModeLeds()
+@@ -2598,8 +2761,9 @@ void UiHost::updateModeLeds()
      auto* pattern = dynamic_cast<PatternWidget*>(
          windowManager_.getWidget(DisplaySide::Left));
      const bool stepModeActive = pattern != nullptr && pattern->isStepModeActive();
 -    const auto signature = leftId + "|" + rightId + "|"
+-                         + (stepModeActive ? "step" : "no-step");
 +    const auto signature = leftId + (scriptPage() != nullptr ? scripts_->view() : juce::String()) + "|" + rightId + "|"
 +                         + (pluginEditorOpen_ ? "e|" : "|")
-                          + (stepModeActive ? "step" : "no-step");
++                         + (stepModeActive ? "step" : "no-step") + (keyboardModeActive_ ? "|keys" : "") + (pageHasPads_ ? "|page" : "");
      // Mode transitions write immediately. The one-second refresh retries a
      // failed transfer; successful values are suppressed by the output cache.
-@@ -2617,7 +2681,7 @@ void UiHost::updateModeLeds()
+     if (signature == lastModeLedSignature_ && ++modeLedRefreshTicks_ < 60)
+@@ -2617,7 +2781,7 @@ void UiHost::updateModeLeds()
      };
  
      setLeftModeLed("pattern", "pattern");
@@ -52907,7 +53163,20 @@ index 8e77905..169f861 100644
      control.setButtonBrightness("sampling",
          (leftId == "audio_editor" || leftId == "audio_recorder")
              ? HardwareConstants::kLedBright
-@@ -2637,6 +2701,7 @@ void UiHost::updateModeLeds()
+@@ -2625,10 +2789,10 @@ void UiHost::updateModeLeds()
+     setLeftModeLed("arranger", "arranger");
+ 
+     control.setButtonBrightness("keyboard",
+-        rightId == "keyboard" ? HardwareConstants::kLedBright
++        keyboardModeActive_ && ! pageHasPads_ ? HardwareConstants::kLedBright
+                                : HardwareConstants::kLedDim);
+     control.setButtonBrightness("padMode",
+-        (rightId == "pad_overview" || rightId == "pad_details")
++        ! keyboardModeActive_ && ! stepModeActive && ! pageHasPads_
+             ? HardwareConstants::kLedBright
+             : HardwareConstants::kLedDim);
+ 
+@@ -2637,6 +2801,7 @@ void UiHost::updateModeLeds()
              ? HardwareConstants::kLedBright
              : HardwareConstants::kLedDim);
      updateFixedVelocityLed();
@@ -52915,7 +53184,7 @@ index 8e77905..169f861 100644
      control.endLedBatch();
  }
  
-@@ -2658,38 +2723,14 @@ juce::String UiHost::describeCurrentPadSource() const
+@@ -2658,38 +2823,14 @@ juce::String UiHost::describeCurrentPadSource() const
      // Legacy helper — the widget now reads slot info directly from the bank
      // via updateKeyboardWidget. Kept for other call sites that may still
      // want a source label.
@@ -52958,7 +53227,7 @@ index 8e77905..169f861 100644
  }
  
  void UiHost::togglePluginEditor()
-@@ -2703,18 +2744,11 @@ void UiHost::togglePluginEditor()
+@@ -2703,18 +2844,11 @@ void UiHost::togglePluginEditor()
          return;
      }
  
@@ -52979,7 +53248,7 @@ index 8e77905..169f861 100644
          return;
      }
  
-@@ -2753,6 +2787,12 @@ public:
+@@ -2753,6 +2887,12 @@ public:
          auto& host = host_;
          juce::MessageManager::callAsync([&host]() { host.dismissPluginBrowser(); });
      }
@@ -52993,10 +53262,13 @@ index 8e77905..169f861 100644
  private:
      UiHost& host_;
 diff --git a/src/ui/UiHost.h b/src/ui/UiHost.h
-index 5b64b5f..1547a9c 100644
+index 5b64b5f..d8054e1 100644
 --- a/src/ui/UiHost.h
 +++ b/src/ui/UiHost.h
-@@ -2,13 +2,17 @@
+@@ -1,14 +1,20 @@
+ #pragma once
++
++#include "widget/KeyboardWidget.h"
  #include <array>
  #include <atomic>
  #include <deque>
@@ -53014,7 +53286,7 @@ index 5b64b5f..1547a9c 100644
  #include "../input/MidiInputHandler.h"
  #include "../input/KeyboardInputHandler.h"
  #include "../input/ControllerInputHandler.h"
-@@ -26,6 +30,9 @@ class PatternWidget;
+@@ -26,6 +32,9 @@ class PatternWidget;
  class SampleBrowserComponent;
  class SamplePreviewPlayer;
  class SampleIndexer;
@@ -53024,7 +53296,7 @@ index 5b64b5f..1547a9c 100644
  
  class UiHost : public juce::Component,
                 public IRefreshable,
-@@ -61,6 +68,10 @@ private:
+@@ -61,6 +70,10 @@ private:
    PluginCatalog     pluginCatalog;
    InputManager      inputManager;
    MidiInputHandler  midiInput;
@@ -53035,7 +53307,7 @@ index 5b64b5f..1547a9c 100644
    KeyboardInputHandler keyboardInput;
    ControllerInputHandler controllerInput;
    ControllerHost    control;
-@@ -82,6 +93,8 @@ private:
+@@ -82,6 +95,8 @@ private:
    // (octave). A KeyboardWidget opens on the Right panel while active.
    bool keyboardModeActive_ { false };
    int keyboardModeBasePitch_ { 36 };  // C2
@@ -53044,7 +53316,31 @@ index 5b64b5f..1547a9c 100644
    std::unique_ptr<Widget> keyboardStashRight_;
  
    // Pending MIDI-record state per pad: when a key is pressed in keyboard
-@@ -103,6 +116,55 @@ private:
+@@ -95,7 +110,23 @@ private:
+       -1, -1, -1, -1, -1, -1, -1, -1
+   };
+ 
++  // The keys on the pads and the page that shows them are two things: the page only
++  // comes along where the pads were on the display before, or with SHIFT + the button.
+   void enterKeyboardMode();
++  void showKeyboard();          // its page, on the right display
++  void hideKeyboard();          // the page goes, the pads stay keys
++  bool keyboardShown();
++  void padModeButton(const juce::String& button, bool shift);
++  void stopSteps();
++  bool besidePads();            // nothing but the pads on the right display
++  bool pagePads();              // the page on show has a use of its own for the pads
++  bool padModeOpensPage(const juce::String& button);
++  void updatePadLayer();
++  int padLayerTicks_ = 0;
++  bool pageHasPads_ = false;    // pagePads() a moment ago, for the lights
++  juce::String padsFreeOn_;     // the page that had to give up its pads
++  juce::String keyboardFrom_;   // the page KEYBOARD goes back to, if it opened its own
++  std::array<int, 16> keyboardHeldVelocities_ {};
+   void exitKeyboardMode();
+   std::unique_ptr<PatternWidget> createPatternWidget();
+   void openPianoRollForSelectedChannel();
+@@ -103,10 +134,59 @@ private:
    void updateKeyboardLed();
    void updateFixedVelocityLed();
    void updateModeLeds();
@@ -53100,7 +53396,12 @@ index 5b64b5f..1547a9c 100644
    juce::String lastModeLedSignature_;
    int modeLedRefreshTicks_ { 0 };
    juce::String describeCurrentPadSource() const;
-@@ -116,8 +178,6 @@ private:
+-  class KeyboardWidget* keyboardWidgetPtr_ { nullptr };
++  juce::Component::SafePointer<KeyboardWidget> keyboardWidgetPtr_;
+ 
+   // Plugin-editor toggle: pluginInstance button opens the active keyboard
+   // plugin's UI on the Left panel; pressing again closes it.
+@@ -116,8 +196,6 @@ private:
  
    // Arpeggiator controls wired to the noteRepeatArp button.
    void toggleArp();
@@ -53109,7 +53410,7 @@ index 5b64b5f..1547a9c 100644
  
    // Piano-roll toggle: navPush in keyboard mode opens the piano roll for
    // the selected instrument channel; navPush again closes it.
-@@ -182,6 +242,14 @@ private:
+@@ -182,6 +260,14 @@ private:
    // and later Browser presses cannot dereference a stale component.
    juce::Component::SafePointer<SampleBrowserComponent> sampleBrowser_;
    std::unique_ptr<Widget> sampleBrowserStashLeft_;
@@ -53126,10 +53427,10 @@ index 5b64b5f..1547a9c 100644
    juce::Image frameBuffer_;
 diff --git a/src/ui/UiHostScripts.cpp b/src/ui/UiHostScripts.cpp
 new file mode 100644
-index 0000000..e94c354
+index 0000000..9cd8801
 --- /dev/null
 +++ b/src/ui/UiHostScripts.cpp
-@@ -0,0 +1,854 @@
+@@ -0,0 +1,866 @@
 +// The part of UiHost that belongs to the Lua pages: opening and closing them,
 +// passing on the controls, and working out which plugin they show.
 +
@@ -53167,7 +53468,7 @@ index 0000000..e94c354
 +/** Buttons that lead to another page. The script page steps aside first, so they find the usual layout. */
 +bool leadsElsewhere(const juce::String& name)
 +{
-+    static const juce::StringArray names { "pattern", "mixer", "sampling", "arranger", "fileSave", "settings", "step", "padMode", "keyboard", "browserPlugin" };
++    static const juce::StringArray names { "pattern", "mixer", "sampling", "arranger", "fileSave", "settings", "step", "browserPlugin" };
 +    return names.contains(name);
 +}
 +bool hasControls(te::Plugin& p)
@@ -53645,9 +53946,16 @@ index 0000000..e94c354
 +            // The left half still belongs to the other page, and so do the pads and STEP
 +            const int n = name.getTrailingIntValue();
 +            const bool leftHalf = (name.length() == 2 && name[0] == 'd' && n <= 4) || (name.startsWith("knobTouch") && n <= 4);
-+            if (leftHalf || name == "step" || name == "keyboard") return;
++            if (leftHalf || name == "step") return;
 +        }
-+        if (name == "step" && (scripts_->view() == "plugin" || scripts_->view() == "arp")) { if (e.isPressed()) scripts_->button(name, e.isShift()); e.consumed = true; return; }
++        if (name == "keyboard" || name == "padMode") return; // they change the pads, and the page only if told to
++        if (name == "step" && (e.isShift() || (scripts_->takesSteps() && ! padModeOpensPage(name))))
++        {
++            if (e.isPressed() && e.isShift()) padModeButton(name, true);
++            else if (e.isPressed()) { padsFreeOn_ = {}; scripts_->button(name, false); }
++            e.consumed = true;
++            return;
++        }
 +        if (name == "browserPlugin" && scripts_->view() == "store")
 +        {
 +            if (e.isPressed()) closeScripts();
@@ -53693,7 +54001,7 @@ index 0000000..e94c354
 +        const auto i = static_cast<size_t>(pad);
 +        if (e.isPressed() && (static_cast<bool>(e.metadata["macro"]) || e.isShift())) return; // undo, redo
 +        if (!e.isPressed() && !scriptPads_[i]) { if (auto* p = scriptPage()) p->setPlaying(pad, false); return; }
-+        if (e.isPressed() && scripts_->pads().empty()) { if (auto* p = scriptPage()) p->setPlaying(pad, true); return; }
++        if (e.isPressed() && ! pagePads()) { if (auto* p = scriptPage()) p->setPlaying(pad, true); return; }
 +        const bool repeat = e.isPressed() && scriptPads_[i]; // pressure updates
 +        scriptPads_[i] = e.isPressed();
 +        if (!repeat) scripts_->pad(ScriptPage::flipped(pad), e.isPressed());
@@ -53929,7 +54237,11 @@ index 0000000..e94c354
 +        }
 +        windowManager_.open(std::move(right), DisplaySide::Right);
 +    }
-+    if (keyboardModeActive_) updateKeyboardWidget();
++    if (keyboardModeActive_)
++    {
++        if (besidePads()) showKeyboard(); // the pads were keys all along, now there is room to show it
++        updateKeyboardWidget();
++    }
 +    windowManager_.setFocus(focus);
 +}
 +
@@ -53937,6 +54249,7 @@ index 0000000..e94c354
 +{
 +    if (scriptsOpen_ && scriptPage() == nullptr) restoreAfterScripts();
 +    if (scripts_ != nullptr) scripts_->tick();
++    updatePadLayer();
 +    if (scriptPage() != nullptr && ! windowManager_.hasDialog()) spanScripts(scriptsOnOne());
 +    if (const auto now = audio.getFocus().place() + audio.getFocus().name(); now != focusShown_)
 +    {
@@ -56046,6 +56359,62 @@ index d24df8c..c4fe2f3 100644
          g.fillRect(rmsRect);
      }
  
+diff --git a/src/ui/hw/HardwareState.cpp b/src/ui/hw/HardwareState.cpp
+index 003bde9..2e4c300 100644
+--- a/src/ui/hw/HardwareState.cpp
++++ b/src/ui/hw/HardwareState.cpp
+@@ -152,6 +152,14 @@ uint8_t HardwareState::getLed(const std::string& resourceId) const
+     return getEntry(resourceId).value;
+ }
+ 
++void HardwareState::setPadOverlay(const std::array<int, 16>& lights)
++{
++    for (size_t i = 0; i < lights.size(); ++i)
++        if (lights[i] != padOverlay_[i])
++            resources_[ResourceIds::PadLeds[i]].dirty = true;
++    padOverlay_ = lights;
++}
++
+ // --- Dirty tracking ---
+ 
+ std::vector<std::pair<std::string, uint8_t>> HardwareState::getDirtyResources() const
+@@ -200,7 +208,12 @@ void HardwareState::flush(FlushTarget& target)
+         switch (entry.ledType)
+         {
+             case LedType::Mono:    target.setMonoLed(id, entry.value); break;
+-            case LedType::Indexed: target.setIndexedLed(id, entry.value); break;
++            case LedType::Indexed:
++            {
++                const auto pad = id.size() > 1 && id[0] == 'p' ? static_cast<size_t>(std::atoi(id.c_str() + 1) - 1) : padOverlay_.size();
++                target.setIndexedLed(id, pad < padOverlay_.size() && padOverlay_[pad] >= 0 ? static_cast<uint8_t>(padOverlay_[pad]) : entry.value);
++                break;
++            }
+             case LedType::Button:  target.setButtonBrightness(id, entry.value); break;
+         }
+ 
+diff --git a/src/ui/hw/HardwareState.h b/src/ui/hw/HardwareState.h
+index dee2032..f28b395 100644
+--- a/src/ui/hw/HardwareState.h
++++ b/src/ui/hw/HardwareState.h
+@@ -156,6 +156,10 @@ public:
+     /** Get current LED value. */
+     uint8_t getLed(const std::string& resourceId) const;
+ 
++    /** Lights the pads show in place of those of their owner, -1 for none. For a way of
++        playing that goes on while another page has the displays. */
++    void setPadOverlay(const std::array<int, 16>& lights);
++
+     // --- Dirty tracking ---
+ 
+     /** Returns resources that changed since last clearDirty(). */
+@@ -182,6 +186,7 @@ private:
+     };
+ 
+     std::unordered_map<std::string, ResourceEntry> resources_;
++    std::array<int, 16> padOverlay_ { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+ 
+     void registerResource(const std::string& id, LedType type = LedType::Mono);
+     const ResourceEntry& getEntry(const std::string& id) const;
 diff --git a/src/ui/remote/RemoteControl.cpp b/src/ui/remote/RemoteControl.cpp
 new file mode 100644
 index 0000000..9814238
@@ -58330,7 +58699,7 @@ index c4d8fcc..c2dbe65 100644
          else if (selectActive)
          {
 diff --git a/src/ui/widget/KeyboardWidget.cpp b/src/ui/widget/KeyboardWidget.cpp
-index 791c609..11f90e7 100644
+index 791c609..9362fc7 100644
 --- a/src/ui/widget/KeyboardWidget.cpp
 +++ b/src/ui/widget/KeyboardWidget.cpp
 @@ -64,9 +64,7 @@ std::vector<Option> KeyboardWidget::getOptions(int page)
@@ -58408,7 +58777,20 @@ index 791c609..11f90e7 100644
      repaint();
  }
  
-@@ -157,7 +141,8 @@ void KeyboardWidget::publishPadLeds()
+@@ -148,6 +132,12 @@ void KeyboardWidget::refreshPadLeds()
+     if (hasHardware()) publishPadLeds();
+ }
+ 
++uint8_t KeyboardWidget::padLight(int pitch, int velocity)
++{
++    if (velocity > 0) return velocityColor(velocity);
++    return isC(pitch) ? HardwareConstants::kColorWhite : isAccidental(pitch) ? HardwareConstants::kColorOff : HardwareConstants::kColorWhiteDim;
++}
++
+ void KeyboardWidget::publishPadLeds()
+ {
+     const auto owner = describe().id.toStdString();
+@@ -157,7 +147,8 @@ void KeyboardWidget::publishPadLeds()
          const int pitch = basePitch_ + i;
          if (isC(pitch))                 color = HardwareConstants::kColorWhite;
          else if (! isAccidental(pitch)) color = HardwareConstants::kColorWhiteDim;
@@ -58418,7 +58800,7 @@ index 791c609..11f90e7 100644
      }
  }
  
-@@ -167,6 +152,7 @@ void KeyboardWidget::setPadFlashed(int padIndex, bool flashed, int midiVelocity)
+@@ -167,6 +158,7 @@ void KeyboardWidget::setPadFlashed(int padIndex, bool flashed, int midiVelocity)
  
      const auto owner = describe().id.toStdString();
      const auto padName = "p" + std::to_string(padIndex + 1);
@@ -58426,7 +58808,7 @@ index 791c609..11f90e7 100644
  
      if (flashed)
      {
-@@ -200,16 +186,7 @@ void KeyboardWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
+@@ -200,16 +192,7 @@ void KeyboardWidget::paintPage(juce::Graphics& g, int page, juce::Rectangle<int>
      g.setColour(juce::Colours::white.withAlpha(0.7f));
      g.setFont(juce::Font(juce::FontOptions(UiTheme::Fonts::kBody)));
  
@@ -58445,10 +58827,10 @@ index 791c609..11f90e7 100644
      if (sixteenVelocities_)
          label += "  16-level velocity curve";
 diff --git a/src/ui/widget/KeyboardWidget.h b/src/ui/widget/KeyboardWidget.h
-index 75149e9..35c7d4e 100644
+index 75149e9..bcc800f 100644
 --- a/src/ui/widget/KeyboardWidget.h
 +++ b/src/ui/widget/KeyboardWidget.h
-@@ -38,37 +38,32 @@ public:
+@@ -38,37 +38,34 @@ public:
      void setBasePitch(int pitch);
      int getBasePitch() const { return basePitch_; }
  
@@ -58460,6 +58842,8 @@ index 75149e9..35c7d4e 100644
  
      /** Flash a held pad green with brightness derived from its emitted MIDI
          velocity. Release restores the current mode's layout colour. */
++    /** What a pad shows for its note; velocity above 0 while it is held. */
++    static uint8_t padLight(int pitch, int velocity);
      void setPadFlashed(int padIndex, bool flashed, int midiVelocity = 0);
  
 -    // Callbacks — UiHost wires these to its KeyboardInstrumentBank helpers.
@@ -59940,7 +60324,7 @@ index 3b18603..8b40557 100644
  
      updateThumbnail();
 diff --git a/src/ui/widget/PadOverviewWidget.cpp b/src/ui/widget/PadOverviewWidget.cpp
-index 25e5b22..b9ca9f1 100644
+index 25e5b22..1a0d614 100644
 --- a/src/ui/widget/PadOverviewWidget.cpp
 +++ b/src/ui/widget/PadOverviewWidget.cpp
 @@ -2,6 +2,7 @@
@@ -59951,7 +60335,15 @@ index 25e5b22..b9ca9f1 100644
  #include "../../engine/AudioEngine.h"
  #include "../../engine/GroupManager.h"
  #include "../hw/HardwareState.h"
-@@ -223,11 +224,16 @@ std::vector<std::string> PadOverviewWidget::requiredResources(int page)
+@@ -85,6 +86,7 @@ void PadOverviewWidget::onActivated(int offset)
+     });
+ 
+     refreshSnapshots();
++    refreshTiles(); // the lights, too, if nothing has changed since it was set aside
+ 
+     // Pre-light the mute/solo modifier buttons so the user knows they're
+     // available while pad mode is focused.
+@@ -223,11 +225,16 @@ std::vector<std::string> PadOverviewWidget::requiredResources(int page)
  
  // ── Options & Knobs ──────────────────────────────────────────────────────────
  
@@ -59971,7 +60363,7 @@ index 25e5b22..b9ca9f1 100644
  }
  
  std::vector<Knob> PadOverviewWidget::getKnobs(int page)
-@@ -354,7 +360,8 @@ void PadOverviewWidget::refreshSnapshots()
+@@ -354,7 +361,8 @@ void PadOverviewWidget::refreshSnapshots()
      {
          for (size_t i = 0; i < newSnapshots.size(); ++i)
          {
@@ -59981,7 +60373,7 @@ index 25e5b22..b9ca9f1 100644
              {
                  sampleStateChanged = true;
                  break;
-@@ -378,6 +385,7 @@ void PadOverviewWidget::refreshSnapshots()
+@@ -378,6 +386,7 @@ void PadOverviewWidget::refreshSnapshots()
                              });
      });
  
@@ -59989,7 +60381,7 @@ index 25e5b22..b9ca9f1 100644
      if (sampleStateChanged || !padFlashTimes_.empty())
          refreshTiles();
  }
-@@ -395,7 +403,7 @@ void PadOverviewWidget::refreshTiles()
+@@ -395,7 +404,7 @@ void PadOverviewWidget::refreshTiles()
      if (ag >= 0)
          groupLedColor = UiTheme::brightestHueVariant(gm.getGroupColor(ag));
  
@@ -59998,7 +60390,7 @@ index 25e5b22..b9ca9f1 100644
      const double nowMs = juce::Time::getMillisecondCounterHiRes();
  
      constexpr uint8_t kFlashLedColor = HardwareConstants::kColorWhite;
-@@ -419,7 +427,7 @@ void PadOverviewWidget::refreshTiles()
+@@ -419,7 +428,7 @@ void PadOverviewWidget::refreshTiles()
          }
  
          const auto& pad = padSnapshots_[static_cast<size_t>(i)];
@@ -60007,7 +60399,7 @@ index 25e5b22..b9ca9f1 100644
          const bool isSelected = pad.id == selectedPadId;
  
          float flashAmount = 0.0f;
-@@ -435,11 +443,11 @@ void PadOverviewWidget::refreshTiles()
+@@ -435,11 +444,11 @@ void PadOverviewWidget::refreshTiles()
          {
              tile.fill        = UiTheme::kOptionFillEmpty;
              tile.labelColour = juce::Colours::transparentBlack;
@@ -60021,7 +60413,7 @@ index 25e5b22..b9ca9f1 100644
              if (isSelected)
                  fill = fill.brighter(0.3f);
              if (flashAmount > 0.0f)
-@@ -448,10 +456,12 @@ void PadOverviewWidget::refreshTiles()
+@@ -448,10 +457,12 @@ void PadOverviewWidget::refreshTiles()
              tile.fill        = fill;
              tile.labelColour = fill.contrasting(0.85f);
              tile.label       = (pad.sampleName.isNotEmpty()) ? pad.sampleName : "Empty";
@@ -60036,7 +60428,7 @@ index 25e5b22..b9ca9f1 100644
  }
  
 diff --git a/src/ui/widget/PadOverviewWidget.h b/src/ui/widget/PadOverviewWidget.h
-index 446b2ac..9855009 100644
+index 446b2ac..5c58c8f 100644
 --- a/src/ui/widget/PadOverviewWidget.h
 +++ b/src/ui/widget/PadOverviewWidget.h
 @@ -34,7 +34,7 @@ public:
@@ -60048,7 +60440,7 @@ index 446b2ac..9855009 100644
  
      // ── Lifecycle ────────────────────────────────────────────────────────
      void onActivated(int panelOffset) override;
-@@ -66,6 +66,9 @@ public:
+@@ -66,11 +66,15 @@ public:
  
      void onUiHostTick() override;
  
@@ -60058,7 +60450,13 @@ index 446b2ac..9855009 100644
  private:
      // ── Refresh helpers ──────────────────────────────────────────────────
  
-@@ -92,6 +95,8 @@ private:
+     /** Rebuild padSnapshots_ + thumbnails; calls refreshTiles(). */
+     void refreshSnapshots();
++    void refreshPadLeds() override { refreshTiles(); }
+ 
+     /** Build the Tile array and push to grid_. Also publishes LEDs
+         (via PadGridComponent's LED publishing path). */
+@@ -92,6 +96,8 @@ private:
      std::unordered_map<int, std::unique_ptr<juce::AudioThumbnail>> padThumbnails_;
      std::unordered_map<int, juce::String> loadedSamplePaths_;
      std::function<void(int)> padSelectedCallback_;
@@ -61511,7 +61909,7 @@ index 2f4b00b..b41898c 100644
      }
 diff --git a/src/ui/widget/ScriptPage.cpp b/src/ui/widget/ScriptPage.cpp
 new file mode 100644
-index 0000000..6710b31
+index 0000000..35e0377
 --- /dev/null
 +++ b/src/ui/widget/ScriptPage.cpp
 @@ -0,0 +1,98 @@
@@ -61576,7 +61974,7 @@ index 0000000..6710b31
 +    else waiting_ = waiting_ || changed;
 +
 +    if (one_ || (tick_ % 3 != 0 && !changed)) return;
-+    const auto lights = host_.pads();
++    const auto lights = padsFree_ ? decltype(host_.pads()) {} : host_.pads();
 +    const auto owner = describe().id.toStdString();
 +    for (int pad = 0; pad < 16; ++pad)
 +    {
@@ -61615,10 +62013,10 @@ index 0000000..6710b31
 +}
 diff --git a/src/ui/widget/ScriptPage.h b/src/ui/widget/ScriptPage.h
 new file mode 100644
-index 0000000..fc7f39e
+index 0000000..60ff266
 --- /dev/null
 +++ b/src/ui/widget/ScriptPage.h
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,49 @@
 +#pragma once
 +
 +#include "../../script/ScriptHost.h"
@@ -61649,6 +62047,8 @@ index 0000000..fc7f39e
 +
 +    /** A pad that is playing a note, while the page leaves the pads alone. */
 +    void setPlaying(int pad, bool down) { if (juce::isPositiveAndBelow(pad, 16)) playing_[static_cast<size_t>(pad)] = down; }
++    /** The pads were given to the keys or the sounds although the page has a use for them. */
++    void setPadsFree(bool free) { padsFree_ = free; }
 +    /** Hardware pads count from the bottom left, scripts from the top left. */
 +    static int flipped(int pad) { return (3 - pad / 4) * 4 + pad % 4; }
 +    static uint8_t led(juce::Colour, bool bright);
@@ -61659,6 +62059,7 @@ index 0000000..fc7f39e
 +    std::array<juce::String, 8> keys_;
 +    std::array<int, 16> shown_ = [] { std::array<int, 16> a; a.fill(-1); return a; }();
 +    std::array<bool, 16> playing_ {};
++    bool padsFree_ = false;
 +    int tick_ = 0;
 +    double painted_ = 0, cost_ = 0; // ms
 +    bool waiting_ = false;
@@ -63059,6 +63460,43 @@ index be82e46..7bef78e 100644
  // 4. LED colors — active group is brightest variant
  TEST_F(GroupWidgetTest, ActiveGroupLedIsBrightest)
  {
+diff --git a/tests/HardwareStateTests.cpp b/tests/HardwareStateTests.cpp
+index a6be277..432a58a 100644
+--- a/tests/HardwareStateTests.cpp
++++ b/tests/HardwareStateTests.cpp
+@@ -366,4 +366,32 @@ TEST_F(HardwareStateTest, ScreenButtonsAreButtonType)
+     EXPECT_TRUE(target.indexedLeds.empty());
+ }
+ 
++TEST_F(HardwareStateTest, OverlayCoversThePadsAndGivesThemBack)
++{
++    MockFlushTarget target;
++    hw.claim("p1", "mixer");
++    hw.claim("p2", "mixer");
++    hw.setLed("p1", 5, "mixer");
++    hw.flush(target);
++
++    std::array<int, 16> lights;
++    lights.fill(-1);
++    lights[0] = 40;
++    hw.setPadOverlay(lights);
++    hw.flush(target);
++    EXPECT_EQ(target.indexedLeds["p1"], 40);
++
++    // The owner goes on underneath, and nobody sees it
++    hw.setLed("p1", 9, "mixer");
++    hw.setLed("p2", 7, "mixer");
++    hw.flush(target);
++    EXPECT_EQ(target.indexedLeds["p1"], 40);
++    EXPECT_EQ(target.indexedLeds["p2"], 7);
++
++    lights[0] = -1;
++    hw.setPadOverlay(lights);
++    hw.flush(target);
++    EXPECT_EQ(target.indexedLeds["p1"], 9);
++}
++
+ } // namespace
 diff --git a/tests/KnobRecorderTests.cpp b/tests/KnobRecorderTests.cpp
 new file mode 100644
 index 0000000..530437c
@@ -65686,10 +66124,10 @@ index 0000000..9d23cf9
 +}
 diff --git a/tests/ScriptHostTests.cpp b/tests/ScriptHostTests.cpp
 new file mode 100644
-index 0000000..7278d4b
+index 0000000..1dfcab3
 --- /dev/null
 +++ b/tests/ScriptHostTests.cpp
-@@ -0,0 +1,649 @@
+@@ -0,0 +1,677 @@
 +#include <gtest/gtest.h>
 +
 +#include <random>
@@ -66185,6 +66623,34 @@ index 0000000..7278d4b
 +    EXPECT_EQ(d.toasts[0], "Knobs");
 +    EXPECT_EQ(d.toasts[1], "Pictures");
 +    EXPECT_EQ(d.host->error(), "");
++}
++
++TEST(ScriptHost, StepsOnThePadsWhileThePageStays)
++{
++    Desk d;
++    for (auto* view : { "macro", "lfo", "presets", "channel", "plugin" })
++    {
++        d.host->open(view);
++        EXPECT_TRUE(d.host->takesSteps()) << view;
++        const auto own = d.host->pads().size();
++        EXPECT_FALSE(d.host->stepLamp()) << view;
++        d.host->button("step", false);
++        EXPECT_TRUE(d.host->stepLamp()) << view;
++        EXPECT_EQ(d.host->view(), view);
++        EXPECT_EQ(d.host->pads().size(), 16u) << view;
++        d.host->pad(12, true); d.host->pad(12, false);
++        EXPECT_EQ(d.host->error(), "") << view;
++        d.host->button("step", false);
++        EXPECT_FALSE(d.host->stepLamp()) << view;
++        EXPECT_EQ(d.host->pads().size(), own) << view;
++    }
++    for (auto* view : { "scenes", "auto", "store" }) { d.host->open(view); EXPECT_FALSE(d.host->takesSteps()) << view; }
++    EXPECT_FALSE(d.host->kept("keyboardPage").has_value());
++    d.host->keep("keyboardPage", "1");
++    d.host->keep("stepPage", "0");
++    d.host->keep("keyboardPage", "0");
++    EXPECT_EQ(d.host->kept("keyboardPage"), juce::String("0"));
++    EXPECT_EQ(d.host->kept("stepPage"), juce::String("0"));
 +}
 +
 +// ── The store ───────────────────────────────────────────────────────────
