@@ -53,7 +53,7 @@ local function load()
   local wrong = stepfx.load(M.slot, e.id, not e.own and (look and look.main or "") or nil)
   pi.toast(wrong ~= "" and e.name .. ": " .. wrong or "FX " .. M.slot .. ": " .. e.name)
 end
-function M.push() if M.view == 3 then load() else S.steps = false; pi.command("span") end; pi.redraw() end
+function M.push() if M.view == 3 then load() else pi.command("span") end; pi.redraw() end
 function M.wheel(d, shift)
   if M.view == 3 then M.row = kit.clamp(M.row + d, 1, max(1, #M.list))
   else M.turn(M.hot or 1, -d * (shift and .005 or .02)) end

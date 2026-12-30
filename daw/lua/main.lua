@@ -24,9 +24,23 @@ local function here()
   if state.view == "plugin" then local p = kit.plugin(); if p and p.look.page then return pages[p.look.page] end end
   return pages[state.view]
 end
--- STEP on a page without steps of its own: the pads are those of the pattern, the page stays
-local around = { macro = true, lfo = true, presets = true, channel = true }
-local function stepping() return state.steps and around[state.view] and pages.plugin or nil end
+-- The pads are the steps of the pattern: also on pages that know nothing of steps, and
+-- (loose) while no page of ours is on show at all. One with a use of its own for the pads
+-- keeps them until STEP is pressed there.
+local function own_steps() local p = here(); return p == pages.arp or p == pages.stepfx end
+local function stepping()
+  if M.loose then return pages.plugin end
+  local p = here()
+  if not state.steps or not p or p == pages.plugin or own_steps() then return nil end
+  if not state.over and p.pads and p.pads() then return nil end
+  return pages.plugin
+end
+function M.set_steps(on, loose, over)
+  M.loose, state.over = loose, over
+  if here() == pages.arp and not loose then if pages.arp.step_lamp() ~= on then pages.arp.step_key() end
+  elseif (state.steps == true) ~= on then (here() == pages.stepfx and pages.stepfx or pages.plugin).step_key() end
+end
+M.own_steps = own_steps
 local function on_pads(f, ...) local p = stepping() or here(); if p[f] then return p[f](...) end end
 local function with(f, ...) local p = here(); if p[f] then return p[f](...) end end
 
@@ -71,9 +85,12 @@ end
 function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if not alone[state.view] then pi.step("Modulation") end; with("press", i); kit.forget() end end
 function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
 function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
-function M.pads() return ready() and on_pads("pads") or nil end
-function M.takes_steps() return ready() and (state.view == "plugin" or state.view == "arp" or around[state.view] == true) end
-function M.step_lamp() return (state.view == "plugin" or around[state.view]) and state.steps == true or state.view == "arp" and pages.arp.step_lamp() end
+function M.pads() return (ready() or M.loose) and on_pads("pads") or nil end
+-- Do the pads show steps?
+function M.step_lamp()
+  if here() == pages.arp and not M.loose then return pages.arp.step_lamp() end
+  return state.steps == true and (stepping() ~= nil or state.view == "plugin")
+end
 function M.wheel(d, shift) if ready() then with("wheel", d, shift) end end
 function M.area() if ready() then return with("area") end end
 function M.pointer(kind, ...) if ready() then if kind == "down" and not alone[state.view] then pi.step("Mouse") end; with("pointer", kind, ...); kit.forget() end end
@@ -90,7 +107,7 @@ function M.tick()
   if not busy and pi.time() - (M.last or 0) > .25 then M.last = pi.time(); pi.redraw() end
 end
 function M.pad(i, down)
-  if not ready() then return end
+  if not ready() and not M.loose then return end
   if down then
     state.down[i] = true
     state.held = { pad = i, since = pi.time() }
@@ -117,7 +134,6 @@ function M.button(name, shift)
   elseif name == "channel" then if state.view == "channel" then pi.command("close") else state.go("channel") end
   elseif name == "view" then if state.view == "view" then pages.view.push() else local from = state.view; state.go("view"); state.before = from end
   elseif name == "scene" then if state.view == "scenes" then pi.command("close") else state.go("scenes") end
-  elseif name == "step" then if around[state.view] then pages.plugin.step_key() else with("step_key") end
   elseif name == "plugin" then
     if shift then if state.view == "presets" then state.go("plugin") else state.go("presets") end elseif state.view == "plugin" then pi.command("close") else state.go("plugin") end
   elseif name == "arrowLeft" or name == "arrowRight" then

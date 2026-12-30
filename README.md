@@ -31,8 +31,8 @@ Vorher Projekt speichern. Die originale DAW wird gesichert, zurück geht es so:
 | Pad anschlagen | spielt den Sound und wählt ihn. SELECT + Pad wählt, ohne zu spielen |
 | Gruppe A bis H | wechselt die Gruppe. Eine leere wird beim ersten Druck angelegt |
 | BROWSER | lädt Sample, Synth oder Effekt in das gewählte Pad |
-| KEYBOARD | die Pads werden Tasten und spielen den Sound in Tonhöhen. Die Displays bleiben, wie sie sind (siehe „Pads und Displays“) |
-| PAD MODE | die Pads spielen wieder die Sounds der Gruppe |
+| KEYBOARD | die Pads werden Tasten und spielen den Sound in Tonhöhen (siehe „Pads und Displays“) |
+| PAD MODE | die Pads spielen die Sounds der Gruppe |
 | STEP | die Pads werden die 16 Steps dieses Sounds, bei Samples genauso wie bei Synths. Bei einem Synth stellt Regler 1 die Note des Steps ein. Mehr als 16 Steps: Pfeiltasten |
 | PATTERN | alle Sounds der Gruppe untereinander. Ein Pattern gehört zur Gruppe |
 | SHIFT + PATTERN | **Metre**: Raster, Tuplet, Länge und Tempo je Pad, und wie ein neues Pattern einsetzt (siehe „Polymetrik“) |
@@ -94,13 +94,19 @@ Während installiert wird, kannst du weiterspielen und weitere anhaken, sie stel
 Nach einem Update eines Plugins, das gerade geladen ist, die DAW einmal neu starten.
 
 ## Pads und Displays
-**KEYBOARD, PAD MODE und STEP** ändern nur, was die Pads tun. Das Plugin, die Makros, der Mixer oder was sonst gerade offen ist, bleibt stehen. Die Pads leuchten in den Farben ihres Modus, die Taste des Modus leuchtet hell. Ein gedrücktes Pad ist in jedem Modus hell weiß.
+**PAD MODE, KEYBOARD und STEP** bestimmen, was die Pads tun: Sounds, Tasten oder Steps. Das bleibt so, bis du eine andere der drei Tasten drückst, auch wenn du auf den Displays woanders hingehst. Von Haus aus verhalten sie sich wie bei Maschine:
 
-- **SHIFT + KEYBOARD, PAD MODE oder STEP** legt für jede Taste einzeln fest, ob sie ihre eigene Seite mitbringt. Noch einmal nimmt es zurück. Das gilt für alle Projekte.
-- Bringt KEYBOARD seine Seite mit, wechselt die Taste zwischen dieser Seite und der vorigen. Die Pads bleiben Tasten, bis du PAD MODE oder STEP drückst.
-- Steht neben dem Pattern ohnehin die Pad-Übersicht, zeigt KEYBOARD dort die Tastatur.
-- Seiten, die die Pads selbst brauchen (SCENE, AUTO, Karte), bekommen sie beim Öffnen. KEYBOARD oder PAD MODE nimmt sie ihnen, noch einmal gibt sie zurück.
-- STEP bleibt auf den Seiten Plugin, Makro, LFO, Presets, CHANNEL und ARP, überall sonst öffnet es das Pattern.
+| | SETTINGS: Show page (ab Werk) | SETTINGS: Displays stay |
+|---|---|---|
+| Taste | Pads wechseln, die Seite des Modus erscheint | nur die Pads wechseln |
+| noch einmal | die Seite geht wieder weg, die Pads bleiben | zurück zu den Sounds |
+| SHIFT + Taste | nur die Pads wechseln | die Seite erscheint mit |
+
+- Umstellen: **SETTINGS, Regler 7** (Pad Mode Buttons). Gilt für alle Projekte.
+- Ein gedrücktes Pad ist in jedem Modus hell weiß. Die Taste des Modus leuchtet hell.
+- Seiten, die die Pads selbst brauchen (SCENE, AUTO, LFO, Karte), bekommen sie beim Öffnen. SHIFT + PAD MODE, KEYBOARD oder STEP nimmt sie ihnen.
+- STEP auf der Arp-Seite und in StepFX schaltet deren eigene Steps.
+- Neben dem Mixer zeigen die Pads bei langen Patterns den Takt, der zuletzt auf der Plugin-Seite gewählt war.
 
 ## Looks
 **VARIATION** öffnet die Auswahl, noch einmal schließt sie. Nav-Rad, Pfeile oder Klick wählen, das rechte Display zeigt gleich das Plugin auf dem Pad. Der Look gilt für alle Plugin-Seiten (auch Makros, LFOs, Browser, StepFX) und bleibt über alle Projekte.
@@ -280,6 +286,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.2.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.22.2 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.23.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

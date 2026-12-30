@@ -75,7 +75,7 @@ end
 -- With SHIFT: pictures or knobs
 function M.push(shift)
   if shift then S.picture = not S.picture; pi.keep("picture", S.picture and "1" or "0"); pi.toast(S.picture and "Pictures" or "Knobs"); pi.redraw(); return end
-  S.steps = false; pi.command("span")
+  pi.command("span")
 end
 -- Up and down turn the parameter that was touched last, shift in fine steps
 function M.wheel(d, shift)
