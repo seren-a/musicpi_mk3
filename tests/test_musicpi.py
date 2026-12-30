@@ -73,5 +73,13 @@ os.remove(ROOT+'/installed.json'); j=json.loads(m('--json','list','installed'));
 m('remove','303'); assert not os.path.exists(L+'schwung-303.lv2')
 # without a connection
 srv.shutdown(); srv.server_close(); assert 'No connection' in m('refresh',ok=False); assert 'Dexed' in m('list')
+# tags from Maschine: hand made ones count, a plain "one-shot" without any does not, and a broken file is refused
+import sqlite3
+d=sqlite3.connect(T+'/k.db3'); d.executescript("""create table k_sound_info(id,file_name,file_ext,file_size,device_type_flags,tempo); create table k_category(id,category,subcategory); create table k_sound_info_category(sound_info_id,category_id);
+insert into k_sound_info values(1,'/Volumes/A/Pack/Ünder/BD 1.wav','wav',100,4,0),(2,'/Volumes/A/Pack/thing loop.wav','wav',200,4,0),(3,'/Volumes/A/Pack/perc.wav','wav',300,8,124.6),(4,'/x/y.nksf','nksf',1,1,0);
+insert into k_category values(1,'One Shots',null),(2,'Drums','Kick'),(3,'Loops','Percussion'); insert into k_sound_info_category values(1,1),(1,2),(3,3);"""); d.commit(); d.close(); owner()
+assert '3 samples, 2 of them' in m('tags',T+'/k.db3',T+'/t.tsv'); t=open(T+'/t.tsv',encoding='utf-8').read().split('\n'); assert t[0].startswith('#maschine 1 ')
+assert any(x=='bd 1.wav\tVolumes/A/Pack/Ünder\t100\tO\tDrums\tKick\t0' for x in t) and 'perc.wav\tVolumes/A/Pack\t300\tL\tPercussion\t\t125' in ' '.join(t).replace('\t/','\t') and not any('thing' in x for x in t),t
+open(T+'/bad.db3','wb').write(b'x'*5000); owner(); assert 'no database of Maschine' in m('tags',T+'/bad.db3',T+'/u.tsv',ok=False)
 E.pop('MUSICPI_TEST'); r=subprocess.run([sys.executable,ROOT+'/musicpi.py','list'],capture_output=True,text=True,env=E); assert 'without sudo' in r.stdout
 shutil.rmtree(T); print('alles gut')

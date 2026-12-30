@@ -21508,6 +21508,409 @@ index c14df2e..6449e7a 100644
      bool running { false };
      std::vector<juce::MidiDeviceInfo> activeDevices;
  };
+diff --git a/src/samples/LibraryTags.cpp b/src/samples/LibraryTags.cpp
+new file mode 100644
+index 0000000..8dacd1c
+--- /dev/null
++++ b/src/samples/LibraryTags.cpp
+@@ -0,0 +1,106 @@
++#include "LibraryTags.h"
++
++#include <algorithm>
++#include <array>
++#include <charconv>
++#include <string_view>
++
++namespace
++{
++juce::String mark(const juce::File& database)
++{
++    return "#maschine 1 " + juce::String(database.getLastModificationTime().toMilliseconds() / 1000) + " " + juce::String(database.getSize());
++}
++/** How many folders from the end are the same. */
++int sharedFolders(const juce::StringArray& a, const std::string& theirs)
++{
++    juce::StringArray b;
++    b.addTokens(juce::String::fromUTF8(theirs.c_str()), "/", {});
++    int n = 0;
++    while (n < a.size() && n < b.size() && a[a.size() - 1 - n].equalsIgnoreCase(b[b.size() - 1 - n])) ++n;
++    return n;
++}
++}
++
++bool LibraryTags::isFrom(const juce::File& database, const juce::File& tsv)
++{
++    juce::FileInputStream in(tsv);
++    return in.openedOk() && in.readNextLine().trim() == mark(database);
++}
++
++bool LibraryTags::convert(const juce::File& database, const juce::File& tsv)
++{
++    const auto program = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".local/share/musicpi/musicpi.py");
++    if (! program.existsAsFile()) return false;
++    juce::ChildProcess p;
++    if (! p.start(juce::StringArray { "python3", program.getFullPathName(), "tags", database.getFullPathName(), tsv.getFullPathName() })) return false;
++    const auto said = p.readAllProcessOutput().trim();
++    p.waitForProcessToFinish(1000);
++    juce::Logger::writeToLog("[LibraryTags] " + said);
++    return p.getExitCode() == 0 && isFrom(database, tsv);
++}
++
++LibraryTags LibraryTags::load(const juce::File& tsv)
++{
++    // Tens of thousands of lines: looked at in place, only what is needed becomes a string
++    LibraryTags r;
++    juce::MemoryBlock data;
++    if (! tsv.existsAsFile() || ! tsv.loadFileAsData(data)) return r;
++    std::string_view all(static_cast<const char*>(data.getData()), data.getSize());
++    r.entries_.reserve(static_cast<size_t>(std::count(all.begin(), all.end(), '\n')));
++    while (! all.empty())
++    {
++        const auto end = std::min(all.find('\n'), all.size());
++        auto line = all.substr(0, end);
++        all.remove_prefix(std::min(end + 1, all.size()));
++        if (line.empty() || line[0] == '#') continue;
++        std::array<std::string_view, 7> f;
++        size_t n = 0;
++        for (; n < f.size(); ++n)
++        {
++            const auto tab = std::min(line.find('\t'), line.size());
++            f[n] = line.substr(0, tab);
++            if (tab == line.size()) { ++n; break; }
++            line.remove_prefix(tab + 1);
++        }
++        if (n < f.size()) continue;
++        const auto number = [](std::string_view v) { juce::int64 x = 0; std::from_chars(v.data(), v.data() + v.size(), x); return x; };
++        r.entries_[std::string(f[0])].push_back({ std::string(f[1]), number(f[2]), f[3] == "L" ? SampleCategory::Loop : f[3] == "O" ? SampleCategory::OneShot : SampleCategory::Unknown,
++                                                  std::string(f[4]), std::string(f[5]), static_cast<int>(number(f[6])) });
++    }
++    return r;
++}
++
++const LibraryTags::Entry* LibraryTags::find(const juce::File& file, juce::int64 size) const
++{
++    const auto found = entries_.find(file.getFileName().toLowerCase().toStdString());
++    if (found == entries_.end()) return nullptr;
++    juce::StringArray folders;
++    folders.addTokens(file.getParentDirectory().getFullPathName(), "/", {});
++    const Entry* best = nullptr;
++    int most = -1;
++    for (auto& e : found->second)
++    {
++        const int shared = sharedFolders(folders, e.folders);
++        // Another size: a converted copy, if at least the folder is the same
++        if (e.size != size && shared == 0) continue;
++        const int score = shared + (e.size == size ? 100 : 0);
++        if (score > most) { most = score; best = &e; }
++    }
++    return best;
++}
++
++void LibraryTags::apply(const Entry& e, SampleTags& tags)
++{
++    if (e.category != SampleCategory::Unknown) tags.category = e.category;
++    if (! e.type.empty())
++    {
++        tags.type = juce::String::fromUTF8(e.type.c_str());
++        tags.subType = juce::String::fromUTF8(e.subType.c_str());
++        if (e.type != "Drums") tags.kit = {};
++    }
++    if (e.bpm > 0 && ! tags.bpm.has_value()) tags.bpm = e.bpm;
++    if (tags.category != SampleCategory::OneShot) tags.kit = {};
++    tags.source = SampleTagSource::Library;
++    tags.confidence = 1.0;
++}
+diff --git a/src/samples/LibraryTags.h b/src/samples/LibraryTags.h
+new file mode 100644
+index 0000000..264ad7a
+--- /dev/null
++++ b/src/samples/LibraryTags.h
+@@ -0,0 +1,31 @@
++#pragma once
++
++#include <unordered_map>
++#include <vector>
++
++#include <juce_core/juce_core.h>
++
++#include "SampleTypes.h"
++
++/** Tags from the Maschine software. "musicpi tags komplete.db3" turns its database into
++    sample-tags.tsv; here the samples on this device are found in it again, by name and
++    size, wherever they have been copied to. */
++class LibraryTags
++{
++public:
++    struct Entry { std::string folders; juce::int64 size = 0; SampleCategory category = SampleCategory::Unknown; std::string type, subType; int bpm = 0; };
++
++    static LibraryTags load(const juce::File& tsv);
++
++    /** The best match, nullptr if Maschine did not know this sample. */
++    const Entry* find(const juce::File& file, juce::int64 size) const;
++    static void apply(const Entry&, SampleTags&);
++    bool empty() const noexcept { return entries_.empty(); }
++
++    /** Runs musicpi if there is a database that has not been read yet. Takes a few seconds. */
++    static bool convert(const juce::File& database, const juce::File& tsv);
++    static bool isFrom(const juce::File& database, const juce::File& tsv);
++
++private:
++    std::unordered_map<std::string, std::vector<Entry>> entries_; // by file name in small letters
++};
+diff --git a/src/samples/SampleIndex.cpp b/src/samples/SampleIndex.cpp
+index 2d43775..5c10037 100644
+--- a/src/samples/SampleIndex.cpp
++++ b/src/samples/SampleIndex.cpp
+@@ -10,6 +10,7 @@ juce::var tagsToJson(const SampleTags& tags)
+     auto object = std::make_unique<juce::DynamicObject>();
+     object->setProperty("category", sampleCategoryId(tags.category));
+     object->setProperty("instrumentType", sampleInstrumentTypeId(tags.instrumentType));
++    if (tags.type.isNotEmpty()) object->setProperty("type", tags.type);
+     object->setProperty("subType", tags.subType);
+     object->setProperty("kit", tags.kit);
+     if (tags.bpm.has_value()) object->setProperty("bpm", *tags.bpm);
+@@ -27,6 +28,7 @@ SampleTags tagsFromJson(const juce::var& value)
+         tags.category = sampleCategoryFromId(object->getProperty("category").toString());
+         tags.instrumentType = sampleInstrumentTypeFromId(
+             object->getProperty("instrumentType").toString());
++        tags.type = object->getProperty("type").toString();
+         tags.subType = object->getProperty("subType").toString();
+         tags.kit = object->getProperty("kit").toString();
+         if (object->hasProperty("bpm"))
+@@ -114,11 +116,11 @@ std::vector<SampleCategoryNode> SampleIndex::buildCategoryTree() const
+         auto& category = childFolder(root, sampleCategoryLabel(entry.tags.category),
+                                      sampleCategoryId(entry.tags.category));
+         auto& instrument = childFolder(category,
+-                                       sampleInstrumentTypeLabel(entry.tags.instrumentType),
+-                                       sampleInstrumentTypeId(entry.tags.instrumentType));
++                                       entry.tags.type.isNotEmpty() ? entry.tags.type : sampleInstrumentTypeLabel(entry.tags.instrumentType),
++                                       entry.tags.type.isNotEmpty() ? "type-" + entry.tags.type.toLowerCase().replace(" ", "-") : sampleInstrumentTypeId(entry.tags.instrumentType));
+         SampleCategoryNode* destination = &instrument;
+ 
+-        if (entry.tags.category == SampleCategory::OneShot && entry.tags.subType.isNotEmpty())
++        if ((entry.tags.category == SampleCategory::OneShot || entry.tags.type.isNotEmpty()) && entry.tags.subType.isNotEmpty())
+             destination = &childFolder(*destination,
+                                        entry.tags.subType.substring(0, 1).toUpperCase()
+                                            + entry.tags.subType.substring(1),
+diff --git a/src/samples/SampleIndexer.cpp b/src/samples/SampleIndexer.cpp
+index 2b86223..a96c3c7 100644
+--- a/src/samples/SampleIndexer.cpp
++++ b/src/samples/SampleIndexer.cpp
+@@ -1,5 +1,6 @@
+ #include "SampleIndexer.h"
+ 
++#include "LibraryTags.h"
+ #include "SampleClassifier.h"
+ 
+ #include <algorithm>
+@@ -53,9 +54,7 @@ SampleIndexer::SampleIndexer(juce::File sampleRoot,
+       taxonomyFile_(std::move(taxonomyFile))
+ {
+     formatManager_.registerBasicFormats();
+-    taxonomyModificationTime_ = taxonomyFile_.existsAsFile()
+-                                    ? taxonomyFile_.getLastModificationTime().toMilliseconds()
+-                                    : 0;
++    taxonomyModificationTime_ = rules();
+     startTimer(2000);
+ 
+     // Cache parsing can grow without bound with the user's library, so begin
+@@ -80,6 +79,22 @@ SampleIndexer::~SampleIndexer()
+     cancelPendingUpdate();
+ }
+ 
++/** Changes when the keywords or the tags from Maschine do, and with them every category. */
++juce::int64 SampleIndexer::rules() const
++{
++    const auto time = [](const juce::File& f) { return f.existsAsFile() ? f.getLastModificationTime().toMilliseconds() : juce::int64(0); };
++    return time(taxonomyFile_) + time(tagsFile()) * 3;
++}
++
++/** komplete.db3 from Maschine, in ~/maschinepi or among the samples, unless it has been read already. */
++juce::File SampleIndexer::newDatabase() const
++{
++    for (const auto& f : { indexFile_.getSiblingFile("komplete.db3"), sampleRoot_.getChildFile("komplete.db3") })
++        if (f.existsAsFile() && f.getLastModificationTime().toMilliseconds() + f.getSize() != failedDatabase_.load() && ! LibraryTags::isFrom(f, tagsFile()))
++            return f;
++    return {};
++}
++
+ void SampleIndexer::setChangeCallback(ChangeCallback callback)
+ {
+     std::scoped_lock lock(mutex_);
+@@ -132,24 +147,22 @@ void SampleIndexer::timerCallback()
+ 
+ void SampleIndexer::checkForTaxonomyChanges()
+ {
+-    const auto current = taxonomyFile_.existsAsFile()
+-                             ? taxonomyFile_.getLastModificationTime().toMilliseconds()
+-                             : 0;
++    const auto current = rules();
+     juce::int64 previous = 0;
+     {
+         std::scoped_lock lock(mutex_);
+         previous = taxonomyModificationTime_;
+     }
+-    if (current != previous)
++    if (current != previous || (! isScanning() && newDatabase() != juce::File()))
+         requestScan(false);
+ }
+ 
+ void SampleIndexer::runScan(bool forceFullRescan, juce::ThreadPoolJob& job)
+ {
++    if (const auto database = newDatabase(); database != juce::File() && ! LibraryTags::convert(database, tagsFile()))
++        failedDatabase_.store(database.getLastModificationTime().toMilliseconds() + database.getSize()); // perhaps still being copied
+     auto nextIndex = snapshot();
+-    const auto taxonomyMtime = taxonomyFile_.existsAsFile()
+-                                   ? taxonomyFile_.getLastModificationTime().toMilliseconds()
+-                                   : 0;
++    const auto taxonomyMtime = rules();
+     juce::int64 previousTaxonomyMtime = 0;
+     {
+         std::scoped_lock lock(mutex_);
+@@ -157,6 +170,7 @@ void SampleIndexer::runScan(bool forceFullRescan, juce::ThreadPoolJob& job)
+     }
+     const bool taxonomyChanged = taxonomyMtime != previousTaxonomyMtime;
+     SampleClassifier classifier(SampleTaxonomy::load(taxonomyFile_));
++    std::optional<LibraryTags> library; // only when there is something to sort
+ 
+     std::vector<juce::String> retainedPaths;
+     int classifiedCount = 0;
+@@ -189,11 +203,15 @@ void SampleIndexer::runScan(bool forceFullRescan, juce::ThreadPoolJob& job)
+             entry.size = size;
+             if (!fileChanged && previous != nullptr)
+                 entry.durationSeconds = previous->durationSeconds;
++            if (! library.has_value()) library = LibraryTags::load(tagsFile());
++            const auto* known = library->find(file, size);
+             bool durationRead = false;
+             entry.tags = classifier.classify(file,
+-                [this, &entry, &durationReadCount, &durationRead, fileChanged]
+-                (const juce::File& classifiedFile)
++                [this, &entry, &durationReadCount, &durationRead, fileChanged, known]
++                (const juce::File& classifiedFile) -> std::optional<double>
+                 {
++                    if (known != nullptr && known->category != SampleCategory::Unknown)
++                        return entry.durationSeconds;
+                     if (!fileChanged)
+                         return entry.durationSeconds;
+                     if (!durationRead)
+@@ -204,12 +222,13 @@ void SampleIndexer::runScan(bool forceFullRescan, juce::ThreadPoolJob& job)
+                     }
+                     return entry.durationSeconds;
+                 });
++            if (known != nullptr) LibraryTags::apply(*known, entry.tags);
+             nextIndex.set(std::move(entry));
+             ++classifiedCount;
+         }
+     }
+     nextIndex.removeMissing(retainedPaths);
+-    persist(nextIndex);
++    persist(nextIndex, taxonomyMtime);
+     finishScan(std::move(nextIndex), classifiedCount, durationReadCount, taxonomyMtime);
+ }
+ 
+@@ -249,6 +268,7 @@ void SampleIndexer::finishCacheLoad(std::optional<SampleIndex> cachedIndex)
+         if (cachedIndex.has_value())
+         {
+             index_ = std::move(*cachedIndex);
++            taxonomyModificationTime_ = cachedRules_.load(); // sorted by these, perhaps not the ones of today
+             loadedFromCache_.store(true, std::memory_order_release);
+         }
+         jobRunning_ = false;
+@@ -283,22 +303,25 @@ std::optional<double> SampleIndexer::readDuration(const juce::File& file)
+     return static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+ }
+ 
+-std::optional<SampleIndex> SampleIndexer::loadCachedIndex() const
++std::optional<SampleIndex> SampleIndexer::loadCachedIndex()
+ {
+     if (!indexFile_.existsAsFile())
+         return std::nullopt;
+     const auto document = juce::JSON::parse(indexFile_.loadFileAsString());
++    cachedRules_.store(document["rules"].toString().getLargeIntValue());
+     return SampleIndex::fromJson(document, sampleRoot_);
+ }
+ 
+-void SampleIndexer::persist(const SampleIndex& index) const
++void SampleIndexer::persist(const SampleIndex& index, juce::int64 rules) const
+ {
+     const auto parent = indexFile_.getParentDirectory();
+     if (!parent.exists() && parent.createDirectory().failed())
+         return;
+     juce::TemporaryFile temporary(indexFile_);
++    auto document = index.toJson(sampleRoot_);
++    document.getDynamicObject()->setProperty("rules", juce::String(rules));
+     if (!temporary.getFile().replaceWithText(
+-            juce::JSON::toString(index.toJson(sampleRoot_), true)))
++            juce::JSON::toString(document, true)))
+         return;
+     if (!temporary.overwriteTargetFileWithTemporary())
+         juce::Logger::writeToLog("[SampleIndexer] Failed to persist "
+diff --git a/src/samples/SampleIndexer.h b/src/samples/SampleIndexer.h
+index 5eb0fc4..88a3984 100644
+--- a/src/samples/SampleIndexer.h
++++ b/src/samples/SampleIndexer.h
+@@ -57,10 +57,13 @@ private:
+                     int durationReadCount,
+                     juce::int64 taxonomyModificationTime);
+     void startQueuedScan(bool forceFullRescan);
++    juce::File tagsFile() const { return indexFile_.getSiblingFile("sample-tags.tsv"); }
++    juce::File newDatabase() const;
++    juce::int64 rules() const;
+     static bool isSupportedAudioFile(const juce::File& file);
+     std::optional<double> readDuration(const juce::File& file);
+-    std::optional<SampleIndex> loadCachedIndex() const;
+-    void persist(const SampleIndex& index) const;
++    std::optional<SampleIndex> loadCachedIndex();
++    void persist(const SampleIndex& index, juce::int64 rules) const;
+ 
+     const juce::File sampleRoot_;
+     const juce::File indexFile_;
+@@ -77,6 +80,7 @@ private:
+     juce::int64 taxonomyModificationTime_ { 0 };
+     std::atomic<bool> loadedFromCache_ { false };
+ 
++    std::atomic<juce::int64> cachedRules_ { 0 }, failedDatabase_ { 0 };
+     std::atomic<bool> stopping_ { false };
+     std::atomic<bool> scanning_ { false };
+     std::atomic<int> lastClassifiedCount_ { 0 };
+diff --git a/src/samples/SampleTypes.cpp b/src/samples/SampleTypes.cpp
+index 42e83e6..0eb9be2 100644
+--- a/src/samples/SampleTypes.cpp
++++ b/src/samples/SampleTypes.cpp
+@@ -69,10 +69,10 @@ juce::String sampleInstrumentTypeLabel(SampleInstrumentType type)
+ 
+ juce::String sampleTagSourceId(SampleTagSource source)
+ {
+-    return source == SampleTagSource::Analysis ? "analysis" : "heuristic";
++    return source == SampleTagSource::Library ? "library" : source == SampleTagSource::Analysis ? "analysis" : "heuristic";
+ }
+ 
+ SampleTagSource sampleTagSourceFromId(const juce::String& id)
+ {
+-    return id == "analysis" ? SampleTagSource::Analysis : SampleTagSource::Heuristic;
++    return id == "library" ? SampleTagSource::Library : id == "analysis" ? SampleTagSource::Analysis : SampleTagSource::Heuristic;
+ }
+diff --git a/src/samples/SampleTypes.h b/src/samples/SampleTypes.h
+index 1828ed6..7717a9d 100644
+--- a/src/samples/SampleTypes.h
++++ b/src/samples/SampleTypes.h
+@@ -24,13 +24,15 @@ enum class SampleInstrumentType
+ enum class SampleTagSource
+ {
+     Heuristic,
+-    Analysis
++    Analysis,
++    Library // tagged by hand in Maschine
+ };
+ 
+ struct SampleTags
+ {
+     SampleCategory category { SampleCategory::Unknown };
+     SampleInstrumentType instrumentType { SampleInstrumentType::Unknown };
++    juce::String type; // a name from Maschine, takes the place of instrumentType
+     juce::String subType;
+     juce::String kit;
+     std::optional<int> bpm;
 diff --git a/src/script/ScriptHost.cpp b/src/script/ScriptHost.cpp
 new file mode 100644
 index 0000000..d42551b
@@ -67024,6 +67427,58 @@ index 0000000..e84d152
 +    s.tablet->send({ "/source", static_cast<int>(RemoteControl::Groups) });
 +    s.run();
 +    EXPECT_EQ(s.value("/st/list", 1), RemoteControl::Groups);
++}
+diff --git a/tests/SampleIndexerTests.cpp b/tests/SampleIndexerTests.cpp
+index 869fb64..28410c7 100644
+--- a/tests/SampleIndexerTests.cpp
++++ b/tests/SampleIndexerTests.cpp
+@@ -162,3 +162,47 @@ TEST(SampleIndexerTests, KeepsUnreadableAudioVisibleAsUnknown)
+     }
+     EXPECT_TRUE(base.deleteRecursively());
+ }
++
++TEST(SampleIndexerTests, TagsFromMaschineComeBeforeGuessing)
++{
++    const auto base = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("sample-tags-" + juce::Uuid().toString());
++    const auto pack = base.getChildFile("samples/My Pack/Punchy"), other = base.getChildFile("samples/Other");
++    ASSERT_TRUE(pack.createDirectory().wasOk());
++    ASSERT_TRUE(other.createDirectory().wasOk());
++    const auto kick = writeWav(pack, "VEC1 BD 54.wav", 2.5); // long, so it would be guessed a loop
++    const auto same = writeWav(other, "VEC1 BD 54.wav", 2.5);
++    const auto unknown = writeWav(other, "Snare_one-shot.wav", 0.2);
++    const auto index = base.getChildFile("samples-index.json"), tags = base.getChildFile("sample-tags.tsv");
++    const auto root = base.getChildFile("samples");
++    auto of = [](SampleIndexer& i, const juce::File& f) { const auto s = i.snapshot(); const auto* e = s.find(f); return e != nullptr ? e->tags : SampleTags {}; };
++    {
++        SampleIndexer indexer(root, index, SampleTaxonomy::findDefaultFile());
++        ASSERT_TRUE(waitForIdle(indexer));
++        EXPECT_EQ(of(indexer, kick).category, SampleCategory::Loop);
++    }
++    // The tags arrive while the DAW is off
++    const auto size = juce::String(kick.getSize());
++    ASSERT_TRUE(tags.replaceWithText("#maschine 1 0 0\nvec1 bd 54.wav\tA/Mac/My Pack/Punchy\t" + size + "\tO\tDrums\tKick\t0\nvec1 bd 54.wav\tB/Other\t" + size + "\tL\tPercussion\tShaker\t135\n"));
++    {
++        SampleIndexer indexer(root, index, SampleTaxonomy::findDefaultFile());
++        ASSERT_TRUE(waitForIdle(indexer));
++        EXPECT_EQ(of(indexer, kick).category, SampleCategory::OneShot);
++        EXPECT_EQ(of(indexer, kick).type, "Drums");
++        EXPECT_EQ(of(indexer, kick).subType, "Kick");
++        EXPECT_EQ(of(indexer, same).type, "Percussion"); // the same name in another folder
++        EXPECT_EQ(of(indexer, same).bpm, std::optional<int>(135));
++        EXPECT_EQ(of(indexer, unknown).source, SampleTagSource::Heuristic);
++        const auto tree = indexer.snapshot().buildCategoryTree();
++        juce::StringArray names;
++        for (auto& c : tree) for (auto& t : c.children) for (auto& s : t.children) names.add(c.label + "/" + t.label + "/" + s.label);
++        EXPECT_TRUE(names.contains("One-Shots/Drums/Kick")) << names.joinIntoString(", ");
++        EXPECT_TRUE(names.contains("Loops/Percussion/Shaker")) << names.joinIntoString(", ");
++    }
++    {   // and nothing is sorted again when nothing has changed
++        SampleIndexer indexer(root, index, SampleTaxonomy::findDefaultFile());
++        ASSERT_TRUE(waitForIdle(indexer));
++        EXPECT_EQ(indexer.lastClassifiedCount(), 0);
++        EXPECT_EQ(of(indexer, kick).type, "Drums");
++    }
++    base.deleteRecursively();
 +}
 diff --git a/tests/SceneBankTests.cpp b/tests/SceneBankTests.cpp
 new file mode 100644

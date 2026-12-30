@@ -11,6 +11,7 @@
   musicpi remove ID ...
   musicpi refresh                 fetch the lists again
   musicpi realtime                the real-time kernel: try it, measure it, keep it or not
+  musicpi tags komplete.db3       take over the sample tags from the Maschine software
   musicpi source [add URL | remove NAME]   the URL of a repo or of one of its branches; add --first: this one wins
 
 Plugins come straight from their authors. The lists say which version was tried
@@ -527,6 +528,9 @@ def main(a):
         elif len(rest) == 2 and rest[0] == "remove": save(at("sources.json"), [x for x in s if x["name"] != rest[1]]); print("Removed. Installed plugins stay.")
         else: [print(f"  {x['name']:20} {x['url']}") for x in s]
         return 0
+    if cmd == "tags":
+        if not rest: raise Stop("Which file? musicpi tags komplete.db3")
+        return maschine_tags(rest[0], rest[1] if len(rest) > 1 else os.path.join(HOME, "maschinepi/sample-tags.tsv"))
     if cmd == "refresh" or not packages():
         with alone(): problems = refresh()
         for x in problems: say(warning=x, text=f"Not reached: {x}")
@@ -566,6 +570,50 @@ def main(a):
         if cmd == "install" and len(todo) > 1: todo = [p for p in todo if not p["installed"] or p["update"]]
         with alone(): return many(todo, remove if cmd == "remove" else install, "Removed" if cmd == "remove" else "Installed")
     else: raise Stop("I do not know that command. musicpi help shows them all.")
+    return 0
+
+
+GENERIC = {"loops", "one shots", "one-shots", "full", "combo", "other", "loop", ""}
+TYPES = {"vocal": "Vocals", "sound effects": "FX", "sound fx": "FX", "multi-fx": "FX", "drum": "Drums"}
+
+
+def maschine_tags(path, out):
+    """Maschine keeps its tags in a database, not in the samples. One line each: name, folders, size,
+    loop or one-shot, type, subtype, tempo. The DAW finds the samples again by name and size."""
+    import sqlite3, unicodedata
+    if not os.path.isfile(path): raise Stop(f"Not there: {path}")
+    st = os.stat(path)
+    try:
+        db = sqlite3.connect(f"file:{urllib.request.pathname2url(os.path.abspath(path))}?mode=ro&immutable=1", uri=True)
+        db.text_factory = lambda b: b.decode("utf-8", "replace")
+        tags = {}
+        for i, a, b in db.execute("select x.sound_info_id, c.category, c.subcategory from k_sound_info_category x join k_category c on c.id = x.category_id"):
+            tags.setdefault(i, []).append((a or "", b or ""))
+        rows = db.execute("select id, file_name, file_size, device_type_flags, tempo from k_sound_info where lower(file_ext) in ('wav', 'aif', 'aiff', 'flac', 'mp3', 'ogg')").fetchall()
+    except sqlite3.Error as e: raise Stop(f"This is no database of Maschine 2 or 3, or it is not complete: {e}")
+    lines, tagged, clean = [f"#maschine 1 {int(st.st_mtime)} {st.st_size}"], 0, lambda s: re.sub(r"[\t\r\n]", " ", s).strip()
+    for i, file, size, flags, tempo in rows:
+        kind, sub = "", ""
+        # Several tags: the most telling one. "Loops" and "One Shots" say nothing new.
+        mine = sorted(tags.get(i, []), key=lambda t: (t[0].lower() in GENERIC, t[1].lower() in GENERIC, t))
+        if mine:
+            kind, sub = mine[0]
+            if sub.lower() in GENERIC: sub = ""
+            if kind.lower() in GENERIC: kind, sub = sub, ""
+            kind = TYPES.get(kind.lower(), kind)
+        folder, _, name = file.replace("\\", "/").rpartition("/")
+        what = "L" if flags & 8 else "O" if flags & 4 else ""
+        if any(w.lower() in ("loop", "loops") for t in tags.get(i, []) for w in t): what = "L"
+        elif i not in tags and what == "O": what = ""      # Maschine calls everything it knows nothing about a one-shot
+        if not what and not kind: continue
+        tagged += bool(kind)
+        for form in {unicodedata.normalize(f, name + "\n" + "/".join(folder.split("/")[-4:])) for f in ("NFC", "NFD")}:   # a Mac takes letters like ä apart
+            n, f = form.split("\n")
+            lines.append("\t".join((clean(n.lower()), clean(f), str(size), what, clean(kind), clean(sub), str(round(tempo or 0)))))
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out + ".new", "w", encoding="utf-8") as f: f.write("\n".join(lines) + "\n")
+    os.replace(out + ".new", out)
+    say(finished=True, text=f"{len(rows)} samples, {tagged} of them with tags.")
     return 0
 
 

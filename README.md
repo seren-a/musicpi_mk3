@@ -115,7 +115,11 @@ Umstellen in SETTINGS, gilt für alle Projekte:
 - **Regler 8, Knob Acceleration:** wie viel schnelles Drehen dazugibt: Off, Low, Normal, High.
 
 ## Samples
-Eigene Samples kommen nach `~/maschinepi/samples`, die Ordner erscheinen im Browser so, wie du sie anlegst. Die zweite Ansicht nach Kategorien (Loop, One-Shot, Drum, Kick ...) errät die DAW aus dem Dateinamen und dem Namen des Ordners direkt darüber. Tags aus Maschine oder Ableton liest sie nicht.
+Eigene Samples kommen nach `~/maschinepi/samples`, die Ordner erscheinen im Browser so, wie du sie anlegst. Die zweite Ansicht nach Kategorien (Loop, One-Shot, Drum, Kick ...) errät die DAW aus dem Dateinamen und dem Namen des Ordners direkt darüber. Tags von Hand gehen vor:
+
+**Tags aus Maschine 2 und 3 übernehmen:** Maschine schließen, dann `komplete.db3` nach `~/maschinepi` kopieren (oder direkt in den Sample-Ordner). Auf dem Mac liegt die Datei unter `~/Library/Application Support/Native Instruments/`, im Ordner von Maschine. Die DAW liest sie von selbst ein, das dauert ein paar Sekunden. Danach sortiert sie die Kategorien nach deinen Tags, zum Beispiel One-Shots > Drums > Kick. Samples erkennt sie an Dateiname und Größe, sie dürfen also in anderen Ordnern liegen als auf dem Mac. Was Maschine nicht getaggt hat, errät sie weiterhin. An der Datenbank und den Samples ändert sie nichts. Neue Tags: die Datei einfach noch einmal kopieren. Von Hand geht es mit `musicpi tags komplete.db3`.
+
+Die Charakter-Tags (Analog, Vinyl ...) und Tags aus Ableton liest sie nicht.
 
 ## Pads und Displays
 **PAD MODE, KEYBOARD und STEP** bestimmen, was die Pads tun: Sounds, Tasten oder Steps. Das bleibt so, bis du eine andere der drei Tasten drückst, auch wenn du auf den Displays woanders hingehst. Von Haus aus verhalten sie sich wie bei Maschine:
@@ -309,7 +313,7 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 ## Pflegen
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
-- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.2.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.24.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.3.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.25.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.
