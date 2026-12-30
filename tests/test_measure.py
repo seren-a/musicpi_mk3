@@ -1,5 +1,5 @@
 """python3 tests/test_measure.py: the unattended measuring, with a pretend DAW."""
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROGRAM = os.path.join(HERE, "../store/musicpi.py")
@@ -54,6 +54,23 @@ class Measure(unittest.TestCase):
     def test_an_older_daw_says_so(self):
         with open(self.home + "/daw", "w") as f: f.write("#!/bin/sh\necho hello\n")
         r = self.run_it(); self.assertNotEqual(r.returncode, 0); self.assertIn("update daw", r.stdout + r.stderr)
+
+
+class Program(unittest.TestCase):
+    def test_what_the_terminal_calls_can_be_started(self):
+        """The terminal starts musicpi.py itself, so it has to stay executable through every update."""
+        import tarfile
+        catalog = json.load(open(os.path.join(HERE, "../catalog.json")))["plugins"]
+        with tarfile.open(os.path.join(HERE, "..", next(p["url"] for p in catalog if p["id"] == "store"))) as t:
+            self.assertTrue(t.getmember("store/musicpi.py").mode & 0o111)
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home, MUSICPI_ROOT=home + "/r", MUSICPI_TEST="1")
+            here = home + "/r"; shutil.copytree(os.path.join(HERE, "../store"), here); os.makedirs(home + "/new/store/bin")
+            os.chmod(here + "/musicpi.py", 0o755)
+            shutil.copy(here + "/musicpi.py", home + "/new/store/musicpi.py"); os.chmod(home + "/new/store/musicpi.py", 0o644)
+            code = f"import sys; sys.path.insert(0, {here!r}); import musicpi; musicpi.fresh_bridge = lambda: None; musicpi.app(dict(id='store', version='9', source='x'), {home + '/new'!r})"
+            r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr)
+            r = subprocess.run([here + "/musicpi.py", "measure", "--help"], env=env, capture_output=True, text=True); self.assertIn("one at a time", r.stdout, r.stderr)
 
 
 if __name__ == "__main__": unittest.main()

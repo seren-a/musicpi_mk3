@@ -316,7 +316,7 @@ def app(p, folder):
         src = os.path.join(folder, "store")
         if not os.path.exists(os.path.join(src, "musicpi.py")): raise Stop("The archive does not hold what the list says.")
         for rel in files_in(src):
-            to = os.path.join(HERE, rel); os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copy2(os.path.join(src, rel), to + ".new"); os.replace(to + ".new", to)
+            to = os.path.join(HERE, rel); os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copy2(os.path.join(src, rel), to + ".new"); os.chmod(to + ".new", 0o755 if rel == "musicpi.py" or rel.startswith("bin/") else 0o644); os.replace(to + ".new", to)
         fresh_bridge()
     else:
         if JSON or not sys.stdin.isatty() and not os.environ.get("MUSICPI_TEST"): raise Stop("The DAW cannot replace itself while it runs. In a terminal: musicpi update daw")
