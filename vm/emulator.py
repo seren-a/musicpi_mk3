@@ -1431,7 +1431,7 @@ class EmulatorGui:
                         if name not in self.knob_touch_active:
                             self.tcp.send(pack_button(touch_name, True))
                         self.knob_touch_active[name] = time.time()
-                    self.turn_knob(name, (getattr(event, "precise_y", 0) or event.y) * (3 if name in KNOB_NAMES else 24))
+                    self.turn_knob(name, (getattr(event, "precise_y", 0) or event.y) * (42 if name in KNOB_NAMES else 24))
                     return
             # Scroll on the nav encoder or over the displays = stepper
             dx = pos[0] - self.nav_center[0]
@@ -1459,7 +1459,7 @@ class EmulatorGui:
             pos = self.paint.to_layout(event.pos)
             way = (pos[0] - self.drag_from[0]) - (pos[1] - self.drag_from[1])
             self.drag_from = pos
-            self.turn_knob(self.drag_knob, way * (0.5 if self.drag_knob in KNOB_NAMES else 4))
+            self.turn_knob(self.drag_knob, way * (1.5 if self.drag_knob in KNOB_NAMES else 4))
 
         elif event.type == pygame.MOUSEMOTION and self.held_touchstrip_fingers:
             pos = self.paint.to_layout(event.pos)

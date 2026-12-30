@@ -3,7 +3,7 @@
 --   keys()            eight labels above the displays, "*" in front = lit
 --   draw(side)        1 = left, 2 = right
 --   press(i)          a key above the displays
---   knob(i, turns)    1.0 is about two and a half turns of the knob
+--   knob(i, turns)    1.0 is one revolution of the knob, less of one when it turns fast
 --   touch(i, down)    a finger on a knob
 --   pad(i, down)      1 is top left; pads() returns 16 {colour, bright}, or nil to keep playing notes
 --   arrow(d)  wheel(d)  tick()
@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true }
 
 local M = {}
 -- StepFX has a page of its own in place of the plugin page
@@ -61,6 +61,7 @@ function M.open(view)
   local tab
   view, tab = view:match("^(%a+)%s*(%d*)$")
   if view == "store" and tab ~= "" then pages.store.show(tonumber(tab)) end
+  if view == "groups" and tab ~= "" then pages.groups.show(tonumber(tab)) end
   if view == "map" and state.kind == "auto" then state.kind, state.slot = "macro", 1 end
   if pages[view] then state.go(view); state.before = nil end
 end
@@ -83,7 +84,13 @@ function M.draw(side)
   with("draw", side)
 end
 function M.press(i) if ready() and (M.keys()[i] or "") ~= "" then if not alone[state.view] then pi.step("Modulation") end; with("press", i); kit.forget() end end
-function M.knob(i, turns, shift) if ready() then with("knob", i, shift and turns / 8 or turns, shift); kit.forget() end end
+function M.knob(i, turns, shift, gain)
+  if not ready() then return end
+  kit.gain = gain or 1                             -- how much the speed has added
+  with("knob", i, shift and turns / 4 or turns, shift)
+  kit.gain = 1
+  kit.forget()
+end
 function M.touch(i, down) if down and not alone[state.view] then pi.step("Knob") end; if kit.plugin() then with("touch", i, down) end end
 function M.pads() return (ready() or M.loose) and on_pads("pads") or nil end
 -- Do the pads show steps?

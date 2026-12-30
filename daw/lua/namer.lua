@@ -9,12 +9,13 @@ local e
 
 function N.open(name, done) e = { old = name, text = name ~= "" and name or "A", at = max(1, #name), done = done } end
 function N.close() e = nil end
+function N.always() e.always = true end              -- done() is asked even if the name was left as it is
 function N.on() return e ~= nil end
 function N.keys() return { "", "", "", "", "*Done", "Cancel", "Delete letter", "" } end
 function N.press(i)
   if i == 5 then
     local name = e.text:gsub("^%s+", ""):gsub("%s+$", "")
-    if name == e.old then e = nil; return end
+    if name == e.old and not e.always then e = nil; return end
     local done = e.done
     if name == "" or not done(name) then pi.toast("This name is taken or cannot be used") else e = nil end
   elseif i == 6 then e = nil

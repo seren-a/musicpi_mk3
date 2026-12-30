@@ -384,10 +384,15 @@ function kit.knob(x, y, r, n, colour)
   (knobs[kit.family().knob] or knobs.flach)(x, y, r, kit.clamp(n), colour, L)
 end
 
--- Turns clicks into steps for lists
+-- Turns a movement into steps. per_turn: how many a slow revolution makes, 24 for a list.
+-- With few choices, speed must not leap over them.
 local carry = {}
+kit.gain = 1
 function kit.steps(key, turns, per_turn)
-  carry[key] = (carry[key] or 0) + turns * per_turn
+  if per_turn <= 20 and kit.gain > 1.5 then turns = turns * 1.5 / kit.gain end
+  local c = carry[key] or 0
+  if c * turns < 0 then c = 0 end                  -- the other way counts from here
+  carry[key] = c + turns * per_turn
   local n = carry[key] >= 0 and floor(carry[key]) or -floor(-carry[key])
   carry[key] = carry[key] - n
   return n

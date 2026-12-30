@@ -57,10 +57,10 @@ function M.knob(i, turns)
   if namer.on() then return namer.knob(i, turns) end
   local s, k = now(), chosen()
   if M.view == "play" then
-    if i == 1 then local n = kit.steps("scene when", turns, 8); if n ~= 0 then act("when", M.at, kit.clamp(s.when + n, 1, #whens)) end
-    elseif i == 2 then local n = kit.steps("scene start", turns, 6); if n ~= 0 then act("from_start", M.at, n > 0 and 1 or 0) end
+    if i == 1 then local n = kit.steps("scene when", turns, 12); if n ~= 0 then act("when", M.at, kit.clamp(s.when + n, 1, #whens)) end
+    elseif i == 2 then local n = kit.steps("scene start", turns, 12); if n ~= 0 then act("from_start", M.at, n > 0 and 1 or 0) end
     elseif i == 5 and k then local n = kit.steps("scene bars", turns, 24); if n ~= 0 then act("bars", M.at, kit.clamp(k.bars + n, 1, 64)) end
-    elseif i == 6 and k then local n = kit.steps("scene then", turns, 8); if n ~= 0 then act("then", M.at, kit.clamp(k.follow + n, 1, #thens)) end end
+    elseif i == 6 and k then local n = kit.steps("scene then", turns, 12); if n ~= 0 then act("then", M.at, kit.clamp(k.follow + n, 1, #thens)) end end
     return
   end
   local group = s.groups[i]

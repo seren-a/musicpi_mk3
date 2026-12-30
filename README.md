@@ -73,12 +73,26 @@ In der virtuellen MK3 lassen sich die Punkte ziehen: seitlich Frequenz, hoch und
 | Nav drücken, oder D6 | anhaken, die Auswahl bleibt beim Wechsel der Seite |
 | Regler 2 | Gruppe wählen, zum Beispiel nur Wavetable |
 | Regler 3 | alles, nur Installiertes oder nur Updates zeigen |
+| D8 **Groups** | die Gruppen selbst ordnen, siehe unten. BROWSER schließt die Seite |
 | D7 | alles auf dieser Seite anhaken, in der gewählten Gruppe |
 | D5 | alles Angehakte installieren. Ohne Haken: das eine installieren, oder in das gewählte Pad laden, wenn es schon da ist |
 | D7, während es läuft | anhalten |
 | Bei **Installed** und **Updates** | D5 laden oder Angehaktes aktualisieren, D6 zweimal entfernen, D7 alles aktualisieren |
 
 Während installiert wird, kannst du weiterspielen und weitere anhaken, sie stellen sich hinten an. Ein Synth ersetzt beim Laden, was auf dem Pad liegt, mit Undo kommt es zurück. Ein Effekt kommt dahinter.
+
+**Eigene Gruppen:** BROWSER, dann D8 **Groups**. Links liegen alle Gruppen als Karten, jede auf einem Pad, rechts steht, was in der gewählten ist.
+
+| Taste oder Regler | Was passiert |
+|---|---|
+| Pad oder Regler 1 | Gruppe wählen |
+| Regler 2 | die gewählte Gruppe nach vorn oder hinten schieben |
+| D1, D2, D3 | neue Gruppe, umbenennen, löschen (zweimal drücken) |
+| D4, oder Pfeiltasten | Synths, Effekte, MIDI-Effekte |
+| Nav drehen oder Regler 5 | blättern, Nav drücken oder D5 hakt an, D6 alle |
+| D7 **Move** | verschieben: danach das Pad der Zielgruppe drücken. **Original** legt sie dahin zurück, wo sie herkamen |
+
+Mit der Maus geht es auch durch Ziehen einer Zeile auf eine Karte. Beim Löschen geht nichts verloren: Was du hineingelegt hast, kehrt in seine alte Gruppe zurück, der Rest liegt in **Other**. Die Ordnung gilt für alle Projekte und bleibt bei Updates erhalten.
 
 **Im Terminal:**
 
@@ -92,6 +106,16 @@ Während installiert wird, kannst du weiterspielen und weitere anhaken, sie stel
     musicpi remove plaits
 
 Nach einem Update eines Plugins, das gerade geladen ist, die DAW einmal neu starten.
+
+## Regler
+Langsam drehen stellt fein ein, schnell drehen kommt weit. In Listen ist langsam gedreht jede Zeile einzeln zu erreichen, eine ruhige Umdrehung sind etwa 24. Bei Parametern ist eine ruhige Umdrehung der ganze Bereich. SHIFT + drehen ist viermal so fein und ohne Beschleunigung. Gilt für alle acht Regler auf allen Seiten.
+
+Umstellen in SETTINGS, gilt für alle Projekte:
+- **Regler 6, Knob Steps:** wie weit eine langsame Drehung kommt, von Very fine bis Very coarse.
+- **Regler 8, Knob Acceleration:** wie viel schnelles Drehen dazugibt: Off, Low, Normal, High.
+
+## Samples
+Eigene Samples kommen nach `~/maschinepi/samples`, die Ordner erscheinen im Browser so, wie du sie anlegst. Die zweite Ansicht nach Kategorien (Loop, One-Shot, Drum, Kick ...) errät die DAW aus dem Dateinamen und dem Namen des Ordners direkt darüber. Tags aus Maschine oder Ableton liest sie nicht.
 
 ## Pads und Displays
 **PAD MODE, KEYBOARD und STEP** bestimmen, was die Pads tun: Sounds, Tasten oder Steps. Das bleibt so, bis du eine andere der drei Tasten drückst, auch wenn du auf den Displays woanders hingehst. Von Haus aus verhalten sie sich wie bei Maschine:
@@ -286,6 +310,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.2.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.23.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.24.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

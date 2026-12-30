@@ -80,12 +80,20 @@ end
 -- Up and down turn the parameter that was touched last, shift in fine steps
 function M.wheel(d, shift)
   if not param(S.hot or 1) then S.hot = pi.one() and 5 or 1 end
-  if param(S.hot or 1) then M.turn(param(S.hot or 1), -d * (shift and .005 or .02)) end
+  local p = param(S.hot or 1)
+  if p then local n = pi.states(p); M.turn(p, -d * (n and 1.001 / math.max(20, math.min(n - 1, 200)) or shift and .005 or .02)) end
   pi.redraw()
 end
 
 -- A knob held by a macro or a lane moves the whole range instead of doing nothing
 function M.turn(p, d)
+  -- With a few positions only whole ones count, or it would never leave the one it is on
+  local n = pi.states(p)
+  if n then
+    local k = kit.steps("state " .. p, d, math.max(20, math.min(n - 1, 200)))
+    if k == 0 then return end
+    d = k / (n - 1)
+  end
   if S.steps and S.step then
     if S.held then S.held.done = true end      -- more than a tap
     local _, ok = mod.lock(p, S.step, d)

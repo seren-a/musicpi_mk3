@@ -106,7 +106,7 @@ end
 function M.turn(i, d, shift)
   local s = here()
   if M.view == 1 then
-    if shift and s.id ~= "" then local n = kit.steps("fx choose", d * 8, 14); if n ~= 0 then stepfx.choose(M.slot, i, n) end; if not kit.own(s.id) then return end end
+    if shift and s.id ~= "" then local n = kit.steps("fx choose", d * 4, 16); if n ~= 0 then stepfx.choose(M.slot, i, n) end; if not kit.own(s.id) then return end end
     if stepfx.knob(M.slot, i) ~= "" then sound(i, d) end
     return
   end

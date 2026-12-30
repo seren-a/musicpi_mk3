@@ -4,6 +4,7 @@
 -- Whatever is loaded goes into the chosen pad.
 local kit, S = require "kit", require "state"
 local identity = require "identity"
+local G = require "groups"
 local M = { tab = 2, row = 1, group = 0, only = 1, turns = {} }
 local tabs = { "sample", "synth", "effect", "midi" }
 local titles = { "Samples", "Synths", "Effects", "MIDI effects" }
@@ -25,22 +26,28 @@ local function face(p)
   local f = plain[p.kind] or plain.app
   return f.icon, f.colour
 end
-local function words(s) return (s:gsub("-", " "):gsub("^%l", string.upper)) end
+M.face = face
 
 -- What the tab shows, made anew only when the list or the choice changes
 local all, seen, list, groups, updates = {}, "", {}, {}, 0
 local function mine() return M.only > 1 end
-local function build()
-  list, groups = {}, {}
-  local has = {}
+local build
+function build()
+  list = {}
+  local here_now = {}
   for _, p in ipairs(all) do
     local here = p.kind == tabs[M.tab] or p.kind == "app" and mine()   -- the DAW itself can have an update, too
     if here and (M.only == 1 or M.only == 2 and p.installed ~= "" or M.only == 3 and p.update) then
-      if p.group and p.group ~= "" and not has[p.group] then has[p.group] = true; groups[#groups + 1] = p.group end
-      if M.group == 0 or groups[M.group] == nil or p.group == M.name then list[#list + 1] = p end
+      if p.kind ~= "app" then here_now[#here_now + 1] = p end
+      if M.group == 0 or G.title(p) == M.name then list[#list + 1] = p end
     end
   end
-  table.sort(groups)
+  groups = G.list(here_now)
+  if M.group > 0 then
+    M.group = 0
+    for i, n in ipairs(groups) do if n == M.name then M.group = i end end
+    if M.group == 0 then return build() end        -- that one is gone
+  end
   table.sort(list, function(a, b)
     if mine() and (a.update == true) ~= (b.update == true) then return a.update == true end
     if a.name:lower() ~= b.name:lower() then return a.name:lower() < b.name:lower() end
@@ -49,7 +56,7 @@ local function build()
   M.row = math.max(1, math.min(M.row, #list))
 end
 local function look_again()
-  local now = store.revision() .. "/" .. pi.known()
+  local now = store.revision() .. "/" .. pi.known() .. "/" .. G.revision
   if seen == now then return end
   seen, all, updates = now, store.plugins(), 0
   for _, p in ipairs(pi.known(true)) do all[#all + 1] = p end   -- what came from elsewhere, and what is built in
@@ -87,7 +94,7 @@ function M.keys()
   look_again()
   local p, k = list[M.row], {}
   for i, t in ipairs { "Samples", "Synths", "Effects", "MIDI" } do k[i] = (i == M.tab and "*" or "") .. t end
-  k[5], k[6], k[7], k[8] = "", "", "", "Close"
+  k[5], k[6], k[7], k[8] = "", "", "", "Groups"
   local loads = p and p.installed ~= "" and p.kind ~= "app" and "Load" or ""
   if not store.ready() then k[5] = loads; return k end
   if mine() then
@@ -117,7 +124,7 @@ function M.press(i)
   M.sure = nil
   if i == 1 then pi.command("samples")
   elseif i <= 4 then if i ~= M.tab then M.tab, M.row, M.group = i, 1, 0; build() end
-  elseif i == 8 then pi.command("close")
+  elseif i == 8 then require("page_groups").show(M.tab); S.go("groups")
   elseif i == 7 and busy() then store.run("stop"); M.waiting = {}
   elseif mine() then
     local some = ticked(function() return true end)
@@ -169,12 +176,7 @@ end
 function M.wheel(d, shift) move(shift and d * ROWS or d) end
 function M.arrow(d) local t = M.tab + d; if t >= 1 and t <= 4 then M.press(t) end end
 -- Knob 1 walks through the list, 2 picks a group, 3 what to show
-local function steps(i, turns, per_turn)
-  local t = (M.turns[i] or 0) + turns * per_turn
-  local n = t >= 0 and math.floor(t) or math.ceil(t)
-  M.turns[i] = t - n
-  return n
-end
+local function steps(i, turns, per_turn) return kit.steps("store " .. i, turns, per_turn) end
 function M.knob(i, turns)
   if i == 1 then
     local n = steps(1, turns, 24)
@@ -210,10 +212,10 @@ function M.draw(side)
   if side == 1 then
     local some, bytes = ticked(function(p) return mine() or open_to(p) end)
     some = #some
-    kit.head(titles[M.tab], some > 0 and some .. " ticked, " .. ("%.1f MB"):format(bytes / 1e6) or M.group > 0 and words(M.name or "") or #list .. (#list == 1 and " plugin" or " plugins"))
+    kit.head(titles[M.tab], some > 0 and some .. " ticked, " .. ("%.1f MB"):format(bytes / 1e6) or M.group > 0 and M.name or #list .. (#list == 1 and " plugin" or " plugins"))
     kit.strip(1, {
       { "Browse", #list > 0 and M.row .. " / " .. #list or "", v = #list > 1 and (M.row - 1) / (#list - 1) or 0 },
-      { "Group", M.group > 0 and words(M.name or "") or "All", v = #groups > 0 and M.group / #groups or 0 },
+      { "Group", M.group > 0 and M.name or "All", v = #groups > 0 and M.group / #groups or 0 },
       { "Show", shows[M.only] .. (updates > 0 and M.only ~= 2 and " (" .. updates .. " new)" or ""), v = (M.only - 1) / (#shows - 1) } }, L.colours[1])
     if #list == 0 then
       local text = not store.ready() and "Only installed plugins: the musicpi program is not there." or s.busy and "Fetching the list ..." or s.message or "Nothing here yet."
@@ -279,7 +281,7 @@ function M.draw(side)
   local top = s.failed and s.message and 130 or 58
   g.rect(12, top, 64, 64, colour, 6); kit.icon(20, top + 8, 48, icon, 0x1a0a14, colour)
   g.text(90, top + 18, 14, "by " .. (p.author or "?"), L.soft, "left", true, 380)
-  g.text(90, top + 38, 13, words(p.group ~= "" and p.group or p.kind), L.soft, "left", false, 380)
+  g.text(90, top + 38, 13, p.kind == "app" and "App" or G.title(p), L.soft, "left", false, 380)
   if not p.known then g.text(90, top + 58, 13, ("%s, %.1f MB, %s"):format(p.version or "?", (p.size or 0) / 1e6, p.license or "?"), L.soft, "left", false, 380) end
   local y = top + 86
   for _, t in ipairs(wrap(p.about or "", 14, 452, s.failed and 1 or 4)) do g.text(14, y, 14, t, L.text); y = y + 18 end

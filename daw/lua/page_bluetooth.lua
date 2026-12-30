@@ -34,9 +34,8 @@ local function move(d) M.row = math.max(1, math.min(#list(), M.row + d)); M.sure
 function M.wheel(d) move(d) end
 function M.knob(i, turns)
   if i ~= 1 then return end
-  M.turn = M.turn + turns * 24
-  local n = M.turn >= 0 and math.floor(M.turn) or math.ceil(M.turn)
-  if n ~= 0 then M.turn = M.turn - n; move(n) end
+  local n = kit.steps("bluetooth", turns, 24)
+  if n ~= 0 then move(n) end
 end
 
 function M.draw(side)
