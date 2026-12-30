@@ -94,7 +94,7 @@ Während installiert wird, kannst du weiterspielen und weitere anhaken, sie stel
 Nach einem Update eines Plugins, das gerade geladen ist, die DAW einmal neu starten.
 
 ## Pads und Displays
-**KEYBOARD, PAD MODE und STEP** ändern nur, was die Pads tun. Das Plugin, die Makros, der Mixer oder was sonst gerade offen ist, bleibt stehen. Die Pads leuchten in den Farben ihres Modus, die Taste des Modus leuchtet hell.
+**KEYBOARD, PAD MODE und STEP** ändern nur, was die Pads tun. Das Plugin, die Makros, der Mixer oder was sonst gerade offen ist, bleibt stehen. Die Pads leuchten in den Farben ihres Modus, die Taste des Modus leuchtet hell. Ein gedrücktes Pad ist in jedem Modus hell weiß.
 
 - **SHIFT + KEYBOARD, PAD MODE oder STEP** legt für jede Taste einzeln fest, ob sie ihre eigene Seite mitbringt. Noch einmal nimmt es zurück. Das gilt für alle Projekte.
 - Bringt KEYBOARD seine Seite mit, wechselt die Taste zwischen dieser Seite und der vorigen. Die Pads bleiben Tasten, bis du PAD MODE oder STEP drückst.
@@ -280,6 +280,6 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
 - **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.2.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.22.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.22.2 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.
