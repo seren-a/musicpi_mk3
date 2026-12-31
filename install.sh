@@ -38,7 +38,8 @@ if [ -z "${MUSICPI_TEST:-}" ] && [ ! -e /data/UserData ]; then
   echo "One link outside your home folder is needed: /data/UserData -> ~/Schwung"
   sudo mkdir -p /data && sudo ln -sfn "$HOME/Schwung" /data/UserData || echo "That did not work. A few plugins will not find their files."
 fi
-case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) grep -qs 'local/bin' "$HOME/.bashrc" || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc";; esac
+# For every terminal, not only for a login over SSH: that one often has the folder from ~/.profile, others do not.
+grep -qs '^export PATH="$HOME/.local/bin' "$HOME/.bashrc" || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
 
 echo; echo "musicpi is ready."
 # First time: which plugins? Whoever has some already uses "musicpi choose" or BROWSER on the device.
