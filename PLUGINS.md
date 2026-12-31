@@ -2,7 +2,7 @@
 
 Made by the checker, do not edit. *Test* is what three seconds with notes gave under ARM emulation; *silent* often only means that samples, a ROM or a side chain are missing.
 
-## Effects (71)
+## Effects (76)
 
 | Plugin | What it is | Version | Test | Needs | Licence |
 |---|---|---|---|---|---|
@@ -32,11 +32,16 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Forgetful](https://github.com/kliegsablaze/forgetful) `forgetful` | One live input sent by hand into four tape memories, each one already forgetting itself — drifting out of tune, breaking up, until it's gone | 0.5.4 | sound |  | see project page |
 | [FX Wizard](https://github.com/amnmkkr/fxwizard) `sidecar-fx-wizard` | Nine effects of the Kastle 2 FX Wizard: delay, flanger, freezer, panner, crusher, slicer, pitcher, replay, shifter | 1.0.0 | sound |  | GPL-3.0 |
 | [Gate](https://github.com/charlesvestal/schwung-gate) `gate` | Noise gate and downward expander | 0.1.2 | sound |  | MIT |
+| [Gematria](https://github.com/elliotmross-max/gematria) `gematria` | Clocked dub delay: a tempo-locked echo engine with thirteen vintage tape machines, a three-room reverb and a seven-type filter that can sit before the echo or at the end of the chain | 0.7.0 | sound |  | MIT |
+| [GenLoss](https://github.com/filliformes/genloss-move) `genloss` | Cassette wear and pump: tape age from 0 to 60 years, wow, flutter, hiss from almost nothing to a lot, crackle and dropouts, with a pumping compressor and a last LP-BP-HP filter. Boost, overdrive or Mello's tape, from mono to wide, 13 presets, randomize | 0.3.0 | sound |  | MIT |
 | [Gresil](https://github.com/filliformes/gresil-move) `gresil` | Mutable Instruments Beads granular texture synthesizer: up to 32 grains with per-grain randomization, a clock-synced multitap delay mode, 4 tape/digital media, freeze saved with the set, a wavetable synth source & wet-only output filters with limiter | 0.1.2 | sound |  | MIT |
 | [Hatchet AMP](https://github.com/legsmechanical/schwung-hatchet) `hatchet-amp` | A light guitar amp and cabinet from Guitarix's tube, tone-stack and cabinet models: Clean, Chime, Crunch, Lead, Metal and Heavy, with Width and Room. | 0.3.1 | sound |  | GPL-3 |
 | [Haze](https://github.com/torgeir/schwung-extra) `haze` | Ambient reverb that blooms in after the note, with pitched particles for shimmer, ensemble, and lossy codec and worn-tape stages | 0.3.1 | sound |  | MIT |
+| [Ikarem](https://github.com/filliformes/ikarem-move) `ikarem` | Stereo bucket-brigade delay: a circuit model of an 8-chip analog pedal, measured on a real unit. 80 to 1200 ms, darker as it gets longer, compander and limiter in the feedback loop, parallel / ping-pong / series paths, note divisions per side, self-oscillation, randomize | 0.3.1 | sound |  | MIT |
+| [Interim](https://github.com/filliformes/interim-move) `interim` | Bucket-brigade reverb: a circuit model of an analog pedal with three delay lines feeding each other. 12 to 160 ms per line, tone inside the loop, clock modulation, a decay that can sing with a limiter to hold it, mono or stereo, randomize | 0.4.0 | sound |  | MIT |
 | [Junologue Chorus](https://github.com/charlesvestal/schwung-junologue-chorus) `junologue-chorus` | Junologue Chorus - Juno-60 chorus emulation (I, I+II, II modes) | 0.1.2 | sound |  | MIT |
 | [Key Detect](https://github.com/charlesvestal/schwung-keydetect) `keydetect` | Detects the musical key of audio passing through it | 0.1.5 | sound |  | GPL-3.0 |
+| [Line In Mixer](https://github.com/hiroikezawa/schwung-line-in-mixer) `line-in-mixer` | Bring external audio (line in or USB-C) into a track without using its sound generator slot: the synth stays and the input is added on top, with level, gain, filters and pan. Never uses the built-in mic | 0.2.2 | sound |  | MIT |
 | [Lozzy](https://github.com/torgeir/schwung-extra) `lozzy` | Spectral codec degradation: fewer partials, lower bandwidth, coarse bits, dropped or repeating packets, freeze | 0.1.0 | sound |  | MIT |
 | [Magneto](https://github.com/filliformes/magneto-move) `magneto` | Stereo cassette/tape looper + recorder: two 30 s tape sides, overdub, 9 tape models, varspeed/reverse/scrub/scan/stutter, tempo-synced loops, WAV load/export | 0.1.4 | sound |  | MIT |
 | [Midiverb](https://github.com/charlesvestal/schwung-midiverb) `midiverb` | Alesis Midiverb / Midifex / Midiverb II emulator (lo-fi 23.4 kHz reverb) | 0.3.0 | sound | ROM dumps in Schwung/midiverb/roms | GPL-3 |
@@ -46,7 +51,7 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [NAM](https://github.com/charlesvestal/schwung-nam) `nam` | Neural Amp Modeler - neural network guitar amp/effect emulation | 0.3.1 | sound | NAM models (.nam) in Schwung/nam/models | MIT |
 | [Nimbus](https://github.com/trigcondition/sidecar-firmware) `sidecar-nimbus` | Reverb with an ensemble inside | 1.0.0 | sound |  | GPL-3.0 |
 | [Octaver](https://github.com/torgeir/schwung-extra) `octaver` | Analog-style octave down for guitar (monophonic, zero latency), with dry and octave levels | 0.3.1 | sound |  | MIT |
-| [Orbit Rooms](https://github.com/OnjLouis/orbit-rooms) `orbit-rooms` | Stereo spatial effect with moving paths, fixed placement, Doppler, and algorithmic room reverb | 1.0.0 | sound |  | see project page |
+| [Orbit Rooms](https://github.com/OnjLouis/orbit-rooms) `orbit-rooms` | Stereo spatial effect with moving paths, fixed placement, Doppler, and algorithmic room reverb | 1.1.0 | sound |  | see project page |
 | [OTTx](https://github.com/legsmechanical/schwung-ottx) `ottx` | 3-band multiband upward+downward compressor (vitOTTx port) | 0.2.1 | sound |  | see project page |
 | [PALETTE](https://github.com/filliformes/palette-move) `palette` | 4-slot serial multi-effect — 24 reorderable effects, per-slot drift, feedback + tempo sync (Chroma Console reimagined) | 0.1.5 | sound |  | see project page |
 | [Para EQ](https://github.com/torgeir/schwung-extra) `para-eq` | Parametric EQ: high/low-pass and four bands with frequency, gain and Q | 0.2.1 | sound |  | MIT |
@@ -78,10 +83,11 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Wayward](https://github.com/kliegsablaze/wayward) `wayward` | Six loops recorded from the input, each keeping its own tempo, sliding out of alignment and back over minutes — tape phasing on eight knobs | 0.9.0 | sound |  | see project page |
 | [Work](https://github.com/timncox/schwung-work) `work` | Twenty-six Tonverk-inspired machines in two insert slots — twenty-one effects and five sample sources — with three FX LFOs, a modulation envelope and MIDI CC/NRPN | 0.12.0 | sound |  | MIT |
 
-## MIDI effects (16)
+## MIDI effects (18)
 
 | Plugin | What it is | Version | Test | Needs | Licence |
 |---|---|---|---|---|---|
+| [Acid](https://github.com/sd88me/schwung-acid) `acid` | Dual generative acid-bassline sequencer, blendable algorithms, slot MIDI FX. | 1.3.0 | sound |  | see project page |
 | [Beat Bank](https://github.com/mestela/beatbank) `beatbank` | Library of standard drum patterns from editable .beat files — pick a pattern, it prints one bar into Move. | 0.1.6 | sound |  | see project page |
 | [Branchage](https://github.com/broduoliviercontact-web/Schwung-Midi-Fx-branchages-Multi-Random-generator) `branchage` | Grids drum maps with per-lane Branches-style note branching | 0.4.1 | sound |  | see project page |
 | [Eucalypso](https://github.com/handcraftedcc/move-everything-eucalypso) `eucalypso` | Deterministic 4-lane Euclidean MIDI sequencer with held/scale note registers, retrigger modes, and seeded modulation | 0.1.5 | sound |  | see project page |
@@ -93,6 +99,7 @@ Made by the checker, do not edit. *Test* is what three seconds with notes gave u
 | [Impressive Chords](https://github.com/mestela/schwung-impressive-chords) `impressive-chords` | Advanced chord generator with strumming and clock-synced retriggering | 0.1.25 | sound |  | see project page |
 | [Maze Lite](https://github.com/sd88me/schwung-maze) `maze_seq_lite` | Dual generative clock-synced sequencer (Moog Labyrinth style). Slot MIDI FX. | 1.4.0 | sound |  | MIT |
 | [MIDI Player](https://github.com/charlesvestal/schwung-midi-player) `midi-player` | Play .mid files into the slot's sound generator, synced to Move's clock | 0.1.4 | sound | Drop .mid files into modules/midi_fx/midi-player/MIDI/ via SSH or SMB | MIT |
+| [Pad Screensaver](https://github.com/hiroikezawa/schwung-pad-screensaver) `pad-screensaver` | Ten light animations on Move's own 32 pads (plasma, fire, matrix rain, Game of Life and more), no extra hardware needed. Runs only while the module's screen is open; it does not start by itself when idle. MIDI passes through untouched | 0.1.0 | sound |  | see project page |
 | [Pixel Walkers](https://github.com/mestela/schwung-pixel-walkers) `pixel-walkers` | Animated gravity MIDI sequencer where played notes become tiny walkers and retrigger as they land and bounce across platforms | 0.2.0 | sound |  | MIT |
 | [Plank PLAYER](https://github.com/legsmechanical/schwung-plank) `plank-player` | A bass player for Plank: hold a chord and it plays a genre's bass line, or play and it plays your line the way that genre's bassist would (finger, pick or slap, mutes, ghosts, slides). Its presets set up the whole rig. Installs Plank and Plank AMP with it. | 0.3.1 | sound |  | GPL-3 |
 | [Play it, Cat!](https://github.com/Justananomaly/play-it-cat) `play-it-cat` | Transport-synced synthwave pattern player: 24 grooves, Energy knob, 12 fills, drops. Follows Move's tempo; drives Move it, Cat! or Move's own drum kits. | 1.4.3 | sound |  | see project page |
