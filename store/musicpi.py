@@ -11,6 +11,8 @@
   musicpi remove ID ...
   musicpi refresh                 fetch the lists again
   musicpi realtime                the real-time kernel: try it, measure it, keep it or not
+  musicpi usb                     the USB-C socket as a MIDI instrument for a Mac or iPad, and back
+  musicpi bluetooth fast          quicker answers from Bluetooth instruments
   musicpi measure                 what every plugin and effect costs on this Pi, unattended
   musicpi tags komplete.db3       take over the sample tags from the Maschine software
   musicpi source [add URL | remove NAME]   the URL of a repo or of one of its branches; add --first: this one wins
@@ -515,6 +517,10 @@ def main(a):
         import realtime
         try: return realtime.main(rest)
         except realtime.Stop as e: raise Stop(str(e))
+    if cmd in ("usb", "bluetooth"):
+        import usbmode
+        try: return usbmode.main(cmd, rest)
+        except usbmode.Stop as e: raise Stop(str(e))
     if cmd == "measure":
         import measure
         try: return measure.main(rest)

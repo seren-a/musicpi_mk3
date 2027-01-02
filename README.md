@@ -175,20 +175,63 @@ Die Charakter-Tags (Analog, Vinyl ...) und Tags aus Ableton liest sie nicht.
 - **D5 Plugin colours, D6 Look colours:** Console und Glass in der Farbe des Plugins oder alle gleich.
 - Die Seiten der DAW selbst (Mixer, Pattern, Master) haben weiter ihre eigenen Themes in `~/maschinepi/themes`.
 
-## MIDI-Clock
-Am Gerät: SETTINGS, dann Regler 3 **Clock Out** und Regler 4 **Clock In**. Ab Werk ist beides aus. Loslassen speichert.
+## SYNC: Clock, Link, Start und Stop
+Am Gerät: SETTINGS, dann D3 **Sync**. Oder von der MIDI-Seite mit dem Pfeil nach rechts. Links steht, wer die Clock bekommt, rechts, wer das Tempo vorgibt und wo der Takt gerade ist.
 
-| Einstellung | Was passiert |
+**Wer führt** (immer genau einer):
+
+| Taste | Was passiert |
 |---|---|
-| Clock Out: All oder ein Gerät | sendet Tempo, Start, Stop und Continue, auch im Stand läuft das Tempo weiter. Ein Loop löst kein neues Start aus. |
-| Clock In: Any oder ein Gerät | die DAW übernimmt Tempo, Start und Stop. Bei **Any** führt das erste Gerät, das eine Clock schickt. Dorthin schickt die DAW dann selbst keine Clock. |
+| D1 **Gear leads** | ein Gerät gibt das Tempo vor, zum Beispiel der Octatrack. Regler 1 wählt es, **Any** nimmt das erste, das eine Clock schickt |
+| D2 **Link leads** | Ableton Link gibt Tempo und Takt vor, also Live, ein iPad und so weiter im selben Netz. Wer hier am Tempo dreht, ändert es für alle |
+| D3 **MusicPI leads** | das Tempo der DAW gilt |
+| D5 **Link** | Link an und aus. Führt Link nicht selbst, bekommt es Tempo und Takt von dem, der führt, und ein geändertes Tempo in Live wird zurückgestellt |
 
-Klingt das andere Gerät zu früh oder zu spät: in `~/maschinepi/clock.txt` die Zeile `offset = 0` ändern (Millisekunden, plus heißt später), dann die DAW neu starten.
+**Start und Stop:**
 
-## Bluetooth-MIDI
-Am Gerät: SETTINGS, dann D1 **Bluetooth**. Instrument einschalten, D1 **Search**, mit Nav oder Regler 1 auswählen, D5 **Connect**. Ab dann verbindet es sich von selbst, sobald es in der Nähe ist. Noten, Clock In und Clock Out gehen wie bei einem USB-Gerät, der Name endet auf „Bluetooth“.
+| Regler oder Taste | Was passiert |
+|---|---|
+| Regler 2 **Its Start / Stop** | **For us as well:** Start und Stop des führenden Geräts starten auch die DAW. **Not for us:** nur das Tempo, PLAY und STOP gehören dir |
+| Regler 3 **PLAY begins** | sofort, auf dem nächsten Schlag oder auf dem nächsten Takt des führenden Geräts. Nochmal PLAY nimmt es zurück |
+| D4 **Beat 1 now** | falls das Gerät nur Clock schickt und kein Start: auf der Eins drücken, dann ist der Takt bekannt |
 
-Dafür schaltet der Installer die Bluetooth-MIDI-Funktion von PipeWire ab, sonst greifen zwei Programme nach demselben Gerät. `zurueck-zum-original.sh` macht das rückgängig.
+**Wer was bekommt:** Gerät mit Nav oder Regler 5 wählen.
+
+| Regler oder Taste | Was passiert |
+|---|---|
+| Regler 6 **Gets**, oder Nav drücken | nichts, nur Clock, oder Clock mit Start und Stop der DAW |
+| D6 **Start it / Stop it** | startet nur dieses Gerät auf dem nächsten Takt, egal was sonst läuft |
+| Regler 7 **Later** | dieses Gerät in Millisekunden später oder früher. Regler 4 verschiebt alle |
+| Zeile **New instruments** | was ein Gerät bekommt, das zum ersten Mal eingesteckt wird |
+
+Auch im Stand läuft die Clock weiter, im Takt des führenden Geräts. Das führende Gerät bekommt keine Clock zurück. Alles steht in `~/maschinepi/clock.txt` und gilt für alle Projekte.
+
+**Octatrack führt, alles andere ist unabhängig:** am Octatrack CLOCK SEND an, CLOCK RECEIVE aus, TRANSPORT SEND an, TRANSPORT RECEIVE aus. Auf der Seite D1, Regler 1 auf den Octatrack, Regler 2 auf **Not for us**. USB-MIDI kann der Octatrack nur mit einer Firmware wie octabam, sonst geht es über ein DIN-Interface.
+
+**Link führt den Octatrack:** dort CLOCK RECEIVE an, CLOCK SEND aus. Auf der Seite D2, beim Octatrack **Clock**. Schickt ihm gleichzeitig ein anderes Gerät über DIN eine Clock, ignoriert octabam die über USB.
+
+## Bluetooth-MIDI und WIDI
+Am Gerät: SETTINGS, dann D1 **Bluetooth**.
+
+- **MusicPI verbindet sich:** Instrument einschalten, D1 **Search**, mit Nav oder Regler 1 auswählen, D5 **Connect**. Ab dann verbindet es sich von selbst, sobald es in der Nähe ist. Der Name endet auf „Bluetooth“, sonst ist es ein MIDI-Gerät wie jedes andere.
+- **MusicPI lässt sich finden:** D2 **Be found**. Dann taucht es am iPad, Mac oder in der WIDI-App als „MusicPI“ auf und wird von dort verbunden. Bleibt an, bis D2 es wieder ausschaltet.
+
+**WIDI von CME:** Es gibt zwei Wege. WIDI Master und Jack verbindet MusicPI wie jedes Bluetooth-Instrument. Verbindet sich ein WIDI schon selbst mit einem anderen WIDI, ist es für MusicPI nicht zu finden, dann die Gruppe in der WIDI-App lösen. Oder ein WIDI Bud Pro steckt in einer USB-Buchse des Pi: Für MusicPI ist es ein USB-Gerät, das Verbinden macht es selbst. Alle Geräte einer WIDI-Gruppe bekommen dann dasselbe, also eine gemeinsame Einstellung auf der Seite SYNC.
+
+**Schneller antworten:** `musicpi bluetooth fast` lässt Bluetooth-Instrumente alle 7,5 bis 15 ms an die Reihe kommen. Zurück mit `musicpi bluetooth normal`.
+
+Der Installer schaltet die Bluetooth-MIDI-Funktion von PipeWire ab, sonst greifen zwei Programme nach demselben Gerät. `zurueck-zum-original.sh` macht das rückgängig.
+
+## Der Pi als USB-Gerät
+Die vier großen USB-Buchsen sind für Geräte: Maschine, Octatrack, Controller, Audio-Interface. Die USB-C-Buchse kann zusätzlich ein MIDI-Instrument für einen Mac, PC oder ein iPad sein, beides gleichzeitig:
+
+    musicpi usb            wie es gerade ist
+    musicpi usb device     USB-C wird ein MIDI-Gerät namens MusicPI (mit Neustart)
+    musicpi usb power      USB-C wieder nur für Strom
+
+Auf der Seite SYNC heißt es dann **Computer on USB-C**. Nur MIDI, kein Audio.
+
+USB-C bleibt dabei die Strombuchse. Dann muss der Mac den Pi und alles, was daran hängt, versorgen, und das reicht oft nicht. Besser: Strom über die 5-V-Pins (HAT, USV) oder ein Adapter, der Strom und Daten auf die eine Buchse legt.
 
 ## Steps, Noten und Regler aufnehmen
 | Was | Wie |
@@ -387,7 +430,7 @@ Fast alle sind [Schwung](https://github.com/charlesvestal/schwung)-Module. `musi
 ## Pflegen
 Der Pi sieht nur, was in `catalog.json` steht und in `dist/` liegt. Geänderte Quellen allein kommen also noch nicht an.
 
-- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.4.2 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
-- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.27.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
+- **Programm `musicpi` geändert (`store/`):** `python3 tools/pack.py . store 1.5.1 app "musicpi" "The program behind the store and the bridge for Schwung modules" store --app`
+- **DAW neu gebaut:** `maschinepi`, `themes`, `lua` und die Lizenzdateien in einen Ordner `daw` legen (Aufbau wie im letzten Paket in `dist/`), dann `python3 tools/pack.py . daw 0.28.1 app "MusicPI DAW" "The DAW with store, plugin pages, macros, LFOs, automation, channel dynamics, master page, MIDI clock and Bluetooth MIDI" PFAD/daw daw/installieren.sh daw/zurueck-zum-original.sh --app`. Das Programm muss mit glibc 2.36 auskommen. Den Patch in `patch/` dazu erneuern.
 
 Lizenz: GPL-3.0. Jedes Plugin hat seine eigene, sie steht in der Liste.

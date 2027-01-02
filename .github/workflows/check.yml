@@ -14,3 +14,4 @@ jobs:
       - run: chmod +x store/bin/* && sudo python3 tests/test_musicpi.py
       - run: python3 tests/test_realtime.py
       - run: python3 tests/test_measure.py
+      - run: python3 tests/test_usbmode.py

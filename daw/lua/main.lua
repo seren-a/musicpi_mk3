@@ -13,10 +13,10 @@
 local kit = require "kit"
 local state = require "state"
 local pages = {}
-for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups", "chain", "pipes" } do pages[n] = require("page_" .. n) end
+for _, n in ipairs { "plugin", "macro", "map", "target", "lfo", "options", "auto", "store", "bluetooth", "channel", "metre", "arp", "stepfx", "presets", "scenes", "view", "groups", "chain", "pipes", "sync" } do pages[n] = require("page_" .. n) end
 
 -- These need no plugin and look the same whichever one is loaded
-local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true, chain = true, pipes = true }
+local alone = { store = true, bluetooth = true, channel = true, metre = true, arp = true, scenes = true, view = true, groups = true, chain = true, pipes = true, sync = true }
 
 local M = {}
 -- StepFX has a page of its own in place of the plugin page

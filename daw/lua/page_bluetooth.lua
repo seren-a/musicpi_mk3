@@ -15,12 +15,14 @@ end
 function M.enter() if #list() == 0 then bluetooth.run("scan") end end
 function M.keys()
   local s, p = bluetooth.state(), chosen()
-  return { s.scanning and "*Search" or "Search", "", "", "",
+  return { s.scanning and "*Search" or "Search", s.offered and "*Be found" or "Be found", "", "Sync",
     p and not p.busy and (p.connected and "Disconnect" or "Connect") or "", p and p.known and (M.sure == p.path and "*Really?" or "Forget") or "", "", "Close" }
 end
 function M.press(i)
   local p = chosen()
   if i == 1 then bluetooth.run(bluetooth.state().scanning and "stop" or "scan")
+  elseif i == 2 then bluetooth.run(bluetooth.state().offered and "hide" or "offer")
+  elseif i == 4 then require("state").go("sync")
   elseif i == 5 and p then bluetooth.run(p.connected and "disconnect" or "connect", p.path)
   elseif i == 6 and p then
     if M.sure == p.path then M.sure = nil; bluetooth.run("forget", p.path) else M.sure = p.path end
@@ -65,6 +67,11 @@ function M.draw(side)
     return
   end
   kit.head(p and p.name or "", p and p.address or "", p and p.failed and 0xffb454 or nil)
+  if s.offered then
+    g.rect(0, 232, 480, 40, L.panel)
+    g.text(14, 249, 14, s.used and "Somebody is connected to MusicPI." or "MusicPI can be found as a Bluetooth instrument.", L.text, "left", true, 452)
+    g.text(14, 265, 12, "On the iPad, Mac or in the WIDI app choose \"MusicPI\" there.", L.soft, "left", false, 452)
+  end
   if not p then return end
   kit.icon(14, 62, 54, icon, p.midi and L.colours[1] or L.soft, L.bg)
   g.text(84, 82, 17, p.status ~= "" and #p.status < 40 and p.status or p.connected and "Connected" or p.failed and "That did not work" or "Not connected", L.text, "left", true, 380)
@@ -82,7 +89,7 @@ function M.draw(side)
   if #p.status >= 40 then say(p.status, L.text) end
   if p.connected and p.midi and not p.failed then
     say("Plays the active instrument, channel 10 the pads.")
-    say("For its clock: SETTINGS, Clock In or Clock Out.")
+    say("For its clock: D4 Sync.")
     say("It comes back by itself next time.")
   elseif not p.midi then say("This device has not said that it knows MIDI. It may still work.") end
 end

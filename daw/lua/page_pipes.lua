@@ -85,6 +85,7 @@ function M.arrow(d)
   if M.pick then M.pick = nil
   elseif M.tab == 2 and M.line + d >= 1 and M.line + d <= 8 then M.line, M.page, M.sure = M.line + d, 1, nil
   elseif M.tab == 1 and d < 0 then return S.go("arp")
+  elseif M.tab == 3 and d > 0 then return S.go("sync")
   else local t = kit.clamp(M.tab + d, 1, 3); if t == 2 and M.tab ~= 2 then M.line = d > 0 and 1 or 8 end; to(t) end
   pi.redraw()
 end
